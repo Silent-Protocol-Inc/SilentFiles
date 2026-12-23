@@ -43,6 +43,9 @@ void main() {
 
   float line = step(mod(gl_FragCoord.y / scale, 4.), 1.);
   color *= 1. - line * .09 * raster;
+  // The three phosphors. Only on fine screens: elsewhere they would show as a grid.
+  float stripe = mod(floor(gl_FragCoord.x), 3.);
+  color *= 1. + (vec3(step(stripe, .5), step(abs(stripe - 1.), .5), step(1.5, stripe)) - .333) * .1 * raster * step(1.5, scale);
   float y = (s.y * .5 + .5) - (fract(time / 5.6) * 1.5 - .25);
   float breath = .88 + .12 * sin(time * 2.17);
   float light = smoothstep(-.02, .05, y) * smoothstep(.16, .05, y);
@@ -52,7 +55,11 @@ void main() {
   color *= mix(.42, 1., smoothstep(0., -min(half_.x, half_.y) * .4, d));
   float edge = smoothstep(3., 7., -d / scale) * smoothstep(14., 8., -d / scale);
   color += edge * smoothstep(.1, -.9, s.y + s.x * .35) * .2;
-  color += smoothstep(.5, 0., abs(s.x * .9 + s.y * .55 + .95)) * .035;
+  // A window across the shop, bent by the glass
+  vec2 w = vec2(s.x + s.y * .12 + .6, s.y + .56);
+  float pane_ = smoothstep(.27, .22, abs(w.x)) * smoothstep(.29, .22, abs(w.y)) * (1. - smoothstep(.03, .012, abs(w.x)) * .8) * (1. - smoothstep(.03, .012, abs(w.y)) * .8);
+  color += pane_ * vec3(.05, .058, .062) * (1.1 - w.y);
+  color += smoothstep(.16, 0., abs(s.x * .9 + s.y * .55 - 1.02)) * .02;
 
   float glass = smoothstep(.75, -.75, d);
   float rim = size.x * (1. - 1. / LIP) * .5;

@@ -2,7 +2,8 @@
 // its label, drops into the player, the door shuts and the play key goes down by itself.
 //
 // Everything rests in its final place in the style sheet. The scene only plays towards it, so it can end at any moment.
-import { BARE, FULL, HUB, HUBS, PACK, layersOf, lookOf, picture } from "./cassette.js";
+import { BARE, FULL, HUBS, PACK, hubOf, layersOf, lookOf, picture } from "./cassette.js";
+import { nameOf } from "./server.js";
 import { h, isCalm } from "./dom.js";
 import { typeOf } from "./files.js";
 import { play } from "./sound.js";
@@ -18,7 +19,7 @@ export function createWalkman() {
   const kind = h("b");
   const around = `-${FULL} -${FULL} ${FULL * 2} ${FULL * 2}`;
   const packs = HUBS.map(() => picture(PACK, "pack", around));
-  const hubs = HUBS.map(() => picture(HUB, "hub", "-25 -25 50 50"));
+  const hubs = HUBS.map(() => h("div", { class: "hub" }));
   const tape = h("div", { class: "packs" }, packs);
   const cassette = h("div", { class: "cassette" }, tape, h("div", { class: "written" }, title, kind), hubs);
   const door = h("div", { class: "door-pane" }, h("span", {}, "SilentFiles"));
@@ -46,13 +47,16 @@ export function createWalkman() {
 
   return {
     bay,
-    write(name) {
-      const look = lookOf(name);
+    write(path) {
+      const name = nameOf(path);
+      const look = lookOf(path);
       const { back, front } = layersOf(look);
-      for (const old of cassette.querySelectorAll(".back, .front")) old.remove();
-      tape.before(picture(back, "back"));
-      tape.after(picture(front, "front"));
+      for (const old of cassette.querySelectorAll(".under, .over")) old.remove();
+      tape.before(picture(back, "under"));
+      tape.after(picture(front, "over"));
+      for (const hub of hubs) hub.replaceChildren(picture(hubOf(look), "", "-25 -25 50 50"));
       cassette.toggleAttribute("data-clear", look.clear);
+      cassette.style.setProperty("--round", look.round / 400);
       title.write(name.replace(/(.)\.[^.]+$/, "$1"));
       kind.textContent = typeOf(name).label;
     },

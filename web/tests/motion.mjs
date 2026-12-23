@@ -7,7 +7,7 @@ import { startServer } from "./server.mjs";
 
 const BLOCKED = 50; // Milliseconds. Longer than this and a press waits.
 const JUMP = 0.02;
-const FREE = /^(transform|translate|opacity|filter|display|overlay|offset|computedOffset|easing|composite)$/;
+const FREE = /^(transform|translate|rotate|opacity|filter|display|overlay|offset|computedOffset|easing|composite)$/;
 // Small things that are cheap to paint, and the browser's own page change.
 const KNOWN = [/^INPUT .*backgroundColor/, /^HTML ::view-transition/];
 
@@ -29,7 +29,8 @@ try {
         const observer = new PerformanceObserver((list) => {
           for (const entry of list.getEntries()) {
             if (entry.entryType === "longtask") seen.blocked = Math.max(seen.blocked, entry.duration);
-            else {
+            // The cassette flies over the page above the player, so the box around both grows. Nothing on the page moves.
+            else if (!entry.sources.every(({ node }) => node?.id === "uploads")) {
               seen.jump += entry.value;
               seen.from = entry.sources.map(({ node, previousRect: was, currentRect: is }) => `${node?.className || node?.nodeName} ${was.x},${was.y} ${was.width}x${was.height} to ${is.x},${is.y} ${is.width}x${is.height}`).join("; ");
             }

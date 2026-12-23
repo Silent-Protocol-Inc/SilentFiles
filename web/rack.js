@@ -1,5 +1,6 @@
 // The tape rack under the television: pinned items, files opened lately and the space that is left.
 import { h, icon, iconButton, isCalm } from "./dom.js";
+import { edgeOf, lookOf, picture } from "./cassette.js";
 import { typeOf } from "./files.js";
 import { call, nameOf, parentOf, titleOf, urlOf } from "./server.js";
 
@@ -51,7 +52,7 @@ function tape({ path, dir }, pinned) {
   return h(
     "li",
     {},
-    h("a", { class: "tape", href: urlOf(path), "data-path": path, title: path, style: `--tape: ${type.color}` }, h("span", {}, nameOf(path)), h("small", {}, where)),
+    h("a", { class: "tape", href: urlOf(path), "data-path": path, title: path, style: `--tape: ${type.color}` }, h("b", { "aria-hidden": "true" }, type.label), h("span", {}, nameOf(path)), h("small", {}, where), picture(edgeOf(lookOf(path)), "edge", "0 0 104 30")),
     pinned && iconButton("close", `Unpin ${nameOf(path)}`, () => pin({ path })),
   );
 }
@@ -62,7 +63,7 @@ const rack = h("nav", { class: "rack", "aria-label": "Tape rack" }, lists, space
 
 function draw() {
   const recent = kept.recent.filter((item) => !isPinned(item.path));
-  const group = (title, items, pinned) => items.length > 0 && [h("h2", {}, title), h("ul", {}, items.map((item) => tape(item, pinned)))];
+  const group = (title, items, pinned) => items.length > 0 && [h("h2", {}, h("span", {}, title)), h("ul", {}, items.map((item) => tape(item, pinned)))];
   const none = h("p", { class: "hint" }, "Files you open wait here. To keep one, choose Pin to the rack in its menu.");
   const places = new Map([...lists.querySelectorAll(".tape")].map((node) => [node.dataset.path, node.parentNode.offsetTop]));
   lists.replaceChildren(...[group("Pinned", kept.pins, true), group("Opened lately", recent), !kept.pins.length && !recent.length && none].flat().filter(Boolean));

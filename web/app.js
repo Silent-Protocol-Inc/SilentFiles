@@ -349,6 +349,16 @@ onSettings(() => {
   here.redraw?.();
 });
 
+/** The volume of the sounds, with the same four steps as in the settings. */
+const VOLUMES = ["off", "quiet", "normal", "loud"];
+const knob = h("button", { class: "knob", type: "button", onclick: () => choose({ sound: VOLUMES[(VOLUMES.indexOf(setting("sound")) + 1) % 4] }) }, h("i"));
+onSettings(() => {
+  const at = VOLUMES.indexOf(setting("sound"));
+  knob.title = `Sounds: ${VOLUMES[at]}`;
+  knob.setAttribute("aria-label", knob.title);
+  knob.style.setProperty("--turn", `${at * 80 - 120}deg`);
+});
+
 const cabinet = h("section", { class: "station", "aria-label": "Preview" });
 
 function station() {
@@ -357,7 +367,6 @@ function station() {
     { class: "deck" },
     iconKey("prev", "Previous item", () => panes.step(-1) || step(-1), { class: "turn" }),
     iconKey("next", "Next item", () => panes.step(1) || step(1), { class: "turn" }),
-    h("i", { class: "vent" }),
     h("a", { class: "key square home", href: "/", "data-path": "", "aria-label": "Files", title: "Files" }, face(icon("folder"))),
     panes.splitKey(() => (here.page ? "/" : urlOf(here.path))),
     linkKey("trash", "Trash", { "data-path": TRASH, href: urlOf(TRASH) }),
@@ -366,7 +375,8 @@ function station() {
     iconKey("leave", "Sign out", signOut, { class: "leave" }),
   );
   const brand = placeLink("", { class: "brand" }, icon("mark"), h("span", {}, "SilentFiles"));
-  cabinet.replaceChildren(h("div", { class: "case" }, glass, h("div", { class: "front" }, h("p", { class: "readout" }, label, facts, counter), keys, brand)), rackUnderTelevision());
+  const base = h("div", { class: "base" }, brand, h("i", { class: "vent" }), knob);
+  cabinet.replaceChildren(h("div", { class: "case" }, glass, h("div", { class: "front" }, h("p", { class: "readout" }, label, facts, counter), keys, base)), rackUnderTelevision());
   return cabinet;
 }
 

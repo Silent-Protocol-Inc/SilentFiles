@@ -290,6 +290,17 @@ async function walk(name, part) {
       await player.getByRole("button", { name: "Play", exact: true }).waitFor();
       await player.getByRole("slider", { name: "Position" }).fill("1");
       await player.getByText("0:01 / 0:02").waitFor();
+      // The tape has wound as far as the audio has played: halfway, both packs are equal.
+      const packs = () => player.locator(".pack").evaluateAll((all) => all.map((pack) => Number(/scale\(([\d.]+)/.exec(pack.style.transform)[1])));
+      const winds = async (at, holds) => {
+        await player.getByRole("slider", { name: "Position" }).fill(String(at));
+        await page.waitForTimeout(150);
+        const [left, right] = await packs();
+        if (!holds(left, right)) throw new Error(`At ${at} s the packs are ${left} and ${right}`);
+      };
+      await winds(0, (left, right) => left === 1 && right < 0.35);
+      await winds(1, (left, right) => Math.abs(left - right) < 0.02);
+      await winds(1.5, (left, right) => left < right && left > 0.5 && right < 0.95);
       await player.getByRole("button", { name: "Speed 1×" }).click();
       await player.getByRole("button", { name: "Speed 1.25×" }).waitFor();
       await player.getByRole("button", { name: "Make smaller" }).click();

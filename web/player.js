@@ -229,7 +229,7 @@ function createPlayer() {
       name.textContent = name.title = label;
       const first = !node.isConnected;
       if (first) document.getElementById("uploads").prepend(node);
-      walkman.insert(node, { first, write: () => walkman.write(label), playKey: controls.toggle.firstChild, started: start });
+      walkman.insert(node, { first, write: () => walkman.write(path), playKey: controls.toggle.firstChild, started: start });
     },
     ontime: walkman.wind,
   });

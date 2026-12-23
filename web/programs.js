@@ -1,6 +1,6 @@
 // What the picture tube shows for a file or folder: the thing itself where possible, never made-up content.
 
-import { BARE, FULL, HUB, HUBS, HUB_Y, PACK, PANE, layersOf, lookOf, paint } from "./cassette.js";
+import { BARE, FULL, HUBS, HUB_Y, PACK, PANE, hubOf, layersOf, lookOf, paint } from "./cassette.js";
 import { CORNER, SHEET, SPINE, face, kindOf, typeOf } from "./files.js";
 
 const WIDTH = 640;
@@ -67,17 +67,18 @@ function lines(text) {
 }
 
 /** The same cassette that goes into the player, wound back to the start. */
-function cassette(name) {
+function cassette({ name, path }) {
+  const look = lookOf(path);
   const title = name.replace(/(.)\.[^.]+$/, "$1");
-  const { back, front } = layersOf(lookOf(name));
+  const { back, front } = layersOf(look);
   const pen = sheet("#3a2030");
   pen.translate(76, 84);
   pen.scale(1.22, 1.22);
   paint(pen, back);
   pen.save();
-  if (!lookOf(name).clear) {
+  if (!look.clear) {
     pen.beginPath();
-    pen.roundRect(...PANE, 33);
+    pen.roundRect(...PANE, look.round);
     pen.clip();
   }
   HUBS.forEach((x, i) => {
@@ -93,7 +94,7 @@ function cassette(name) {
   for (const x of HUBS) {
     pen.save();
     pen.translate(x, HUB_Y);
-    paint(pen, HUB);
+    paint(pen, hubOf(look));
     pen.restore();
   }
   write(pen, title, 72, 47, '700 28px "Barlow Condensed", sans-serif', INK, 292);
@@ -238,5 +239,5 @@ export async function draw(item, { fileUrl, load }) {
   } catch {
     // The file cannot be shown, so its type is.
   }
-  return kind === "audio" ? cassette(item.name) : emblem(item.name);
+  return kind === "audio" ? cassette(item) : emblem(item.name);
 }
