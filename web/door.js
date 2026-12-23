@@ -164,10 +164,10 @@ export async function dive(screen, draw) {
       "new(root)": {
         transform: squeeze(large, large * open, tear(at)),
         filter: `brightness(${1 + 1.8 * (1 - between(at, OPEN, CLEAR)) ** 2}) saturate(${1 + 0.8 * (1 - between(at, OPEN, DONE))})`,
-        opacity: at < OPEN ? 0 : 1,
+        opacity: open < 0.5 ? 0 : 1, // Until then there is only white.
       },
       // The scan lines roll slowly while they fade.
-      "new(scan)": { transform: `translateY(${-high * 0.12 * between(at, OPEN, DONE)}px)`, opacity: at < OPEN ? 0 : (1 - between(at, CLEAR, DONE)) ** 1.6 },
+      "new(scan)": { transform: `translateY(${-high * 0.12 * between(at, OPEN, DONE)}px)`, opacity: open < 1 ? 0 : (1 - between(at, CLEAR, DONE)) ** 1.6 },
       "new(flash)": { transform: squeeze(wide, open, tear(at)), opacity: at < SPARK ? 0 : (1 - between(at, 965, 1120)) ** 1.5 },
     };
   });
