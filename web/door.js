@@ -55,9 +55,10 @@ export function createDoor({ glass, cabinet, tube, enter }) {
     // From there on the tape in the slot takes over: it recedes into the dark.
     inside.animate(
       [
-        { visibility: "hidden", transform: "none", opacity: 1 },
-        { offset: fly / shut, visibility: "visible", transform: "none", opacity: 1, easing: "cubic-bezier(.4, 0, .6, 1)" },
-        { visibility: "visible", transform: "scale(.86)", opacity: 0.12 },
+        { transform: "none", opacity: 0 },
+        { offset: fly / shut, transform: "none", opacity: 0 },
+        { offset: fly / shut, transform: "none", opacity: 1, easing: "cubic-bezier(.4, 0, .6, 1)" },
+        { transform: "scale(.86)", opacity: 0.12 },
       ],
       { duration: shut, fill: "forwards" },
     );
