@@ -1,7 +1,7 @@
 // Walks through every feature in a real browser. SHOTS=folder saves screenshots.
 // Arguments pick sizes and parts, such as "phone account"; without any, everything runs.
 import assert from "node:assert/strict";
-import { mkdir, open, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as engines from "playwright";
@@ -36,6 +36,7 @@ async function walk(name, part) {
   const press = (label, scope = page) => scope.getByRole("button", { name: label, exact: true }).click();
   const link = (label) => page.locator("tbody").getByRole("link", { name: label, exact: true });
   const dialog = page.getByRole("dialog");
+  const control = (label) => press(label, dialog);
   /** The tape deck of earlier work may still lie over the list. */
   const clear = async () => {
     for (const close of await page.locator(".winder").getByRole("button", { name: "Close" }).all()) await close.click({ timeout: 1000 }).catch(() => {});
@@ -275,7 +276,7 @@ async function walk(name, part) {
       await writeFile(at("Night drive with a very long name that has to run past.wav"), tone);
       await writeFile(at("Second side.wav"), tone);
       await writeFile(at("broken.mp3"), "not music");
-      await page.reload();
+      await page.goto(`/browse/${encodeURIComponent(folder)}`);
       const player = page.getByRole("group", { name: "Cassette player" });
       await link("Night drive with a very long name that has to run past.wav").click();
       await player.getByRole("button", { name: "Pause" }).waitFor();
@@ -286,7 +287,7 @@ async function walk(name, part) {
       await player.getByRole("button", { name: "Previous" }).click();
       await player.getByText(/^Night drive.*wav$/).waitFor();
       await player.getByRole("button", { name: "Pause" }).click();
-      await player.getByRole("button", { name: "Play" }).waitFor();
+      await player.getByRole("button", { name: "Play", exact: true }).waitFor();
       await player.getByRole("slider", { name: "Position" }).fill("1");
       await player.getByText("0:01 / 0:02").waitFor();
       await player.getByRole("button", { name: "Speed 1×" }).click();
@@ -302,6 +303,47 @@ async function walk(name, part) {
       await rm(at("Second side.wav"));
       await player.getByRole("button", { name: "Next" }).isDisabled();
       await player.getByRole("button", { name: "Close the player" }).click();
+    },
+    async video() {
+      const clip = await readFile(new URL("media/clip.webm", import.meta.url));
+      for (const file of ["first.webm", "second.webm"]) await writeFile(`${server.folder}/${folder}/${file}`, clip);
+      await page.goto(`/browse/${encodeURIComponent(folder)}`);
+      await link("first.webm").click();
+      await dialog.getByRole("button", { name: "Pause" }).waitFor();
+      await dialog.getByText(/ 0:03$/).waitFor();
+      await fits("cinema");
+      await control("Pause");
+      const position = dialog.getByRole("slider", { name: "Position" });
+      const at = () => page.evaluate(() => document.querySelector(".cinema video").currentTime);
+      // Pressing the bar in the middle and dragging it to the end of its first quarter
+      const box = await position.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.up();
+      assert.ok(Math.abs((await at()) - 1.5) < 0.3, `pressed the middle, got ${await at()}`);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2, { steps: 6 });
+      await page.mouse.up();
+      assert.ok(Math.abs((await at()) - 0.75) < 0.3, `dragged to a quarter, got ${await at()}`);
+      await control("Forward 10 seconds");
+      await page.waitForFunction(() => document.querySelector(".cinema video").currentTime > 2.9 || /second/.test(document.querySelector(".cinema h2").textContent));
+      await control("Previous");
+      await control("Back 10 seconds");
+      if (await dialog.getByRole("button", { name: "Next" }).isEnabled()) await control("Next");
+      await dialog.getByRole("heading", { name: "second.webm" }).waitFor();
+      await dialog.locator("video").click();
+      await page.keyboard.press("m");
+      await dialog.getByRole("button", { name: "Unmute" }).waitFor();
+      await page.keyboard.press("ArrowUp");
+      await dialog.getByRole("button", { name: "Mute", exact: true }).waitFor();
+      if (name === "desktop") {
+        await control("Full screen");
+        await control("Leave full screen");
+      }
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      await menu("first.webm", "Rename");
+      await press("Cancel", dialog);
     },
     async look() {
       if (name === "desktop") {
@@ -744,7 +786,7 @@ async function walk(name, part) {
     await page.getByLabel("Password").fill(password);
     await press("Sign in");
     await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
-    if (["look", "act", "labels", "deck"].includes(part)) {
+    if (["look", "act", "labels", "deck", "music", "video"].includes(part)) {
       await fillFolder();
       await page.goto(`/browse/${encodeURIComponent(folder)}`);
       await link("backup.sh").waitFor();
@@ -794,7 +836,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "music", "act", "account", "git", "split", "labels", "deck"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

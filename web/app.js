@@ -8,7 +8,7 @@ import { cloneInto, create as createRepository, gitKey, gitSheet, gitUrl } from 
 import { COLORS, allTags, labelOf, labelPanel, loadLabels, marks } from "./labels.js";
 import * as tabs from "./tabs.js";
 import * as panes from "./panes.js";
-import { playAudio, stopAudio } from "./player.js";
+import { openCinema, pauseAudio, playAudio, stopAudio } from "./player.js";
 import * as programs from "./programs.js";
 import { choose, dressEditor, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
 import { isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
@@ -167,6 +167,7 @@ document.addEventListener("click", (event) => {
   if (link.dataset.page) goPage(link.dataset.page, link.getAttribute("href"));
   else if (isPicture(shelf.find((item) => item.path === link.dataset.path))) look(link.dataset.path);
   else if (isAudio(link.dataset.path) && !link.closest(".above")) listen(link.dataset.path);
+  else if (isVideo(shelf.find((item) => item.path === link.dataset.path))) watch(link.dataset.path);
   else go(link.dataset.path);
 });
 for (const type of ["pointerover", "pointerdown", "focusin"]) {
@@ -228,6 +229,17 @@ function shortcutsSheet() {
       ],
     ],
     ["Open file", [["Previous or next file", ["←", "→"]], ["Save", [main, "S"]], ["Find in the file", [main, "F"]], ["Undo", [main, "Z"]], ["Turn lines into a comment", [main, "/"]]]],
+    [
+      "Video",
+      [
+        ["Play or pause", ["Space"]],
+        ["Back or forward 10 seconds", ["←", "→"]],
+        ["Louder or quieter", ["↑", "↓"]],
+        ["Sound on or off", ["M"]],
+        ["Full screen", ["F"]],
+        ["Next or previous video", ["N", "P"]],
+      ],
+    ],
   ];
   const line = ([what, keys]) => [h("dt", {}, what), h("dd", {}, keys.map((name) => h("kbd", {}, name)))];
   return [
@@ -859,6 +871,18 @@ function listen(path) {
   (shell || window.silentfiles).playAudio(at < 0 ? [path] : around, Math.max(at, 0));
 }
 
+const isVideo = (item) => item && !item.dir && kindOf(item.path) === "video";
+async function watch(path) {
+  const around = shelf.filter(isVideo).map((item) => item.path);
+  const at = around.indexOf(path);
+  (shell || window.silentfiles).pauseAudio();
+  const last = await openCinema(at < 0 ? [path] : around, Math.max(at, 0), { download: (path) => download([{ path, label: nameOf(path) }]) });
+  if (here.file) return last === path || turnTo(last);
+  const item = shelf.find((item) => item.path === last);
+  if (item) tune(item);
+  rowOf(last)?.querySelector("a")?.focus();
+}
+
 async function look(path) {
   const last = await openViewer(shelf.filter(isPicture), shelf.filter(isPicture).findIndex((item) => item.path === path), {
     download: (item) => download([item]),
@@ -879,15 +903,25 @@ function fileSheet(path, entry) {
   const describe = (bytes, modified) => (about.textContent = `${size(bytes)}, changed ${dates.format(modified)}`);
   describe(entry.size, entry.modified);
   const save = key("Save", () => {}, { class: "primary", hidden: true, disabled: true });
-  const note = (text, ...more) => body.replaceChildren(h("div", { class: "note" }, h("p", {}, text), more));
+  const note = (text, ...more) => {
+    save.hidden = true;
+    body.classList.remove("text");
+    body.replaceChildren(h("div", { class: "note" }, h("p", {}, text), more));
+  };
   if (kind === "image") body.append(h("button", { type: "button", class: "picture", "aria-label": `Zoom ${entry.name}`, onclick: () => look(path) }, h("img", { src: fileUrl(path), alt: "" })));
-  else if (kind === "video") body.append(h("video", { src: fileUrl(path), controls: true, playsinline: true }));
+  else if (kind === "video") {
+    const still = h("video", { src: `${fileUrl(path)}#t=1`, muted: true, playsinline: true, preload: "metadata", tabindex: "-1", "aria-hidden": "true" });
+    body.append(h("button", { type: "button", class: "picture still", "aria-label": `Play ${entry.name}`, onclick: () => watch(path) }, still, h("span", { class: "key primary" }, face(icon("play")))));
+  }
   else if (kind === "audio") note("Plays in the cassette player, also while you do something else.", key("Play", () => listen(path), { class: "primary" }));
   else if (kind === "pdf")
     note("PDF files open in their own tab.", h("a", { class: "key primary", href: fileUrl(path), target: "_blank", rel: "noopener" }, face("Open PDF")));
   else if (kind === "archive") note("This is an archive.", key("Extract here", () => extract(item), { class: "primary" }));
   else if (entry.size > EDITABLE) note("This file can't be shown here. Download it to open it.");
   else {
+    // Everything has its place before the text arrives, so nothing jumps when it does.
+    save.hidden = false;
+    body.classList.add("text");
     body.append(h("div", { class: "waiting", role: "status" }, h("span", {}, "Opening"), h("i"), h("i"), h("i")));
     edit(path, body, save, describe).then(
       (shown) => shown || note("This file can't be shown here. Download it to open it."),
@@ -995,7 +1029,6 @@ async function edit(path, body, saveButton, onsaved) {
     if (!setting("live") || !(shell || panes).isRoomy() || !show()) button.hidden = false;
   }
   saveButton.addEventListener("click", save);
-  saveButton.hidden = false;
   saveButton.firstChild.textContent = "Saved";
   return true;
 }
@@ -1473,7 +1506,7 @@ addEventListener("keydown", (event) => {
   (shell || panes).split(here.page ? "/" : urlOf(here.path));
 });
 
-window.silentfiles = { ...panes.shell, playAudio, display, step, mayLeave, signedOut: showSignIn, isDirty: () => here.dirty };
+window.silentfiles = { ...panes.shell, playAudio, pauseAudio, display, step, mayLeave, signedOut: showSignIn, isDirty: () => here.dirty };
 if (shell) for (const type of ["pointerdown", "focusin"]) addEventListener(type, () => shell.activate(window));
 onChanges(renew);
 onSignedOut(showSignIn);

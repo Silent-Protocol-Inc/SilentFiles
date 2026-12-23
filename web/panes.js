@@ -76,7 +76,7 @@ function rename(pane, title) {
 }
 
 function framed(url) {
-  const frame = h("iframe", { src: url, title: "Files" });
+  const frame = h("iframe", { src: url, title: "Files", allow: "fullscreen; autoplay" });
   const address = () => {
     const { pathname } = frame.contentWindow?.location ?? {};
     return pathname && pathname !== "blank" ? pathname : url;

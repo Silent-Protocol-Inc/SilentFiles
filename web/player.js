@@ -1,4 +1,5 @@
-// The cassette player: music and other audio, played in a small pop-up that stays while one moves around.
+// Playing music and video. Both share the same keys and sliders; music sits in a small cassette player that stays while
+// one moves around, video fills the screen.
 import { SINK, gone, h, icon, iconButton, iconKey, isCalm, key } from "./dom.js";
 import { typeOf } from "./files.js";
 import { opened } from "./rack.js";
@@ -6,7 +7,7 @@ import { call, fileUrl, nameOf } from "./server.js";
 import { ticker } from "./ui.js";
 
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
-const EMPTY = 0.42; // The size of an empty reel compared to a full one.
+const SKIP = 10; // seconds
 const KEPT = "silentfiles-player";
 
 const clock = (seconds) => {
@@ -23,84 +24,79 @@ const kept = () => {
 };
 const keep = (change) => localStorage.setItem(KEPT, JSON.stringify({ ...kept(), ...change }));
 
-let player;
+/** Gives a key or button another picture and name. */
+const swap = (button, picture, label) => {
+  (button.querySelector(".face") ?? button).replaceChildren(icon(picture));
+  button.setAttribute("aria-label", label);
+  button.title = label;
+};
 
-/** Plays the file at `at`; `paths` are the audio files around it, for the keys to the previous and the next one. */
-export function playAudio(paths, at) {
-  player ??= createPlayer();
-  player.play([...paths], at);
-}
-export const stopAudio = () => player?.close();
-
-function createPlayer() {
-  const area = document.getElementById("uploads");
-  const audio = new Audio();
+/**
+ * The keys, the sliders and the list behind an `<audio>` or `<video>`. `onload(path, direction)` runs when another file
+ * goes in, `ontime(part)` when the position changes.
+ */
+function transport(media, { onload, ontime = () => {} }) {
   let paths = [];
   let at = 0;
   let speed = 0;
-  let seeking = false;
+  let dragging = false;
+  const noun = media.localName === "video" ? "video" : "audio";
 
-  const title = ticker();
-  const reels = [h("span", { class: "spool" }, h("i"), h("b")), h("span", { class: "spool" }, h("i"), h("b"))];
-  const cassette = h("div", { class: "cassette", "aria-hidden": "true" }, title, h("div", { class: "window" }, reels));
-  const name = h("strong");
-  const time = h("b");
+  const time = h("output");
   const status = h("p", { role: "status" });
   const seek = h("input", { type: "range", min: "0", max: "0", step: "any", value: "0", "aria-label": "Position", disabled: true });
   const volume = h("input", { type: "range", min: "0", max: "1", step: "0.05", "aria-label": "Volume" });
-  const back = iconKey("skip-back", "Previous", () => (audio.currentTime > 3 || at === 0 ? jump(0) : load(at - 1)));
-  const toggle = iconKey("play", "Play", () => (audio.paused ? start() : audio.pause()), { class: "primary" });
+  const back = iconKey("skip-back", "Previous", () => (media.currentTime > 3 || at === 0 ? jump(0) : load(at - 1)));
+  const rewind = iconKey("rewind", `Back ${SKIP} seconds`, () => jump(media.currentTime - SKIP));
+  const toggle = iconKey("play", "Play", () => (media.paused ? start() : media.pause()), { class: "primary" });
+  const forward = iconKey("fast-forward", `Forward ${SKIP} seconds`, () => jump(media.currentTime + SKIP));
   const next = iconKey("skip-forward", "Next", () => load(at + 1));
   const pace = key("1×", () => setSpeed((speed + 1) % SPEEDS.length), { "aria-label": "Speed 1×", title: "Speed" });
-  const mute = iconButton("volume", "Mute", () => (audio.muted = !audio.muted));
-  const small = iconButton("minus", "Make smaller", () => setSmall(!node.hasAttribute("data-small")));
-  const node = h(
-    "div",
-    { class: "player", role: "group", "aria-label": "Cassette player" },
-    h("header", {}, name, small, iconButton("close", "Close the player", () => close())),
-    h("div", { class: "door-window" }, cassette),
-    h("div", { class: "scrub" }, seek, time),
-    status,
-    h("div", { class: "keys" }, back, toggle, next, pace, h("div", { class: "loudness" }, mute, volume)),
-  );
+  const mute = iconButton("volume", "Mute", () => (media.muted = !media.muted));
 
-  const swap = (button, picture, label) => {
-    const holder = button.querySelector(".face") ?? button;
-    holder.replaceChildren(icon(picture));
-    button.setAttribute("aria-label", label);
-    button.title = label;
+  /** Slider tracks are painted by the style sheet from how far they are. */
+  const paint = (slider, part, loaded = 0) => {
+    slider.style.setProperty("--part", `${part * 100}%`);
+    slider.style.setProperty("--loaded", `${Math.max(part, loaded) * 100}%`);
   };
   function draw() {
-    const long = Number.isFinite(audio.duration) ? audio.duration : 0;
-    const now = seeking ? Number(seek.value) : audio.currentTime;
+    const long = Number.isFinite(media.duration) ? media.duration : 0;
+    const now = dragging ? Number(seek.value) : media.currentTime;
     seek.max = long;
     seek.disabled = !long;
-    if (!seeking) seek.value = now;
+    if (!dragging) seek.value = now;
     time.textContent = long ? `${clock(now)} / ${clock(long)}` : clock(now);
     seek.setAttribute("aria-valuetext", `${clock(now)} of ${clock(long)}`);
-    // Tape leaves the left reel and fills the right one. Its area is what stays the same.
     const part = long ? Math.min(now / long, 1) : 0;
-    const size = (amount) => Math.sqrt(EMPTY ** 2 + amount * (1 - EMPTY ** 2));
-    reels.forEach((reel, i) => (reel.firstChild.style.transform = `scale(${size(i ? part : 1 - part)})`));
+    const { buffered } = media;
+    paint(seek, part, long && buffered.length ? buffered.end(buffered.length - 1) / long : 0);
+    ontime(part);
+  }
+  /** A key that goes dark lets go of the focus, and with it the keyboard would stop working. */
+  function noMore() {
+    const last = at === paths.length - 1;
+    if (last && next.contains(document.activeElement)) toggle.focus();
+    next.disabled = last;
   }
   function jump(seconds) {
-    audio.currentTime = seconds;
+    media.currentTime = Math.min(Math.max(seconds, 0), Number.isFinite(media.duration) ? media.duration : Infinity);
     draw();
   }
   function setSpeed(chosen) {
     speed = chosen;
-    audio.defaultPlaybackRate = audio.playbackRate = SPEEDS[speed];
+    media.defaultPlaybackRate = media.playbackRate = SPEEDS[speed];
     pace.firstChild.textContent = `${SPEEDS[speed]}×`;
     pace.setAttribute("aria-label", `Speed ${SPEEDS[speed]}×`);
   }
-  function setSmall(on) {
-    node.toggleAttribute("data-small", on);
-    swap(small, on ? "plus" : "minus", on ? "Make larger" : "Make smaller");
-    keep({ small: on });
+  function setVolume(level) {
+    const wanted = Math.min(Math.max(level, 0), 1);
+    media.muted = wanted === 0;
+    if (wanted) media.volume = wanted;
+    keep({ volume: media.volume });
   }
   function start() {
-    // Another cassette may go in before this one starts; `error` and `pause` tell everything else.
-    audio.play().catch((problem) => {
+    // Another file may go in before this one starts; `error` and `pause` tell everything else.
+    media.play().catch((problem) => {
       if (problem.name === "NotAllowedError") status.textContent = "Press Play to start.";
     });
   }
@@ -112,81 +108,286 @@ function createPlayer() {
     const label = nameOf(path);
     opened(path);
     status.textContent = "";
-    name.textContent = label;
-    title.write(label.replace(/\.[^.]+$/, ""));
-    cassette.style.setProperty("--label", typeOf(label).color);
-    if (node.isConnected && !isCalm()) {
-      cassette.animate({ opacity: [0, 1], transform: [`translateX(${direction * 40}%)`, "none"] }, { duration: 280, easing: "cubic-bezier(.2, .9, .25, 1)" });
-    }
-    back.disabled = false;
-    next.disabled = at === paths.length - 1;
-    audio.src = fileUrl(path);
+    noMore();
+    onload(path, direction);
+    media.src = fileUrl(path);
     draw();
     start();
-    if (navigator.mediaSession) navigator.mediaSession.metadata = new MediaMetadata({ title: label, artist: "SilentFiles" });
-  }
-  function close() {
-    audio.pause();
-    audio.removeAttribute("src");
-    audio.load();
-    if (navigator.mediaSession) navigator.mediaSession.metadata = null;
-    gone(node, SINK);
-    player = undefined;
+    if (!navigator.mediaSession) return;
+    // The keys on a keyboard, a headset and a locked phone
+    navigator.mediaSession.metadata = new MediaMetadata({ title: label, artist: "SilentFiles" });
+    const actions = {
+      play: start,
+      pause: () => media.pause(),
+      previoustrack: () => back.click(),
+      nexttrack: () => next.click(),
+      seekbackward: () => rewind.click(),
+      seekforward: () => forward.click(),
+      seekto: ({ seekTime }) => jump(seekTime),
+    };
+    for (const [action, run] of Object.entries(actions)) {
+      try {
+        navigator.mediaSession.setActionHandler(action, run);
+      } catch {
+        // Not every browser knows every action.
+      }
+    }
   }
 
-  audio.addEventListener("play", () => (node.setAttribute("data-playing", ""), (status.textContent = ""), swap(toggle, "pause", "Pause")));
-  audio.addEventListener("pause", () => (node.removeAttribute("data-playing"), swap(toggle, "play", "Play")));
-  audio.addEventListener("ended", () => load(at + 1));
-  for (const type of ["timeupdate", "durationchange", "seeked"]) audio.addEventListener(type, draw);
-  audio.addEventListener("volumechange", () => {
-    volume.value = audio.muted ? 0 : audio.volume;
-    swap(mute, audio.muted ? "muted" : "volume", audio.muted ? "Unmute" : "Mute");
+  media.addEventListener("play", () => ((status.textContent = ""), swap(toggle, "pause", "Pause")));
+  media.addEventListener("pause", () => swap(toggle, "play", "Play"));
+  media.addEventListener("ended", () => load(at + 1));
+  for (const type of ["timeupdate", "durationchange", "seeked", "progress"]) media.addEventListener(type, draw);
+  media.addEventListener("volumechange", () => {
+    volume.value = media.muted ? 0 : media.volume;
+    paint(volume, Number(volume.value));
+    if (mute.title !== (media.muted ? "Unmute" : "Mute")) swap(mute, media.muted ? "muted" : "volume", media.muted ? "Unmute" : "Mute");
   });
-  audio.addEventListener("error", async () => {
-    if (!audio.hasAttribute("src")) return;
+  media.addEventListener("error", async () => {
+    if (!media.hasAttribute("src")) return;
     const path = paths[at];
-    node.removeAttribute("data-playing");
     swap(toggle, "play", "Play");
-    // The audio element does not say why. Asking for the file does.
+    // The element does not say why. Asking for the file does.
     const reason = await call("HEAD", fileUrl(path)).then(
-      () => "This browser can't play this kind of audio. Download it to hear it.",
+      () => `This browser can't play this kind of ${noun}. Download it to open it.`,
       (problem) => (problem.status === 404 ? "This file is no longer here. It may have been moved or deleted." : problem.message),
     );
     if (path === paths[at]) status.textContent = reason;
   });
-  seek.addEventListener("input", () => ((seeking = true), draw()));
-  seek.addEventListener("change", () => ((seeking = false), jump(Number(seek.value))));
-  volume.addEventListener("input", () => {
-    audio.muted = volume.value === "0";
-    if (!audio.muted) audio.volume = Number(volume.value);
-    keep({ volume: audio.volume });
+  seek.addEventListener("input", () => {
+    dragging = true;
+    // The picture follows the hand as fast as it can be fetched.
+    if (noun === "video" && !media.seeking) media.currentTime = Number(seek.value);
+    draw();
   });
+  seek.addEventListener("change", () => ((dragging = false), jump(Number(seek.value))));
+  volume.addEventListener("input", () => setVolume(Number(volume.value)));
+
+  // Phones that leave the volume to their own buttons ignore this.
+  media.volume = 0.5;
+  volume.hidden = media.volume !== 0.5;
+  media.volume = kept().volume ?? 1;
+  volume.value = media.volume;
+  paint(volume, media.volume);
+
+  return {
+    scrub: h("div", { class: "scrub" }, seek, time),
+    status,
+    keys: h("div", { class: "keys" }, back, rewind, toggle, forward, next),
+    extras: h("div", { class: "keys extras" }, pace, mute, volume),
+    toggle,
+    mute,
+    next,
+    back,
+    jump: (by) => jump(media.currentTime + by),
+    louder: (by) => setVolume((media.muted ? 0 : media.volume) + by),
+    path: () => paths[at],
+    play(list, wanted) {
+      const same = list[wanted] === paths[at] && media.hasAttribute("src") && !media.error;
+      paths = [...list];
+      if (!same) {
+        at = wanted;
+        return load(wanted);
+      }
+      at = wanted;
+      noMore();
+      start();
+    },
+    /** Lets go of the file and of the keys of the computer. */
+    stop() {
+      media.pause();
+      media.removeAttribute("src");
+      media.load();
+      if (navigator.mediaSession) navigator.mediaSession.metadata = null;
+    },
+  };
+}
+
+// Music
+
+let player;
+
+/** Plays the file at `at`; `paths` are the audio files around it, for the keys to the previous and the next one. */
+export function playAudio(paths, at) {
+  player ??= createPlayer();
+  player.play(paths, at);
+}
+export const stopAudio = () => player?.close();
+export const pauseAudio = () => player?.pause();
+
+const EMPTY = 0.42; // The size of an empty reel compared to a full one.
+
+function createPlayer() {
+  const audio = new Audio();
+  const title = ticker();
+  const reels = [0, 1].map(() => h("span", { class: "spool" }, h("i"), h("b")));
+  const cassette = h("div", { class: "cassette", "aria-hidden": "true" }, title, h("div", { class: "window" }, reels));
+  const name = h("strong");
+  const controls = transport(audio, {
+    onload(path, direction) {
+      const label = nameOf(path);
+      name.textContent = name.title = label;
+      title.write(label.replace(/\.[^.]+$/, ""));
+      cassette.style.setProperty("--label", typeOf(label).color);
+      if (!node.isConnected || isCalm()) return;
+      cassette.animate({ opacity: [0, 1], transform: [`translateX(${direction * 40}%)`, "none"] }, { duration: 280, easing: "cubic-bezier(.2, .9, .25, 1)" });
+    },
+    // Tape leaves the left reel and fills the right one. Its area is what stays the same.
+    ontime(part) {
+      const size = (amount) => Math.sqrt(EMPTY ** 2 + amount * (1 - EMPTY ** 2));
+      reels.forEach((reel, i) => (reel.firstChild.style.transform = `scale(${size(i ? part : 1 - part)})`));
+    },
+  });
+  const small = iconButton("minus", "Make smaller", () => setSmall(!node.hasAttribute("data-small")));
+  const node = h(
+    "div",
+    { class: "player", role: "group", "aria-label": "Cassette player" },
+    h("header", {}, name, small, iconButton("close", "Close the player", () => close())),
+    h("div", { class: "bay" }, cassette),
+    controls.scrub,
+    controls.status,
+    controls.keys,
+    controls.extras,
+  );
+  function setSmall(on) {
+    node.toggleAttribute("data-small", on);
+    swap(small, on ? "plus" : "minus", on ? "Make larger" : "Make smaller");
+    keep({ small: on });
+  }
+  function close() {
+    controls.stop();
+    gone(node, SINK);
+    player = undefined;
+  }
+  const turn = () => node.toggleAttribute("data-playing", !audio.paused && !audio.error);
+  for (const type of ["play", "pause", "error"]) audio.addEventListener(type, turn);
   // The arrows belong to the sliders here, not to the folder behind.
   node.addEventListener("keydown", (event) => event.key.startsWith("Arrow") && event.stopPropagation());
-  const actions = { play: start, pause: () => audio.pause(), previoustrack: () => back.click(), nexttrack: () => next.click(), seekto: ({ seekTime }) => jump(seekTime) };
-  for (const [action, run] of Object.entries(actions)) navigator.mediaSession?.setActionHandler(action, run);
-
-  audio.volume = kept().volume ?? 1;
-  volume.value = audio.volume;
-  // Phones that keep the volume to their own buttons ignore this.
-  audio.volume = 0.5;
-  volume.hidden = audio.volume !== 0.5;
-  audio.volume = Number(volume.value);
   if (kept().small) setSmall(true);
 
   return {
     close,
-    play(list, wanted) {
-      const same = node.isConnected && list[wanted] === paths[at] && !audio.error;
-      paths = list;
-      if (same) {
-        at = wanted;
-        next.disabled = at === paths.length - 1;
-        return start();
-      }
-      at = wanted;
-      load(wanted);
-      if (!node.isConnected) area.prepend(node);
+    pause: () => audio.pause(),
+    play(paths, at) {
+      controls.play(paths, at);
+      if (!node.isConnected) document.getElementById("uploads").prepend(node);
     },
   };
+}
+
+// Video
+
+/** Opens the video at `at` over the whole page. Resolves to the path of the last one seen. */
+export function openCinema(paths, at, { download }) {
+  return new Promise((resolve) => {
+    const video = h("video", { playsinline: true, preload: "auto" });
+    const title = h("h2", { id: "cinema" });
+    const place = h("p");
+    const controls = transport(video, {
+      onload(path) {
+        title.textContent = nameOf(path);
+        place.textContent = paths.length > 1 ? `Video ${paths.indexOf(path) + 1} of ${paths.length}` : "";
+        video.setAttribute("aria-label", nameOf(path));
+      },
+    });
+    const isFull = () => document.fullscreenElement === room;
+    const whole = iconKey("full", "Full screen", async () => {
+      if (isFull()) return document.exitFullscreen();
+      if (room.requestFullscreen) return room.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+      video.webkitEnterFullscreen?.(); // iPhones only fill the screen with the video itself.
+    });
+    controls.extras.append(whole, iconKey("download", "Download", () => download(controls.path())));
+
+    const stage = h("div", { class: "screen" }, video, h("span", { class: "buffering", "aria-hidden": "true" }));
+    // A dialog itself may not fill the screen, so everything lies in a room inside it.
+    const room = h(
+      "div",
+      { class: "room", tabindex: "-1" }, // A press on the picture keeps the keyboard here.
+      h("header", {}, h("div", {}, title, place), iconKey("close", "Close", () => dialog.close())),
+      stage,
+      h("footer", {}, controls.scrub, controls.status, h("div", { class: "rows-of-keys" }, controls.keys, controls.extras)),
+    );
+    const keys = {
+      " ": () => controls.toggle.click(),
+      k: () => controls.toggle.click(),
+      ArrowLeft: () => controls.jump(-SKIP),
+      ArrowRight: () => controls.jump(SKIP),
+      ArrowUp: () => controls.louder(0.1),
+      ArrowDown: () => controls.louder(-0.1),
+      m: () => controls.mute.click(),
+      f: () => whole.click(),
+      n: () => controls.next.click(),
+      p: () => controls.back.click(),
+    };
+    const dialog = h(
+      "dialog",
+      {
+        class: "viewer cinema",
+        "aria-labelledby": "cinema",
+        onclose() {
+          if (isFull()) document.exitFullscreen();
+          document.removeEventListener("fullscreenchange", filled);
+          clearTimeout(resting);
+          const last = controls.path();
+          controls.stop();
+          gone(dialog, undefined, 180);
+          resolve(last);
+        },
+        onkeydown(event) {
+          event.stopPropagation(); // The folder behind has its own keys.
+          stir();
+          if (event.ctrlKey || event.metaKey || event.altKey) return;
+          // A slider keeps its arrows, and Space presses the key that has the focus.
+          const { target } = event;
+          if (event.key.startsWith("Arrow") && target.matches("input")) return;
+          if (event.key === " " && target.closest("button")) return;
+          const run = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
+          if (!run) return;
+          event.preventDefault();
+          run();
+        },
+        onpointermove: () => stir(),
+        onpointerdown: () => stir(),
+      },
+      room,
+    );
+
+    // On a full screen the keys leave when nobody moves and the video plays.
+    let resting;
+    function stir() {
+      room.removeAttribute("data-resting");
+      clearTimeout(resting);
+      resting = setTimeout(() => {
+        if (isFull() && !video.paused && !room.querySelector("footer:hover, header:hover")) room.setAttribute("data-resting", "");
+      }, 2500);
+    }
+    const filled = () => (swap(whole, isFull() ? "unfull" : "full", isFull() ? "Leave full screen" : "Full screen"), stir());
+    document.addEventListener("fullscreenchange", filled);
+    video.addEventListener("play", stir);
+    video.addEventListener("pause", stir);
+
+    // The turning reel shows only when the video really waits, and not for the blink between two pictures.
+    let waiting;
+    const wait = (on) => {
+      clearTimeout(waiting);
+      if (on) waiting = setTimeout(() => stage.setAttribute("aria-busy", "true"), 250);
+      else stage.removeAttribute("aria-busy");
+    };
+    for (const type of ["loadstart", "waiting"]) video.addEventListener(type, () => wait(true));
+    for (const type of ["playing", "canplay", "error", "emptied"]) video.addEventListener(type, () => wait(false));
+
+    let touched = false;
+    stage.addEventListener("pointerdown", (event) => (touched = event.pointerType === "touch" && room.hasAttribute("data-resting")), true);
+    stage.addEventListener("click", () => {
+      // The first touch on a resting screen only brings the keys back.
+      if (!touched) controls.toggle.click();
+      touched = false;
+    });
+    stage.addEventListener("dblclick", () => whole.click());
+
+    document.body.append(dialog);
+    dialog.showModal();
+    controls.toggle.focus();
+    controls.play(paths, at);
+  });
 }
