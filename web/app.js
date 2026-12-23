@@ -1492,7 +1492,7 @@ function showSignIn() {
   const set = h("div", { class: "case" }, glass, h("div", { class: "base", "aria-hidden": "true" }, h("i", { class: "vent" }), h("i", { class: "lamp" })));
   cabinet.replaceChildren(set, h("div", { class: "recorder" }, form));
   // The name is written on two video tapes, one lying on the other.
-  const logo = h("h1", { "aria-label": "SilentFiles" }, h("span", {}, h("b", {}, "Silent")), h("span", {}, h("b", {}, "Files")));
+  const logo = h("h1", { "aria-label": "SilentFiles" }, h("span", {}, h("b", {}, "Silent")), h("span", {}, h("b", {}, icon("mark"), "Files")));
   const shelf = h("div", { class: "ledge" }, h("p", { class: "card" }, location.host));
   shown = undefined;
   app.removeAttribute("data-split");

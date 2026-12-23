@@ -67,8 +67,8 @@ async function files(kind) {
   assert.ok((await names(top)).includes(odd));
 
   // Writing over a file keeps the old one until the new one is whole, and leaves nothing behind.
-  const { ok, status } = await put(`${top}/${odd}`, "second", { "If-Match": (await send(file(`${top}/${odd}`))).headers.get("etag") ?? "*" });
-  assert.ok(ok, `Saving again answered ${status}`);
+  const again = await put(`${top}/${odd}`, "second", { "If-Match": (await send(file(`${top}/${odd}`))).headers.get("etag") ?? "*" });
+  assert.ok(again.ok, `Saving again answered ${again.status}: ${await again.text()}`);
   assert.equal(String(await get(`${top}/${odd}`)), "second");
   assert.deepEqual((await names(top)).filter((name) => name.startsWith(".silentfiles")), []);
 
@@ -88,7 +88,7 @@ async function files(kind) {
   await Promise.all(Array.from({ length: 40 }, (_, i) => writeFile(`${server.folder}/tree-${kind}/a/b/${i}.txt`, `file ${i}`)));
   await work("/api/copy", { from: `tree-${kind}`, to: `${top}/tree` });
   assert.equal((await names(`${top}/tree/a/b`)).length, 40);
-  await work("/api/compress", { paths: [`${top}/tree`], format: "zip", to: `${top}/tree.zip` });
+  await work("/api/compress", { paths: [`${top}/tree`], format: "zip", subfolders: true, to: `${top}/tree.zip` });
   await work("/api/extract", { path: `${top}/tree.zip` });
 
   // Moving within the server, and away from it
