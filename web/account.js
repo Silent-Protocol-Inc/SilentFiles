@@ -5,6 +5,7 @@ import { ask, toast } from "./ui.js";
 
 const times = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const days = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const hours = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const when = (seconds) => times.format(seconds * 1000);
 const json = async (response) => (await response).json();
 
@@ -25,7 +26,13 @@ async function withPasskey(how, options) {
 
 /** The form on the sign-in page. `done` runs once the session is there; `wrong` when it was refused. */
 export function signInForm({ done, wrong }) {
+  // The display of the recorder. With nothing to report, the style sheet lets it say what the machine is doing.
   const error = h("p", { class: "error", role: "alert" });
+  const clock = h("time", { "aria-hidden": "true" });
+  const display = h("div", { class: "display" }, error, clock);
+  const tick = () => (clock.textContent = hours.format());
+  tick();
+  const ticking = setInterval(() => (display.isConnected ? tick() : clearInterval(ticking)), 5000);
   const form = h("form");
   const busy = (button, work) => async (event) => {
     event?.preventDefault();
@@ -63,10 +70,10 @@ export function signInForm({ done, wrong }) {
       await done();
     });
     form.replaceChildren(
+      display,
       // Password managers want a name to file the password under.
       email ? h("label", {}, "Email", email) : h("input", { type: "text", name: "username", autocomplete: "username", value: "owner", hidden: true }),
       h("label", {}, "Password", password),
-      error,
       h("div", { class: "buttons" }, button, passkey),
     );
     form.querySelector("input:not([hidden])").focus();
@@ -81,17 +88,20 @@ export function signInForm({ done, wrong }) {
       await done();
     });
     form.replaceChildren(
+      display,
       h("label", {}, "Code from your app", code),
       h("p", { class: "hint" }, "No phone at hand? Type one of your recovery codes."),
-      error,
       h("div", { class: "buttons" }, button, key("Back", start)),
     );
     code.focus();
   }
 
-  function start() {
-    askPassword({ email: false, passkey: false });
-    json(call("GET", "/api/login")).then((ways) => (ways.email || ways.passkey) && !form.elements.password?.value && askPassword(ways), () => {});
+  /** Waits a moment for the ways to sign in, so that the form does not grow while it is being read. */
+  async function start() {
+    const ways = json(call("GET", "/api/login")).catch(() => ({}));
+    askPassword((await Promise.race([ways, new Promise((late) => setTimeout(late, 400))])) ?? {});
+    const all = await ways;
+    if ((all.email || all.passkey) && !form.elements.email && !form.elements.password?.value) askPassword(all);
   }
   start();
   return form;

@@ -639,6 +639,9 @@ impl IntoResponse for Error {
             // cap-std reports a path that leaves the root as PermissionDenied.
             ErrorKind::NotFound | ErrorKind::NotADirectory => StatusCode::NOT_FOUND,
             ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => StatusCode::FORBIDDEN,
+            // Another server, and not this one, is the problem.
+            ErrorKind::NotConnected => StatusCode::BAD_GATEWAY,
+            ErrorKind::TimedOut => StatusCode::GATEWAY_TIMEOUT,
             ErrorKind::InvalidInput | ErrorKind::InvalidFilename => StatusCode::BAD_REQUEST,
             ErrorKind::AlreadyExists => StatusCode::CONFLICT,
             ErrorKind::StorageFull | ErrorKind::QuotaExceeded => StatusCode::INSUFFICIENT_STORAGE,

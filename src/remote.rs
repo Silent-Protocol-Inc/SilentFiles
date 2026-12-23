@@ -154,7 +154,10 @@ pub trait Link: Send {
     fn rename(&mut self, from: &str, to: &str) -> io::Result<()>;
     /// Moves a file over an existing one.
     fn replace(&mut self, from: &str, to: &str) -> io::Result<()> {
-        // Many servers refuse to rename over a file. The old one steps aside first, so it can come back.
+        self.replace_in_steps(from, to)
+    }
+    /// Many servers refuse to rename over a file. The old one steps aside first, so it can come back.
+    fn replace_in_steps(&mut self, from: &str, to: &str) -> io::Result<()> {
         let aside = format!("{from}.old");
         self.rename(to, &aside)?;
         if let Err(e) = self.rename(from, to) {
@@ -475,8 +478,7 @@ impl Link for Sftp {
         if self.runtime.block_on(self.session.posix_rename(self.at(from), self.at(to))).map_err(from_sftp)? {
             return Ok(());
         }
-        self.remove_file(to)?;
-        self.rename(from, to)
+        self.replace_in_steps(from, to)
     }
 
     fn remove_file(&mut self, path: &str) -> io::Result<()> {

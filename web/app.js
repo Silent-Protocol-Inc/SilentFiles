@@ -1489,13 +1489,16 @@ function showSignIn() {
   tuned = undefined;
   glass.removeAttribute("href");
   glass.removeAttribute("aria-label");
-  cabinet.replaceChildren(h("div", { class: "case" }, glass, h("div", { class: "front" }, form)));
-  const logo = h("h1", { "aria-label": "SilentFiles" }, h("span", {}, "Silent"), h("span", {}, "Files"));
+  const set = h("div", { class: "case" }, glass, h("div", { class: "base", "aria-hidden": "true" }, h("i", { class: "vent" }), h("i", { class: "lamp" })));
+  cabinet.replaceChildren(set, h("div", { class: "recorder" }, form));
+  // The name is written on two video tapes, one lying on the other.
+  const logo = h("h1", { "aria-label": "SilentFiles" }, h("span", {}, h("b", {}, "Silent")), h("span", {}, h("b", {}, "Files")));
+  const shelf = h("div", { class: "ledge" }, h("p", { class: "card" }, location.host));
   shown = undefined;
   app.removeAttribute("data-split");
-  app.replaceChildren(h("main", { class: "door" }, logo, cabinet));
+  app.replaceChildren(h("main", { class: "door" }, h("div", { class: "bench" }, logo, cabinet), shelf));
   app.removeAttribute("data-file");
-  form.querySelector("input:not([hidden])").focus();
+  form.querySelector("input:not([hidden])")?.focus();
   programs.testCard().then((card) => app.querySelector(".door") && tube.show(card));
 }
 

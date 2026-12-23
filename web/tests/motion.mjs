@@ -31,7 +31,7 @@ try {
             if (entry.entryType === "longtask") seen.blocked = Math.max(seen.blocked, entry.duration);
             // The cassette flies over the page above the player, so the box around both grows. The words of the display
             // change with the item. Neither moves anything on the page.
-            else if (!entry.sources.every(({ node }) => node?.id === "uploads" || node?.closest?.(".readout"))) {
+            else if (!entry.sources.every(({ node }) => node?.closest?.("#uploads, .readout"))) {
               seen.jump += entry.value;
               seen.from = entry.sources.map(({ node, previousRect: was, currentRect: is }) => `${node?.className || node?.nodeName} ${was.x},${was.y} ${was.width}x${was.height} to ${is.x},${is.y} ${is.width}x${is.height}`).join("; ");
             }
