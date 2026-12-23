@@ -18,7 +18,7 @@ import {
 import "./sound.js";
 import { connect, serversSheet } from "./servers.js";
 import { createTube } from "./tube.js";
-import { createDoor, dive } from "./door.js";
+import { createDoor, dive, switchOff } from "./door.js";
 import { ask, openMenu, popUp, route, toast } from "./ui.js";
 import { openViewer } from "./viewer.js";
 
@@ -1511,7 +1511,7 @@ async function signOut() {
   await call("POST", "/api/logout").catch(() => {});
   listings.clear();
   here = { path: "", dirty: false };
-  change(showSignIn);
+  await switchOff(showSignIn);
 }
 
 /** Shows what others changed, unless that would disturb the owner. */

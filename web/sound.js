@@ -158,6 +158,13 @@ const SOUNDS = {
     knock(0.91, 0.18, 130, 46, 0.28);
     note(0.95, 0.6, 118, 0.035, 116);
   },
+  /** The tube goes dark: a thump, a whistle that falls away, the last crackle of the glass */
+  dark() {
+    knock(0, 0.14, 190, 42, 0.3);
+    scrape(0, 0.2, 5200, 700, 0.13, 0.5);
+    note(0.03, 0.34, 1500, 0.035, 120);
+    scrape(0.34, 0.1, 3800, 2400, 0.05, 0.8);
+  },
   /** A small chain that settles */
   jingle() {
     for (const [after, level] of [[0, 0.13], [0.07, 0.1], [0.16, 0.08], [0.3, 0.05], [0.47, 0.03]]) {

@@ -140,17 +140,60 @@ const HEIGHTS = [[OPEN, 0.006], [935, 0.16], [960, 0.09], [990, 0.55]];
 const height = (at) => HEIGHTS.find(([until]) => at < until)?.[1] ?? 1;
 
 /**
- * Flies into the screen of the television until its frame is out of view. Then the tube switches: black, a white line
+ * Flies into the screen of the television until its frame is out of view. Then the tube switches on: black, a white line
  * that tears open, and the new page, put in place by `draw`, behind scan lines that clear. There is one flash.
  */
 export async function dive(screen, draw) {
-  if (isCalm() || !document.startViewTransition || !screen.offsetWidth) return draw();
-  const root = document.documentElement;
+  if (!screen.offsetWidth) return draw();
   const { left, top, width, height: tall } = screen.getBoundingClientRect();
   const [w, high] = [innerWidth, innerHeight];
   // The glass is rounded and has a dark rim, so only its middle may fill the view.
   const zoom = Math.max(w / width, high / tall) / 0.66;
   const [x, y] = [left + width / 2, top + tall / 2];
+  await switchTube("dive", DONE, draw, (at) => {
+    // It pulls harder and harder, and is still moving when the tube goes dark.
+    const scale = zoom ** (Math.min(at / INSIDE, 1) ** 2.1 + 0.1 * between(at, INSIDE, BLACK));
+    const way = Math.min(1, (scale - 1) / (zoom - 1));
+    const [cx, cy] = [x + way * (w / 2 - x), y + way * (high / 2 - y)];
+    const open = height(at);
+    const wide = 1 - (1 - between(at, SPARK, OPEN - 20)) ** 3;
+    // The page settles from slightly too large and too bright.
+    const large = 1 + 0.025 * (1 - between(at, OPEN, CLEAR)) ** 3;
+    return {
+      "old(root)": { transform: `matrix(${scale}, 0, 0, ${scale}, ${cx - scale * x}, ${cy - scale * y})`, opacity: 1 - between(at, INSIDE - 30, BLACK) },
+      "new(root)": {
+        transform: squeeze(large, large * open, tear(at)),
+        filter: `brightness(${1 + 1.8 * (1 - between(at, OPEN, CLEAR)) ** 2}) saturate(${1 + 0.8 * (1 - between(at, OPEN, DONE))})`,
+        opacity: at < OPEN ? 0 : 1,
+      },
+      // The scan lines roll slowly while they fade.
+      "new(scan)": { transform: `translateY(${-high * 0.12 * between(at, OPEN, DONE)}px)`, opacity: at < OPEN ? 0 : (1 - between(at, CLEAR, DONE)) ** 1.6 },
+      "new(flash)": { transform: squeeze(wide, open, tear(at)), opacity: at < SPARK ? 0 : (1 - between(at, 965, 1120)) ** 1.5 },
+    };
+  });
+}
+
+/** The tube switches off: the page snaps into a white line, the line into a dot, and the dot dies in the dark. */
+export function switchOff(draw) {
+  return switchTube("dark", 760, draw, (at) => {
+    const shape = squeeze(Math.max(8 / innerWidth, 1 - between(at, 200, 330) ** 0.6), Math.max(0.006, 1 - between(at, 0, 170) ** 0.7));
+    return {
+      "old(root)": { transform: shape, filter: `brightness(${1 + 5 * between(at, 0, 170)})`, opacity: at < 200 ? 1 : 0 },
+      "new(root)": { filter: `brightness(${between(at, 440, 760)})`, opacity: at < 440 ? 0 : 1 },
+      "new(scan)": { opacity: 0 },
+      "new(flash)": { transform: shape, opacity: between(at, 40, 170) * (1 - between(at, 340, 460)) },
+    };
+  });
+}
+
+/** A layer as large as the view, squeezed towards the middle and moved sideways by a part of its width */
+const squeeze = (wide, open, aside = 0) =>
+  `matrix(${wide}, 0, 0, ${open}, ${(innerWidth / 2) * (1 - wide) + aside * innerWidth}, ${(innerHeight / 2) * (1 - open)})`;
+
+/** Swaps the page with `draw`. `picture(at)` says how each layer looks at that moment. A press or a key skips the rest. */
+async function switchTube(sound, duration, draw, picture) {
+  if (isCalm() || !document.startViewTransition) return draw();
+  const root = document.documentElement;
   const layers = ["scan", "flash"].map((name) => h("div", { class: name, "aria-hidden": "true" }));
   root.dataset.diving = "";
   const change = document.startViewTransition(() => {
@@ -161,37 +204,12 @@ export async function dive(screen, draw) {
   const events = ["pointerdown", "keydown"];
   try {
     await change.ready;
-    play("dive");
-    const [old, next, white, scan] = [[], [], [], []];
-    const steps = Math.round((DONE / 1000) * 60);
-    for (let i = 0; i <= steps; i++) {
-      const at = (i / steps) * DONE;
-      // It pulls harder and harder, and is still moving when the tube goes dark.
-      const scale = zoom ** (Math.min(at / INSIDE, 1) ** 2.1 + 0.1 * between(at, INSIDE, BLACK));
-      const way = Math.min(1, (scale - 1) / (zoom - 1));
-      const [cx, cy] = [x + way * (w / 2 - x), y + way * (high / 2 - y)];
-      old.push({ transform: `matrix(${scale}, 0, 0, ${scale}, ${cx - scale * x}, ${cy - scale * y})`, opacity: 1 - between(at, INSIDE - 30, BLACK) });
-      const open = height(at);
-      // The page settles from slightly too large and too bright.
-      const large = 1 + 0.025 * (1 - between(at, OPEN, CLEAR)) ** 3;
-      next.push({
-        transform: `matrix(${large}, 0, 0, ${large * open}, ${(w / 2) * (1 - large) + tear(at) * w}, ${(high / 2) * (1 - large * open)})`,
-        filter: `brightness(${1 + 1.8 * (1 - between(at, OPEN, CLEAR)) ** 2}) saturate(${1 + 0.8 * (1 - between(at, OPEN, DONE))})`,
-        opacity: at < OPEN ? 0 : 1,
-      });
-      const wide = 1 - (1 - between(at, SPARK, OPEN - 20)) ** 3;
-      white.push({
-        transform: `matrix(${wide}, 0, 0, ${open}, ${(w / 2) * (1 - wide) + tear(at) * w}, ${(high / 2) * (1 - open)})`,
-        opacity: at < SPARK ? 0 : (1 - between(at, 965, 1120)) ** 1.5,
-      });
-      // The scan lines roll slowly while they fade.
-      scan.push({ transform: `translateY(${-high * 0.12 * between(at, OPEN, DONE)}px)`, opacity: at < OPEN ? 0 : (1 - between(at, CLEAR, DONE)) ** 1.6 });
+    play(sound);
+    const steps = Math.round((duration / 1000) * 60);
+    const pictures = Array.from({ length: steps + 1 }, (_, i) => picture((i / steps) * duration));
+    for (const layer of Object.keys(pictures[0])) {
+      root.animate(pictures.map((all) => all[layer]), { duration, fill: "both", pseudoElement: `::view-transition-${layer}` });
     }
-    const run = (frames, layer) => root.animate(frames, { duration: DONE, fill: "both", pseudoElement: `::view-transition-${layer}` });
-    run(old, "old(root)");
-    run(next, "new(root)");
-    run(scan, "new(scan)");
-    run(white, "new(flash)");
     events.forEach((event) => addEventListener(event, skip, { once: true, capture: true }));
     await change.finished;
   } catch {
