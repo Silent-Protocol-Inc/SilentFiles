@@ -1,7 +1,9 @@
 // The tape deck: shows long work as tape that winds from one reel to the other while the file travels along it.
-import { h, plain } from "./dom.js";
+import { SINK, gone, h, plain } from "./dom.js";
 import { fileIcon } from "./files.js";
 import { nameOf } from "./server.js";
+import { motor } from "./sound.js";
+import { route } from "./ui.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const EMPTY = 15;
@@ -44,22 +46,26 @@ function reel(x) {
 }
 
 /**
- * `title` says what happens, `from` and `to` name the folders, `batch` is `{ at, of }` when several items go one after
+ * `title` says what happens, `from` and `to` are the old and the new path, `batch` is `{ at, of }` when several items go one after
  * another. `stop` stops the work.
  */
 export function createDeck({ title, name, from, to, batch, stop }) {
   const [left, right] = REELS.map(reel);
   const path = draw("path", { class: "strand" });
-  const icon = h("div", { class: "traveller" }, fileIcon(name));
+  const icon = h("span", {}, fileIcon(name));
+  const track = h("div", { class: "traveller" }, icon);
   const percent = h("b");
   const heading = h("strong", {}, title);
-  const details = h("dl");
-  const gauge = h("div", { class: "gauge" }, h("i"));
+  const ends = route();
+  ends.write(from, to);
+  const details = h("dl", { class: "details" });
+  const filled = h("i");
+  const gauge = h("div", { class: "gauge" }, filled);
   const node = h(
     "div",
     { class: "winder", role: "group", "aria-label": title },
-    h("div", { class: "reels", role: "progressbar", "aria-label": title, "aria-valuemin": "0", "aria-valuemax": "100" }, draw("svg", { viewBox: "0 0 320 96", "aria-hidden": "true" }, path, left.node, right.node), gauge, icon),
-    h("div", { class: "readout" }, heading, percent, details),
+    h("div", { class: "reels", role: "progressbar", "aria-label": title, "aria-valuemin": "0", "aria-valuemax": "100" }, draw("svg", { viewBox: "0 0 320 96", "aria-hidden": "true" }, path, left.node, right.node), gauge, track),
+    h("div", { class: "readout" }, heading, percent, ends, details),
     stop && plain("Stop", stop, { class: "stop" }),
   );
   let goal = 0;
@@ -68,6 +74,7 @@ export function createDeck({ title, name, from, to, batch, stop }) {
   let speed = 0;
   let last;
   let frame;
+  let quiet = () => {};
   let before;
 
   function paint(now) {
@@ -84,17 +91,26 @@ export function createDeck({ title, name, from, to, batch, stop }) {
       side.r = r;
     }
     path.setAttribute("d", `M${REELS[0]} ${44 + left.r}L120 88H200L${REELS[1]} ${44 + right.r}`);
-    node.style.setProperty("--done", at);
+    filled.style.transform = `scaleX(${at})`;
+    track.style.transform = `translateX(${at * 100}%)`;
     if (node.isConnected) frame = requestAnimationFrame(paint);
+    else quiet();
   }
 
-  const show = (values) =>
-    details.replaceChildren(...Object.entries(values).flatMap(([label, value]) => (value ? [h("div", {}, h("dt", {}, label), h("dd", { title: value }, value))] : [])));
+  const rows = {};
+  const show = (values) => {
+    for (const [label, value] of Object.entries(values)) {
+      if (value && !rows[label]) details.append((rows[label] = h("div", {}, h("dt", {}, label), h("dd"))));
+      if (rows[label]) rows[label].hidden = !value;
+      if (value && rows[label].lastChild.textContent !== value) rows[label].lastChild.textContent = value;
+    }
+  };
 
   return {
     node,
     start() {
       cancelAnimationFrame(frame);
+      quiet = motor();
       before = undefined;
       frame = requestAnimationFrame(paint);
     },
@@ -114,8 +130,6 @@ export function createDeck({ title, name, from, to, batch, stop }) {
       node.querySelector(".reels").toggleAttribute("data-unknown", !known);
       if (known) node.querySelector(".reels").setAttribute("aria-valuenow", whole);
       show({
-        From: from,
-        To: to,
         Now: allFiles > 1 && name,
         Done: known ? `${amount(done)} of ${amount(total)}` : amount(done),
         Speed: speed && `${amount(speed)}/s`,
@@ -125,16 +139,29 @@ export function createDeck({ title, name, from, to, batch, stop }) {
       });
     },
     /** Winds to the end, says so, and leaves. */
-    finish(words, { total, files, took } = {}) {
+    finish(words, { total, files, took, to: place = to } = {}) {
       known = true;
       goal = 1;
+      setTimeout(quiet, 450);
       heading.textContent = words;
       percent.textContent = "100%";
       node.querySelector(".reels").removeAttribute("data-unknown");
       node.querySelector(".reels").setAttribute("aria-valuenow", 100);
       node.querySelector(".stop")?.remove();
-      show({ From: from, To: to, Done: total && amount(total), Took: took !== undefined && duration(took / 1000), Files: files > 1 && `${files}`, Items: batch?.of > 1 && `${batch.at} of ${batch.of}` });
-      setTimeout(() => node.remove(), 1400);
+      node.append(plain("Close", () => gone(node, SINK), { class: "stop" }));
+      ends.write(from, place);
+      details.replaceChildren();
+      for (const label in rows) delete rows[label];
+      show({ Done: total && amount(total), Took: took !== undefined && duration(took / 1000), Files: files > 1 && `${files}`, Items: batch?.of > 1 && `${batch.at} of ${batch.of}` });
+      // Long enough to read both paths, unless the next item is waiting. It stays while someone points at it.
+      const leave = () => (node.matches(":hover") ? setTimeout(leave, 1000) : gone(node, SINK));
+      // It lies over the list, so the next press elsewhere puts it away.
+      const elsewhere = (event) => {
+        if (node.isConnected && !node.contains(event.target)) gone(node, SINK);
+        if (!node.isConnected) removeEventListener("pointerdown", elsewhere);
+      };
+      addEventListener("pointerdown", elsewhere);
+      setTimeout(leave, batch && batch.at < batch.of ? 700 : 6000);
     },
   };
 }

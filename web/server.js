@@ -4,6 +4,8 @@ export const TRASH = ".trash";
 export const join = (folder, name) => (folder ? `${folder}/${name}` : name);
 export const parentOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 export const nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
+/** The whole path the way the owner reads it. */
+export const placeOf = (path) => (inTrash(path) ? ["Trash", nameOf(path)] : ["Files", path]).filter((part) => part && part !== TRASH).join("/");
 export const titleOf = (path) => (path === TRASH ? "Trash" : nameOf(path) || "Files");
 export const inTrash = (path) => path === TRASH || path.startsWith(`${TRASH}/`);
 export const urlOf = (path) => (path ? `/browse/${path.split("/").map(encodeURIComponent).join("/")}` : "/");

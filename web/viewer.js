@@ -1,5 +1,5 @@
 // Pictures in a pop-up: zoom, move around, turn to the next one.
-import { h, iconKey, isCalm } from "./dom.js";
+import { gone, h, iconKey, isCalm } from "./dom.js";
 import { fileUrl } from "./server.js";
 
 const MOST = 16;
@@ -130,7 +130,7 @@ export function openViewer(items, at, { download }) {
         "aria-labelledby": "viewer",
         onclose() {
           watcher.disconnect();
-          dialog.remove();
+          gone(dialog, undefined, 180);
           resolve(items[at]);
         },
         onkeydown(event) {

@@ -73,6 +73,7 @@ export function createTube(canvas) {
   let powerTo = 1;
   let poweredAt = performance.now();
   let gl, places, frame, drawnAt = 0;
+  let current = 1; // The texture with the picture; the other one holds the picture before it.
 
   const moving = () => signal === "full" && !isCalm();
   const part = (since, length) => (isCalm() ? 1 : Math.min(1, Math.max(0, (performance.now() - since) / length)));
@@ -107,15 +108,16 @@ export function createTube(canvas) {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.uniform1i(places[name], unit);
     }
-    upload();
+    upload(1 - current, previous);
+    upload(current, picture);
   }
 
-  function upload() {
+  function upload(unit, source) {
     if (!gl || !places) return;
-    for (const [unit, source] of [[0, previous], [1, picture]]) {
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source);
-    }
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source);
+    gl.uniform1i(places.before, 1 - current);
+    gl.uniform1i(places.now, current);
   }
 
   function draw(now) {
@@ -163,7 +165,8 @@ export function createTube(canvas) {
       previous = picture;
       picture = next;
       tunedAt = performance.now();
-      upload();
+      current = 1 - current;
+      upload(current, picture);
       again();
     },
     /** full: moving signal; static: still lines; off: clean picture; standby: dark glass. */

@@ -35,6 +35,19 @@ export const iconButton = (name, label, onclick, props = {}) =>
 
 export const isCalm = () => document.documentElement.dataset.motion === "reduce";
 
+/**
+ * Takes something away the way it came. It counts as gone at once: it can no longer be pressed or read. With `keyframes`
+ * it moves by them; without, its own transition ends first.
+ */
+export function gone(node, keyframes, duration = 150) {
+  if (isCalm() || !node.isConnected) return node.remove();
+  node.inert = true;
+  node.setAttribute("aria-hidden", "true");
+  if (keyframes) node.animate(keyframes, { duration, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "forwards" });
+  setTimeout(() => node.remove(), duration);
+}
+export const SINK = { opacity: [1, 0], transform: ["none", "translateY(14px) scale(.98)"] };
+
 const RELEASE = [
   { transform: "translateY(3px) scale(.95)" },
   { transform: "translateY(-1.5px) scale(1.018)", offset: 0.43 },

@@ -30,6 +30,8 @@ const DEFAULTS = {
   theme: "afterhours",
   signal: "full",
   motion: "system",
+  sound: "normal",
+  pointing: true,
   hidden: true,
   remove: "ask",
   archive: "zip",
@@ -229,6 +231,8 @@ export function settingsSheet({ version, signOut }) {
       choices("theme", "Theme", THEMES.map(([value, label]) => [value, label, set(value)]), "themes"),
       choices("signal", "Television picture", [["full", "Moving signal"], ["static", "Still lines"], ["off", "Clean"], ["standby", "Switched off"]]),
       choices("motion", "Animation", [["system", "Follow my device"], ["reduce", "Reduced"]]),
+      choices("sound", "Sounds", [["off", "Off"], ["quiet", "Quiet"], ["normal", "Normal"], ["loud", "Loud"]]),
+      h("div", { class: "switches" }, toggle("pointing", "Tick while pointing at things")),
     ),
     h(
       "section",

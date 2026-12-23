@@ -1,10 +1,11 @@
 // The tape rack under the television: pinned items, files opened lately and the space that is left.
-import { h, icon, iconButton } from "./dom.js";
+import { h, icon, iconButton, isCalm } from "./dom.js";
 import { typeOf } from "./files.js";
 import { call, nameOf, parentOf, titleOf, urlOf } from "./server.js";
 
 const KEY = "silentfiles-rack";
 const RECENT = 30;
+const GLIDE = { duration: 280, easing: "cubic-bezier(.2, .9, .25, 1)" };
 const units = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 let kept = { pins: [], recent: [] };
 const read = () => {
@@ -63,7 +64,16 @@ function draw() {
   const recent = kept.recent.filter((item) => !isPinned(item.path));
   const group = (title, items, pinned) => items.length > 0 && [h("h2", {}, title), h("ul", {}, items.map((item) => tape(item, pinned)))];
   const none = h("p", { class: "hint" }, "Files you open wait here. To keep one, choose Pin to the rack in its menu.");
+  const places = new Map([...lists.querySelectorAll(".tape")].map((node) => [node.dataset.path, node.parentNode.offsetTop]));
   lists.replaceChildren(...[group("Pinned", kept.pins, true), group("Opened lately", recent), !kept.pins.length && !recent.length && none].flat().filter(Boolean));
+  if (!places.size || isCalm()) return;
+  // Cassettes glide to their new slots, and a new one slides in from the side.
+  for (const node of [...lists.querySelectorAll(".tape")].slice(0, 12)) {
+    const item = node.parentNode;
+    const before = places.get(node.dataset.path);
+    if (before === undefined) item.animate({ opacity: [0, 1], transform: ["translateX(3rem)", "none"] }, GLIDE);
+    else if (before !== item.offsetTop) item.animate({ transform: [`translateY(${before - item.offsetTop}px)`, "none"] }, GLIDE);
+  }
 }
 
 const amount = (bytes) => {

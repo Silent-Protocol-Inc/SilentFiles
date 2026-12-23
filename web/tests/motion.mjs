@@ -1,0 +1,109 @@
+// Watches every kind of movement frame by frame: nothing may block the page while it moves, nothing may jump, and only
+// properties that a graphics chip moves by itself may be animated.
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { chromium } from "playwright";
+import { startServer } from "./server.mjs";
+
+const BLOCKED = 50; // Milliseconds. Longer than this and a press waits.
+const JUMP = 0.02;
+const FREE = /^(transform|opacity|filter|display|overlay|offset|computedOffset|easing|composite)$/;
+// Small things that are cheap to paint, and the browser's own page change.
+const KNOWN = [/^INPUT .*backgroundColor/, /^HTML ::view-transition/];
+
+const server = await startServer();
+await mkdir(`${server.folder}/shop/tapes`, { recursive: true });
+await Promise.all(Array.from({ length: 300 }, (_, i) => writeFile(`${server.folder}/shop/tape ${i}.py`, "print(1)\n".repeat(50))));
+await writeFile(`${server.folder}/shop/main.rs`, 'fn main() {\n    println!("open");\n}\n'.repeat(200));
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+let failed = false;
+try {
+  for (const [name, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
+    const context = await browser.newContext({ viewport, hasTouch: name === "phone" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await page.addInitScript(() => {
+      window.watch = () => {
+        const seen = { frames: [], blocked: 0, jump: 0, from: "", props: new Set() };
+        const observer = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            if (entry.entryType === "longtask") seen.blocked = Math.max(seen.blocked, entry.duration);
+            else {
+              seen.jump += entry.value;
+              seen.from = entry.sources.map(({ node, previousRect: was, currentRect: is }) => `${node?.className || node?.nodeName} ${was.x},${was.y} ${was.width}x${was.height} to ${is.x},${is.y} ${is.width}x${is.height}`).join("; ");
+            }
+          }
+        });
+        observer.observe({ type: "longtask" });
+        observer.observe({ type: "layout-shift" });
+        let last = performance.now();
+        let on = true;
+        const frame = (now) => {
+          seen.frames.push(now - last);
+          last = now;
+          for (const { effect } of document.getAnimations()) {
+            for (const step of effect.getKeyframes())
+              for (const prop of Object.keys(step)) seen.props.add(`${effect.target.nodeName} ${effect.pseudoElement ?? effect.target.className} ${prop}`);
+          }
+          if (on) requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+        return () => {
+          on = false;
+          observer.disconnect();
+          return { ...seen, props: [...seen.props] };
+        };
+      };
+    });
+    await page.goto(server.url);
+    await page.getByLabel("Password").first().fill(server.password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const link = (label) => page.locator("tbody").getByRole("link", { name: label, exact: true });
+    await link("shop").waitFor();
+    await page.waitForTimeout(500);
+
+    const menu = page.locator(".menu");
+    const steps = {
+      "opening a folder": async () => (await link("shop").click(), await link("main.rs").waitFor()),
+      "sorting": async () => {
+        for (let turn = 0; turn < 2; turn++) await page.getByRole("button", { name: /^Size/ }).first().click();
+      },
+      "opening a menu": async () => page.getByRole("button", { name: "Actions for main.rs" }).click(),
+      "opening a dialog": async () => menu.getByRole("button", { name: "Copy" }).first().click(),
+      "closing a dialog": async () => page.getByRole("button", { name: "Cancel" }).click(),
+      "opening a file": async () => (await link("main.rs").click(), await page.locator(".cm-content").waitFor()),
+      "going back": async () => (await page.goBack(), await link("main.rs").waitFor()),
+      ...(name === "desktop" && {
+        "pointing at rows": async () => {
+          for (const row of (await page.locator("tbody tr").all()).slice(0, 8)) await row.hover();
+        },
+        "pulling a cassette": async () => page.locator(".tape").first().hover(),
+      }),
+      "copying": async () => {
+        await page.getByRole("button", { name: "Actions for main.rs" }).click();
+        await menu.getByRole("button", { name: "Copy" }).first().click();
+        await page.getByRole("button", { name: "Copy here" }).click();
+        await page.locator(".winder").waitFor();
+      },
+      "opening settings": async () => page.getByRole("link", { name: "Settings", exact: true }).click(),
+      "changing the theme": async () => page.getByRole("radio", { name: "Daylight" }).check(),
+      "going home": async () => (await page.locator(".home:visible, .brand:visible").first().click(), await link("shop").waitFor()),
+    };
+    for (const [step, act] of Object.entries(steps)) {
+      const stop = await page.evaluateHandle(() => window.watch());
+      await act();
+      await page.waitForTimeout(450);
+      const { frames, blocked, jump, from, props } = await stop.evaluate((end) => end());
+      const slow = props.filter((prop) => !FREE.test(prop.split(" ").at(-1)) && !KNOWN.some((known) => known.test(prop)));
+      const worst = Math.max(...frames.slice(1));
+      const problems = [blocked > BLOCKED && `blocked for ${Math.round(blocked)} ms`, jump > JUMP && `jumped by ${jump.toFixed(3)} (${from})`, slow.length && `paints ${slow.join(", ")}`].filter(Boolean);
+      if (problems.length) failed = true;
+      console.log(`${name.padEnd(8)}${step.padEnd(20)}${String(frames.length).padStart(4)} frames, slowest ${String(Math.round(worst)).padStart(3)} ms  ${problems.join("; ") || "ok"}`);
+    }
+    await context.close();
+  }
+} finally {
+  await browser.close();
+  await server.stop();
+}
+assert.ok(!failed, "Some movements are not smooth.");

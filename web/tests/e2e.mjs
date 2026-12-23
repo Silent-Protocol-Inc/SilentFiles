@@ -36,7 +36,12 @@ async function walk(name, part) {
   const press = (label, scope = page) => scope.getByRole("button", { name: label, exact: true }).click();
   const link = (label) => page.locator("tbody").getByRole("link", { name: label, exact: true });
   const dialog = page.getByRole("dialog");
+  /** The tape deck of earlier work may still lie over the list. */
+  const clear = async () => {
+    for (const close of await page.locator(".winder").getByRole("button", { name: "Close" }).all()) await close.click({ timeout: 1000 }).catch(() => {});
+  };
   const menu = async (item, action) => {
+    await clear();
     const choice = page.locator(".menu").getByRole("button", { name: action }).first();
     await press(`Actions for ${item}`);
     // The list may be drawn again between pressing and releasing, and then the press has no target.
@@ -63,6 +68,21 @@ async function walk(name, part) {
     await shot(step);
   };
 
+  // Counts the sounds that are started
+  await page.addInitScript(() => {
+    window.sounds = 0;
+    const { start } = AudioScheduledSourceNode.prototype;
+    AudioScheduledSourceNode.prototype.start = function (...when) {
+      window.sounds++;
+      return start.apply(this, when);
+    };
+    const buffer = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...when) {
+      window.sounds++;
+      return buffer.apply(this, when);
+    };
+  });
+  const sounds = () => page.evaluate(() => window.sounds);
   const parts = {
     async write() {
       if (options.viewport.width < 720) await page.goto("/settings");
@@ -216,16 +236,72 @@ async function walk(name, part) {
     async deck() {
       // A large copy shows the tape deck with its details
       await menu("large.bin", "Copy");
+      const quiet = await sounds();
+      // A fast disk is done before anyone could look, so the first answers say it is still going.
+      let polls = 0;
+      await page.route("**/api/activity?id=*", async (route) => {
+        const response = await route.fetch();
+        const records = await response.json();
+        if (route.request().method() === "GET" && ++polls < 9) Object.assign(records[0], { state: "running", total: 600e6, done: polls * 60e6 });
+        await route.fulfill({ response, json: records });
+      });
+      const old = `Files/${folder}/large.bin`;
+      await dialog.locator(".route").getByTitle(old).first().waitFor();
+      await dialog.getByText("That name is taken here").waitFor();
+      await fits("copy-dialog");
       await press("Copy here", dialog);
       const deck = page.locator(".winder").last();
       await deck.getByText(/^Copying large/).waitFor();
       await deck.getByText(/ of 600 MB$/).waitFor();
       await deck.getByText(/MB\/s|GB\/s/).waitFor();
+      await deck.getByTitle(old).first().waitFor();
+      if (name === "phone") assert.equal(await deck.locator(".ticker[data-runs]").count(), 2);
       await fits("deck");
+      assert.ok((await sounds()) > quiet, "the tape deck makes no sound");
       await deck.getByText(/^Copied large/).waitFor({ timeout: 30000 });
+      await deck.getByTitle(`Files/${folder}/large (2).bin`).waitFor();
       await fits("deck-done");
+      await press("Close", deck);
       await deck.waitFor({ state: "detached" });
       await link("large (2).bin").waitFor();
+    },
+    async music() {
+      // Two seconds of a quiet tone, as WAV
+      const tone = Buffer.alloc(44 + 32000);
+      tone.write("RIFF", 0), tone.writeUInt32LE(32036, 4), tone.write("WAVEfmt ", 8), tone.writeUInt32LE(16, 16), tone.writeUInt16LE(1, 20), tone.writeUInt16LE(1, 22);
+      tone.writeUInt32LE(8000, 24), tone.writeUInt32LE(16000, 28), tone.writeUInt16LE(2, 32), tone.writeUInt16LE(16, 34), tone.write("data", 36), tone.writeUInt32LE(32000, 40);
+      for (let i = 0; i < 16000; i++) tone.writeInt16LE(Math.round(Math.sin(i / 3) * 900), 44 + i * 2);
+      const at = (file) => `${server.folder}/${folder}/${file}`;
+      await writeFile(at("Night drive with a very long name that has to run past.wav"), tone);
+      await writeFile(at("Second side.wav"), tone);
+      await writeFile(at("broken.mp3"), "not music");
+      await page.reload();
+      const player = page.getByRole("group", { name: "Cassette player" });
+      await link("Night drive with a very long name that has to run past.wav").click();
+      await player.getByRole("button", { name: "Pause" }).waitFor();
+      await player.getByText(/ 0:02$/).waitFor();
+      await shot("player");
+      // It goes on in the next file, and while one moves around.
+      await player.getByText("Second side.wav").waitFor();
+      await player.getByRole("button", { name: "Previous" }).click();
+      await player.getByText(/^Night drive.*wav$/).waitFor();
+      await player.getByRole("button", { name: "Pause" }).click();
+      await player.getByRole("button", { name: "Play" }).waitFor();
+      await player.getByRole("slider", { name: "Position" }).fill("1");
+      await player.getByText("0:01 / 0:02").waitFor();
+      await player.getByRole("button", { name: "Speed 1×" }).click();
+      await player.getByRole("button", { name: "Speed 1.25×" }).waitFor();
+      await player.getByRole("button", { name: "Make smaller" }).click();
+      await shot("player-small");
+      await player.getByRole("button", { name: "Make larger" }).click();
+      // What can't be played says why.
+      await player.getByRole("button", { name: "Close the player" }).click();
+      await player.waitFor({ state: "detached" });
+      await link("broken.mp3").click();
+      await player.getByText("This browser can't play this kind of audio.").waitFor();
+      await rm(at("Second side.wav"));
+      await player.getByRole("button", { name: "Next" }).isDisabled();
+      await player.getByRole("button", { name: "Close the player" }).click();
     },
     async look() {
       if (name === "desktop") {
@@ -256,10 +332,30 @@ async function walk(name, part) {
         await page.reload();
         await rack.getByRole("link").first().waitFor();
         await rack.locator(".tapes").hover();
+        await page.locator("h1").click();
+        await rack.locator(".tapes").hover();
+        const still = await sounds();
         await page.mouse.wheel(0, 400);
         await page.waitForFunction(() => document.querySelector(".tapes").scrollTop > 200);
+        await page.waitForFunction((count) => window.sounds > count, still);
         await shot("rack-full");
         await rack.getByRole("link", { name: /^tape 25.py/ }).scrollIntoViewIfNeeded();
+
+        // A cassette slides out with a sound, unless sounds are off
+        const cassette = rack.getByRole("link", { name: /^tape 24.py/ });
+        await page.locator("h1").click();
+        const before = await sounds();
+        await cassette.hover();
+        await page.waitForFunction((count) => window.sounds > count, before);
+        assert.notEqual(await cassette.evaluate((node) => getComputedStyle(node).transform), "none");
+        await shot("cassette-out");
+        await page.locator("h1").hover();
+        await page.evaluate(() => localStorage.setItem("silentfiles", JSON.stringify({ ...JSON.parse(localStorage.getItem("silentfiles")), sound: "off" })));
+        await page.reload();
+        await page.locator("h1").click();
+        await cassette.hover();
+        assert.equal(await sounds(), 0);
+        await page.evaluate(() => localStorage.setItem("silentfiles", JSON.stringify({ ...JSON.parse(localStorage.getItem("silentfiles")), sound: "normal" })));
         for (const { path } of recent) await rm(`${server.folder}/${path}`);
         await page.reload();
         await link("photo.png").waitFor();
@@ -336,6 +432,7 @@ async function walk(name, part) {
       await link("backup (3).sh").waitFor();
       await page.keyboard.press("Escape");
       const row = (label) => page.locator("tbody tr", { has: page.getByRole("link", { name: label, exact: true }) });
+      await clear();
       await row("backup (3).sh").click({ button: "right" });
       await fits("menu");
       await press("Compress…", page.locator(".menu"));
@@ -406,6 +503,7 @@ async function walk(name, part) {
       await press("Undo");
       await link("photo.png").waitFor();
       await fits("folder");
+      await page.locator(".sheet").evaluate((sheet) => sheet.scrollTo(0, 0));
       await page.locator(".above").getByRole("link", { name: "Files" }).click();
       await link("old.log").waitFor();
       await page.getByRole("searchbox").fill("BACKUP");
@@ -696,7 +794,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "act", "account", "git", "split", "labels", "deck"];
+const PARTS = ["write", "look", "music", "act", "account", "git", "split", "labels", "deck"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

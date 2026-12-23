@@ -1,0 +1,279 @@
+// The sounds of the shop: cassettes on the rack, the motor of the tape deck, and every key and choice, like the menu of
+// a game. All of them are made here from noise and tones; there are no recordings.
+import { setting } from "./settings.js";
+
+const LEVELS = { off: 0, quiet: 0.25, normal: 0.6, loud: 1 };
+let context;
+let out;
+let hiss;
+
+/** Browsers allow sound only after the first press on the page. */
+function wake() {
+  if (!LEVELS[setting("sound")] || !window.AudioContext) return;
+  if (!context) {
+    context = new AudioContext({ latencyHint: "interactive" });
+    out = context.createGain();
+    const limit = context.createDynamicsCompressor();
+    out.connect(limit).connect(context.destination);
+    hiss = context.createBuffer(1, context.sampleRate, context.sampleRate);
+    const samples = hiss.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  }
+  if (context.state === "suspended" && !document.hidden) context.resume().catch(() => {});
+}
+for (const type of ["pointerdown", "pointerup", "keydown"]) addEventListener(type, wake, true);
+document.addEventListener("visibilitychange", () => (document.hidden ? context?.suspend() : context?.resume()));
+
+/** A gain that rises at once and dies away. */
+function envelope(at, length, level) {
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(level, at + Math.min(0.006, length / 4));
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  gain.connect(out);
+  return gain;
+}
+
+/** Filtered noise that slides from one pitch to another: plastic on plastic. */
+function scrape(after, length, from, to, level, sharp = 1.2) {
+  const at = context.currentTime + after;
+  const source = context.createBufferSource();
+  source.buffer = hiss;
+  const filter = context.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.Q.value = sharp;
+  filter.frequency.setValueAtTime(from, at);
+  filter.frequency.exponentialRampToValueAtTime(to, at + length);
+  source.connect(filter).connect(envelope(at, length, level));
+  source.start(at, Math.random() * 0.5, length);
+}
+
+/** A short falling tone: something with weight comes to rest. */
+function knock(after, length, from, to, level) {
+  const at = context.currentTime + after;
+  const source = context.createOscillator();
+  source.type = "triangle";
+  source.frequency.setValueAtTime(from, at);
+  source.frequency.exponentialRampToValueAtTime(to, at + length);
+  source.connect(envelope(at, length, level));
+  source.start(at);
+  source.stop(at + length);
+}
+
+/** A note of an old synthesizer: two oscillators that are never quite in tune, behind a filter that closes. */
+function note(after, length, pitch, level, end = pitch) {
+  const at = context.currentTime + after;
+  const filter = context.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.Q.value = 4;
+  filter.frequency.setValueAtTime(2600, at);
+  filter.frequency.exponentialRampToValueAtTime(500, at + length);
+  filter.connect(envelope(at, length, level));
+  for (const [type, detune] of [["square", -6], ["sawtooth", 7]]) {
+    const source = context.createOscillator();
+    source.type = type;
+    source.detune.value = detune;
+    source.frequency.setValueAtTime(pitch, at);
+    source.frequency.exponentialRampToValueAtTime(end, at + length);
+    source.connect(filter);
+    source.start(at);
+    source.stop(at + length);
+  }
+}
+
+const SOUNDS = {
+  over() {
+    note(0, 0.035, 620, 0.035);
+    scrape(0, 0.008, 4200, 3600, 0.05);
+  },
+  confirm() {
+    SOUNDS.key();
+    note(0.02, 0.07, 330, 0.12);
+    note(0.09, 0.13, 495, 0.12);
+  },
+  back() {
+    SOUNDS.key();
+    note(0.01, 0.12, 330, 0.11, 196);
+  },
+  on() {
+    SOUNDS.key();
+    note(0.01, 0.07, 392, 0.1, 523);
+  },
+  off() {
+    SOUNDS.key();
+    note(0.01, 0.07, 392, 0.1, 262);
+  },
+  open() {
+    SOUNDS.key();
+    note(0.01, 0.1, 247, 0.1, 370);
+  },
+  menu() {
+    scrape(0.02, 0.07, 1400, 3200, 0.12);
+  },
+  done() {
+    note(0, 0.09, 392, 0.09);
+    note(0.08, 0.09, 494, 0.09);
+    note(0.16, 0.2, 587, 0.09);
+  },
+  error() {
+    note(0, 0.12, 156, 0.16);
+    note(0.15, 0.2, 147, 0.16);
+  },
+  pull() {
+    scrape(0, 0.15, 800, 2400, 0.3);
+    scrape(0.12, 0.02, 3800, 3000, 0.35);
+    knock(0.12, 0.04, 210, 120, 0.2);
+  },
+  push() {
+    scrape(0, 0.11, 2000, 700, 0.16);
+    knock(0.09, 0.04, 150, 80, 0.2);
+  },
+  slot() {
+    const pitch = 0.9 + Math.random() * 0.2;
+    scrape(0, 0.018, 2900 * pitch, 2100 * pitch, 0.22);
+    knock(0, 0.025, 300 * pitch, 170 * pitch, 0.14);
+  },
+  load() {
+    scrape(0, 0.03, 2600, 1800, 0.5);
+    knock(0, 0.09, 130, 52, 0.8);
+    scrape(0.08, 0.02, 3400, 2600, 0.3);
+    knock(0.08, 0.05, 190, 90, 0.35);
+  },
+  key() {
+    scrape(0, 0.014, 3000, 2200, 0.45);
+    knock(0, 0.035, 260, 120, 0.35);
+  },
+  tune() {
+    scrape(0.02, 0.16, 1200, 4200, 0.28, 0.5);
+  },
+};
+
+const ready = () => LEVELS[setting("sound")] && context?.state === "running";
+
+export function play(name) {
+  if (!ready()) return;
+  out.gain.value = LEVELS[setting("sound")];
+  SOUNDS[name]();
+}
+
+/** The motor of the tape deck. Returns what stops it. After a few seconds it steps back, so long work does not drone. */
+export function motor() {
+  if (!ready()) return () => {};
+  play("load");
+  const at = context.currentTime + 0.1;
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(0.22, at + 0.35);
+  gain.gain.setValueAtTime(0.22, at + 3);
+  gain.gain.exponentialRampToValueAtTime(0.05, at + 6);
+  gain.connect(out);
+  const hum = context.createOscillator();
+  hum.type = "triangle";
+  hum.frequency.setValueAtTime(48, at);
+  hum.frequency.exponentialRampToValueAtTime(96, at + 0.5);
+  const wow = context.createOscillator();
+  wow.frequency.value = 1.6;
+  const depth = context.createGain();
+  depth.gain.value = 2.5;
+  wow.connect(depth).connect(hum.frequency);
+  const rub = context.createBufferSource();
+  rub.buffer = hiss;
+  rub.loop = true;
+  const soft = context.createBiquadFilter();
+  soft.type = "bandpass";
+  soft.frequency.value = 900;
+  soft.Q.value = 0.6;
+  hum.connect(gain);
+  rub.connect(soft).connect(gain);
+  const parts = [hum, wow, rub];
+  for (const part of parts) part.start(at);
+  let running = true;
+  return () => {
+    if (!running) return;
+    running = false;
+    const now = Math.max(context.currentTime, at + 0.4);
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(0.0001, now, 0.08);
+    hum.frequency.setTargetAtTime(40, now, 0.12);
+    for (const part of parts) part.stop(now + 0.5);
+    setTimeout(play, (now - context.currentTime + 0.12) * 1000, "load");
+  };
+}
+
+// A sample of the new volume
+addEventListener("change", (event) => {
+  if (event.target.name !== "sound" || event.target.value === "off") return;
+  wake();
+  context?.resume().then(() => play("load"));
+});
+
+const CHOICE = "a[href], button, summary, select, label:has(input:is([type=checkbox], [type=radio]))";
+const BACK = /^(Cancel|Close|Dismiss|Back|Stop|Sign out)\b/;
+const nameFor = (node) => node.getAttribute("aria-label") ?? node.textContent.trim();
+
+function soundOf(node) {
+  if (node.matches(".tape")) return "load";
+  if (node.matches(".turn, .glass")) return "tune";
+  if (node.matches("label, select")) return; // Sounds when its value changes.
+  if (node.matches(".primary, .danger")) return "confirm";
+  if (BACK.test(nameFor(node))) return "back";
+  return node.matches("a") ? "open" : "key";
+}
+const press = (target) => {
+  const node = target.closest?.(CHOICE);
+  const sound = node && !node.disabled && soundOf(node);
+  if (sound) play(sound);
+};
+addEventListener("pointerdown", (event) => !event.button && press(event.target));
+// From the keyboard: a click without a pointer.
+addEventListener("click", (event) => !event.detail && press(event.target));
+addEventListener("change", ({ target }) => {
+  if (target.name === "sound") return;
+  if (target.matches("[type=checkbox]")) play(target.checked ? "on" : "off");
+  else if (target.matches("[type=radio], select")) play("on");
+});
+addEventListener("keydown", (event) => event.key === "Escape" && !event.repeat && document.querySelector("dialog[open], :popover-open") && play("back"), true);
+
+// The choice under the pointer or the keyboard focus. Rows of files count as one.
+let over;
+let slid = 0;
+function point(target) {
+  const node = target.closest?.(`tr[data-path], .tape, ${CHOICE}`);
+  if (node === over) return;
+  over = node;
+  if (node && !node.matches(".tape") && setting("pointing") && performance.now() - slid > 45) play("over");
+  if (!node?.matches(".tape")) slid = performance.now();
+}
+addEventListener("pointerover", (event) => event.pointerType === "mouse" && point(event.target));
+addEventListener("focusin", (event) => event.target.matches?.(":focus-visible") && point(event.target));
+
+// A cassette slides out when it is pointed at, or reached with the keyboard, and back when it is left.
+let pulled;
+const slide = (tape) => {
+  if (tape === pulled) return;
+  pulled = tape;
+  // Scrolling runs the rack past the pointer. That has its own sound, below.
+  if (performance.now() - slid > 70) play(tape ? "pull" : "push");
+  slid = performance.now();
+};
+addEventListener("pointerover", (event) => event.pointerType === "mouse" && slide(event.target.closest?.(".tape") ?? undefined));
+addEventListener("focusin", (event) => event.target.matches?.(".tape:focus-visible") && slide(event.target));
+document.documentElement.addEventListener("pointerleave", () => (pulled = undefined));
+
+// Scrolling the rack ticks once for every slot that passes, like a finger along the cassettes.
+let slot = 0;
+let ticked = 0;
+addEventListener(
+  "scroll",
+  ({ target }) => {
+    if (!target.matches?.(".tapes")) return;
+    slid = performance.now();
+    const now = Math.round(target.scrollTop / 52);
+    if (now === slot) return;
+    slot = now;
+    if (slid - ticked < 30) return;
+    ticked = slid;
+    play("slot");
+  },
+  { capture: true, passive: true },
+);

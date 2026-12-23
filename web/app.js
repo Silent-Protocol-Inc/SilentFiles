@@ -8,14 +8,16 @@ import { cloneInto, create as createRepository, gitKey, gitSheet, gitUrl } from 
 import { COLORS, allTags, labelOf, labelPanel, loadLabels, marks } from "./labels.js";
 import * as tabs from "./tabs.js";
 import * as panes from "./panes.js";
+import { playAudio, stopAudio } from "./player.js";
 import * as programs from "./programs.js";
 import { choose, dressEditor, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
 import { isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
 import {
-  Problem, TRASH, announce, call, fileUrl, inTrash, join, listings, load, nameOf, numbered, onChanges, onSignedOut, parentOf, pathOfPage, titleOf, urlOf,
+  Problem, TRASH, announce, call, fileUrl, inTrash, join, listings, load, nameOf, numbered, onChanges, onSignedOut, parentOf, pathOfPage, placeOf, titleOf, urlOf,
 } from "./server.js";
+import "./sound.js";
 import { createTube } from "./tube.js";
-import { ask, openMenu, popUp, toast } from "./ui.js";
+import { ask, openMenu, popUp, route, toast } from "./ui.js";
 import { openViewer } from "./viewer.js";
 
 const EDITABLE = 2_000_000; // bytes
@@ -115,7 +117,17 @@ async function setSheet(path, children, direction, back) {
   const draw = () => {
     if (here.live !== shown) shown?.close();
     shown = here.live;
-    app.querySelector(".desk").replaceChildren(tabs.tabStrip({ go: visit, add: addMenu }), h("main", { class: "sheet" }, crumbs(path), children));
+    const old = app.querySelector(".sheet");
+    const sheet = h("main", { class: "sheet", "data-of": here.page ? "page" : path }, crumbs(path), children);
+    const place = () => app.querySelector(".desk").replaceChildren(tabs.tabStrip({ go: visit, add: addMenu }), sheet);
+    if (!direction && !here.page && old?.dataset.of === path && old.querySelector(".rows, .fresh") && sheet.querySelector(".fresh")) {
+      // The same folder again after a change: it stays where it was scrolled to, and only what changed moves.
+      const { scrollTop } = old;
+      shuffle(place);
+      sheet.scrollTop = scrollTop;
+    } else place();
+    // One movement at a time: when the whole sheet slides in, its rows stand still.
+    if (direction) sheet.querySelector(".fresh")?.classList.remove("fresh");
     app.toggleAttribute("data-file", Boolean(here.file));
   };
   if (!direction || isCalm() || !document.startViewTransition) return draw();
@@ -154,6 +166,7 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
   if (link.dataset.page) goPage(link.dataset.page, link.getAttribute("href"));
   else if (isPicture(shelf.find((item) => item.path === link.dataset.path))) look(link.dataset.path);
+  else if (isAudio(link.dataset.path) && !link.closest(".above")) listen(link.dataset.path);
   else go(link.dataset.path);
 });
 for (const type of ["pointerover", "pointerdown", "focusin"]) {
@@ -536,7 +549,7 @@ function folderSheet(path, entries, back) {
     };
     body.replaceChildren(
       ...(active.length ? [activeFilters(active, shown.length, visible.length)] : []),
-      sorted.length ? table(sorted) : h("div", { class: "note" }, [empty()].flat()),
+      sorted.length ? table(sorted, back) : h("div", { class: "note" }, [empty()].flat()),
     );
   };
   const filter = (name, value) => {
@@ -632,7 +645,7 @@ function folderSheet(path, entries, back) {
   return [h("header", {}, heading(path), h("div", { class: "actions" }, search, actions)), body];
 }
 
-function table(sorted) {
+function table(sorted, back) {
   const box = (row) => row.querySelector("input");
   const chosen = () => sorted.filter((_, i) => rows[i] && box(rows[i]).checked);
   let last = 0;
@@ -686,7 +699,7 @@ function table(sorted) {
   const rows = [];
   const tbody = h("tbody", { role: "rowgroup" });
   // Drawing thousands of rows at once would block the page, so the rest follows when it is scrolled near.
-  const more = new IntersectionObserver(([edge]) => edge.isIntersecting && drawMore(rows.length + 200), { rootMargin: "800px" });
+  const more = new IntersectionObserver(([edge]) => edge.isIntersecting && drawMore(rows.length + 80), { rootMargin: "1600px" });
   function drawMore(until) {
     for (const item of sorted.slice(rows.length, until)) {
       const name = item.group[1];
@@ -699,7 +712,10 @@ function table(sorted) {
     more.disconnect();
     if (rows.length < sorted.length) more.observe(rows.at(-1));
   }
-  drawMore(200);
+  // Enough for the screen, for what was already scrolled into view, and for the item one comes back from.
+  const old = app.querySelector(".sheet");
+  const drawn = old?.dataset.of === here.path ? old.querySelectorAll("tr[data-path]").length : 0;
+  drawMore(Math.max(60, drawn, sorted.findIndex((item) => item.path === back) + 20));
   const head = h("tr", { role: "row" }, h("th", { class: "pick" }, all), column("name", "Name"), column("modified", "Changed"));
   head.append(column("size", "Size"), h("th", { class: "more" }, h("span", { class: "hidden" }, "Actions")));
   const view = setting("view");
@@ -716,11 +732,12 @@ function shuffle(redraw) {
   app.querySelector(".fresh")?.classList.remove("fresh");
   if (isCalm()) return;
   const moves = first().map((row) => {
-    const [left, top] = places.get(row.dataset.path) ?? [row.offsetLeft, row.offsetTop];
-    return [row, left - row.offsetLeft, top - row.offsetTop];
+    const [left, top] = places.get(row.dataset.path) ?? [];
+    return left === undefined ? [row] : [row, left - row.offsetLeft, top - row.offsetTop];
   });
   for (const [row, x, y] of moves) {
-    if (x || y) row.animate({ transform: [`translate(${x}px, ${y}px)`, "none"] }, { duration: 280, easing: "cubic-bezier(.2,.9,.25,1)" });
+    if (x === undefined) row.animate({ opacity: [0, 1], transform: ["translateX(22px)", "none"] }, { duration: 280, easing: "cubic-bezier(.2,.9,.25,1)" });
+    else if (x || y) row.animate({ transform: [`translate(${x}px, ${y}px)`, "none"] }, { duration: 280, easing: "cubic-bezier(.2,.9,.25,1)" });
   }
 }
 
@@ -834,6 +851,14 @@ addEventListener("keydown", (event) => {
 const isPicture = (item) => item && !item.dir && kindOf(item.path) === "image";
 
 /** Opens a picture above the folder, together with the ones around it. */
+const isAudio = (path) => kindOf(path) === "audio";
+/** Opens the cassette player, with the other audio of this folder behind its keys. */
+function listen(path) {
+  const around = shelf.filter((item) => !item.dir && isAudio(item.path)).map((item) => item.path);
+  const at = around.indexOf(path);
+  (shell || window.silentfiles).playAudio(at < 0 ? [path] : around, Math.max(at, 0));
+}
+
 async function look(path) {
   const last = await openViewer(shelf.filter(isPicture), shelf.filter(isPicture).findIndex((item) => item.path === path), {
     download: (item) => download([item]),
@@ -857,7 +882,7 @@ function fileSheet(path, entry) {
   const note = (text, ...more) => body.replaceChildren(h("div", { class: "note" }, h("p", {}, text), more));
   if (kind === "image") body.append(h("button", { type: "button", class: "picture", "aria-label": `Zoom ${entry.name}`, onclick: () => look(path) }, h("img", { src: fileUrl(path), alt: "" })));
   else if (kind === "video") body.append(h("video", { src: fileUrl(path), controls: true, playsinline: true }));
-  else if (kind === "audio") body.append(h("audio", { src: fileUrl(path), controls: true }));
+  else if (kind === "audio") note("Plays in the cassette player, also while you do something else.", key("Play", () => listen(path), { class: "primary" }));
   else if (kind === "pdf")
     note("PDF files open in their own tab.", h("a", { class: "key primary", href: fileUrl(path), target: "_blank", rel: "noopener" }, face("Open PDF")));
   else if (kind === "archive") note("This is an archive.", key("Extract here", () => extract(item), { class: "primary" }));
@@ -1096,10 +1121,16 @@ function place(items, how) {
   const moving = new Set(items.map((item) => item.path));
   if (inTrash(at)) at = "";
   const places = h("div", { class: "places" });
+  const copy = how === "copy";
+  const one = items.length === 1 && nameOf(items[0].path);
+  const way = route();
+  const taken = h("p", { class: "hint", hidden: true }, "That name is taken here, so the copy gets a number.");
   async function draw() {
+    way.write(placeOf(one ? items[0].path : parentOf(items[0].path)), placeOf(one ? join(at, one) : at));
     const name = h("strong", {}, titleOf(at));
     try {
       const { entries } = await load(at);
+      taken.hidden = !(copy && one && entries.some((entry) => entry.name === one));
       const folders = entries.filter((entry) => entry.dir && entry.name !== TRASH && !moving.has(join(at, entry.name)));
       folders.sort((a, b) => collator.compare(a.name, b.name));
       const enter = (path) => () => ((at = path), draw());
@@ -1113,10 +1144,10 @@ function place(items, how) {
     }
   }
   draw();
-  const copy = how === "copy";
-  const what = items.length === 1 ? nameOf(items[0].path) : `${items.length} items`;
+  const what = one || `${items.length} items`;
   return ask({
     title: `${copy ? "Copy" : "Move"} ${what}`,
+    before: [way, taken],
     content: places,
     action: copy ? "Copy here" : "Move here",
     async run() {
@@ -1396,6 +1427,7 @@ function showSignIn() {
     wrong: async () => tube.show(await programs.testCard(true)),
   });
   here = { path: here.path, dirty: false }; // Answers still on their way belong to the page that is gone.
+  stopAudio();
   document.title = "Sign in · SilentFiles";
   tuned = undefined;
   glass.removeAttribute("href");
@@ -1441,10 +1473,15 @@ addEventListener("keydown", (event) => {
   (shell || panes).split(here.page ? "/" : urlOf(here.path));
 });
 
-window.silentfiles = { ...panes.shell, display, step, mayLeave, signedOut: showSignIn, isDirty: () => here.dirty };
+window.silentfiles = { ...panes.shell, playAudio, display, step, mayLeave, signedOut: showSignIn, isDirty: () => here.dirty };
 if (shell) for (const type of ["pointerdown", "focusin"]) addEventListener(type, () => shell.activate(window));
 onChanges(renew);
 onSignedOut(showSignIn);
 open();
 // Ready before the first file is opened.
-(window.requestIdleCallback ?? setTimeout)(() => import("./editor.js"));
+// The editor is large, and its first use is its slowest. Both happen here, while nothing moves.
+(window.requestIdleCallback ?? setTimeout)(async () => {
+  const { openEditor } = await import("./editor.js");
+  const nothing = () => {};
+  (window.requestIdleCallback ?? setTimeout)(() => openEditor({ parent: h("div"), text: "one\ntwo\n", name: "warm.txt", settings: editorSettings(), onChange: nothing, onSave: nothing }));
+});

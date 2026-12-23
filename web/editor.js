@@ -91,5 +91,8 @@ export async function openEditor({ parent, text, name, settings, onChange, onSav
       ],
     }),
   });
+  // The first picture is drawn with guessed line heights. It stays hidden for the one frame until they are measured.
+  view.dom.style.visibility = "hidden";
+  view.requestMeasure({ read() {}, write: () => (view.dom.style.visibility = "") });
   return () => view.state.sliceDoc();
 }

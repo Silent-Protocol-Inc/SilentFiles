@@ -1,7 +1,8 @@
 // Work that takes a while, and the list of everything that was done.
-import { h, icon, iconButton, key, plain } from "./dom.js";
+import { SINK, gone, h, icon, iconButton, key, plain } from "./dom.js";
 import { createDeck } from "./deck.js";
-import { Problem, announce, call, listings, nameOf, parentOf, postJson, inTrash, titleOf } from "./server.js";
+import { play } from "./sound.js";
+import { Problem, announce, call, listings, nameOf, parentOf, placeOf, postJson, inTrash } from "./server.js";
 
 const area = document.getElementById("uploads");
 // While it runs, when it worked, when it did not.
@@ -43,12 +44,9 @@ function wordsFor({ action, item, to, state }) {
 const record = async (id) => (await (await call("GET", `/api/activity?id=${id}`)).json())[0];
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** The folder something is in, for the owner. */
-const folderOf = (path) => titleOf(parentOf(path));
-
 function deckFor({ action, item, to }, batch, stop) {
   const running = wordsFor({ action, item, to, state: "running" });
-  const deck = createDeck({ title: `${running} ${nameOf(item) || item}`, name: nameOf(item), from: folderOf(item), to: to && folderOf(to), batch, stop });
+  const deck = createDeck({ title: `${running} ${nameOf(item) || item}`, name: nameOf(item), from: placeOf(item), to: to && placeOf(to), batch, stop });
   return deck;
 }
 const put = (deck) => (area.append(deck.node), deck.start());
@@ -65,7 +63,7 @@ export async function follow(id, batch) {
       const show = turn > 2 || (now.state === "done" && (now.action === "copy" || now.action === "move"));
       if (show && !deck) put((deck = deckFor(now, batch, () => call("DELETE", `/api/activity?id=${id}`))));
       if (now.state === "done") {
-        deck?.finish(`${wordsFor(now)} ${nameOf(now.item)}`, { total: now.total, files: now.files, took: now.took });
+        deck?.finish(`${wordsFor(now)} ${nameOf(now.item)}`, { total: now.total, files: now.files, took: now.took, to: now.to && placeOf(now.to) });
         return now;
       }
       deck?.update({ ...now, allFiles: now.all_files });
@@ -91,14 +89,15 @@ export async function move(from, to) {
 /** Shows a move that was over in an instant, so it is clear what went where. */
 export function showMoved(items, to) {
   const [{ path, size }] = items;
-  const deck = createDeck({ title: "", name: nameOf(path), from: folderOf(path), to: titleOf(to), batch: { at: items.length, of: items.length } });
+  const one = items.length === 1;
+  const deck = createDeck({ title: "", name: nameOf(path), from: placeOf(one ? path : parentOf(path)), to: placeOf(one ? (to ? `${to}/${nameOf(path)}` : nameOf(path)) : to), batch: { at: items.length, of: items.length } });
   put(deck);
   const total = items.some((item) => item.dir) ? 0 : items.reduce((sum, item) => sum + (item.size ?? 0), 0);
-  deck.finish(`Moved ${items.length === 1 ? nameOf(path) : `${items.length} items`}`, { total: size === undefined ? 0 : total });
+  deck.finish(`Moved ${one ? nameOf(path) : `${items.length} items`}`, { total: size === undefined ? 0 : total });
 }
 
 export function uploadDeck(file, folder, batch) {
-  const deck = createDeck({ title: `Uploading ${file.name}`, name: file.name, from: "This device", to: titleOf(folder), batch });
+  const deck = createDeck({ title: `Uploading ${file.name}`, name: file.name, from: "This device", to: placeOf(folder ? `${folder}/${file.name}` : file.name), batch });
   deck.update({ total: file.size });
   put(deck);
   return deck;
@@ -106,8 +105,9 @@ export function uploadDeck(file, folder, batch) {
 
 /** A message that stays until it is dismissed. */
 export function problemCard(title, reason) {
-  const card = h("div", { role: "alert" }, h("span", {}, title), h("em", {}, reason), iconButton("close", "Dismiss", () => card.remove()));
+  const card = h("div", { role: "alert" }, h("span", {}, title), h("em", {}, reason), iconButton("close", "Dismiss", () => gone(card, SINK)));
   area.append(card);
+  play("error");
 }
 
 export function activitySheet(records, { redraw, clear }) {

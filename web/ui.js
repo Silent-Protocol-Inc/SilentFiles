@@ -1,5 +1,6 @@
 // Menus, dialogs and messages.
-import { face, h, iconButton, key, plain } from "./dom.js";
+import { SINK, face, gone, h, iconButton, isCalm, key, plain } from "./dom.js";
+import { play } from "./sound.js";
 
 const toastArea = document.getElementById("toast");
 
@@ -17,8 +18,9 @@ function whenReleased(run) {
 }
 
 export function popUp(anchor, name, ...content) {
-  const pop = h("div", { class: `pop ${name}`, popover: "auto", ontoggle: (event) => event.newState === "closed" && pop.remove() }, content);
+  const pop = h("div", { class: `pop ${name}`, popover: "auto", ontoggle: (event) => event.newState === "closed" && gone(pop) }, content);
   document.body.append(pop);
+  play("menu");
   const focus = () => (pop.querySelector("[autofocus]") ?? pop.querySelector("input:checked, button, select"))?.focus();
   if (anchor instanceof Element) {
     pop.showPopover({ source: anchor });
@@ -33,6 +35,34 @@ export function popUp(anchor, name, ...content) {
     focus();
   });
   return pop;
+}
+
+/** One line of text that runs along when it is too long for its place. Pointing at it holds it still. */
+export function ticker(text = "") {
+  const words = h("span");
+  const again = h("span", { "aria-hidden": "true" });
+  const node = h("span", { class: "ticker" }, words, again);
+  const measure = () => {
+    node.toggleAttribute("data-runs", words.offsetWidth > node.clientWidth);
+    node.style.setProperty("--run", `${words.offsetWidth / 45 + 2}s`);
+  };
+  new ResizeObserver(measure).observe(node);
+  node.write = (value) => {
+    if (value === words.textContent) return;
+    words.textContent = again.textContent = node.title = value;
+    measure();
+  };
+  node.write(text);
+  return node;
+}
+
+/** The old path above the new one. `write(from, to)` changes them. */
+export function route() {
+  const ends = [ticker(), ticker()];
+  const rows = ["From", "To"].map((label, i) => h("div", {}, h("dt", {}, label), h("dd", {}, ends[i])));
+  const node = h("dl", { class: "route" }, rows);
+  node.write = (...paths) => paths.forEach((path, i) => ((rows[i].hidden = !path), ends[i].write(path || "")));
+  return node;
 }
 
 export function openMenu(anchor, items) {
@@ -71,6 +101,7 @@ export function ask({ title, text, before, field, content, action, danger, run, 
             dialog.close();
           } catch (problem) {
             error.textContent = problem.message;
+            play("error");
             input?.focus();
           } finally {
             pressed.removeAttribute("aria-busy");
@@ -85,9 +116,10 @@ export function ask({ title, text, before, field, content, action, danger, run, 
       error,
       h("div", { class: "buttons" }, !only && key("Cancel", () => dialog.close()), second, confirm),
     );
-    const dialog = h("dialog", { "aria-labelledby": "ask", onclose: () => (dialog.remove(), resolve(confirmed)) }, form);
+    const dialog = h("dialog", { "aria-labelledby": "ask", onclose: () => (gone(dialog, undefined, 180), resolve(confirmed)) }, form);
     document.body.append(dialog);
     dialog.showModal();
+    play("menu");
     if (!input && !danger) confirm.focus();
     if (input) {
       input.focus();
@@ -100,8 +132,14 @@ export function ask({ title, text, before, field, content, action, danger, run, 
 
 let toastTimer;
 export function toast(message, undo) {
+  play("done");
   clearTimeout(toastTimer);
-  const close = () => toastArea.replaceChildren();
+  for (const moving of toastArea.getAnimations()) moving.cancel();
+  const close = () => {
+    if (isCalm()) return toastArea.replaceChildren();
+    // Another message that arrives meanwhile cancels this.
+    toastArea.animate(SINK, { duration: 150, easing: "ease-in" }).onfinish = () => toastArea.replaceChildren();
+  };
   const undoNow = async () => {
     close();
     try {
