@@ -786,7 +786,7 @@ async function walk(name, part) {
         await press("Sign out", page.locator("#account"));
         await press("Use a passkey");
       }
-      await page.getByRole("link", { name: "Settings" }).click();
+      await page.getByRole("link", { name: "Settings", exact: true }).first().click();
       await page.getByRole("link", { name: "Access log" }).click();
       await page.getByText(engine === "chromium" ? "Signed in with passkey" : "Signed in with code").waitFor();
       await page.getByText("Tried to sign in with a wrong code").waitFor();

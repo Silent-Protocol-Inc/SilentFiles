@@ -10,7 +10,7 @@ use std::{
     io::{self, ErrorKind, Read, Write},
     net::{SocketAddr, TcpStream, ToSocketAddrs},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Condvar, Mutex},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -39,6 +39,8 @@ const PATIENCE: Duration = Duration::from_secs(10);
 const SILENCE: Duration = Duration::from_secs(30);
 /// Unused connections are closed after this.
 const IDLE: Duration = Duration::from_secs(60);
+/// Connections at work on one server at the same time
+const MOST: usize = 6;
 const BUFFER: usize = 256 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -186,7 +188,22 @@ pub struct Servers {
     path: PathBuf,
     list: Mutex<Vec<Server>>,
     idle: Mutex<HashMap<String, Vec<Idle>>>,
+    /// How many connections to each server are at work.
+    busy: Mutex<HashMap<String, usize>>,
+    freed: Condvar,
     runtime: Handle,
+}
+
+/// A place among the connections at work. Others may have it once this goes.
+struct Seat<'a>(&'a Servers, String);
+
+impl Drop for Seat<'_> {
+    fn drop(&mut self) {
+        if let Some(count) = self.0.busy.lock().unwrap().get_mut(&self.1) {
+            *count -= 1;
+        }
+        self.0.freed.notify_all();
+    }
 }
 
 impl Servers {
@@ -199,7 +216,14 @@ impl Servers {
             Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
             Err(e) => return Err(e),
         };
-        Ok(Self { path, list: Mutex::new(list), idle: Mutex::default(), runtime })
+        Ok(Self {
+            path,
+            list: Mutex::new(list),
+            idle: Mutex::default(),
+            busy: Mutex::default(),
+            freed: Condvar::new(),
+            runtime,
+        })
     }
 
     pub fn list(&self) -> Vec<Server> {
@@ -252,9 +276,20 @@ impl Servers {
         Ok(())
     }
 
+    /// SSH servers turn people away when about ten sign in at once. After a while it goes on all the same, so that long
+    /// downloads can't keep everybody else waiting.
+    fn seat(&self, name: &str) -> Seat<'_> {
+        let full = |busy: &mut HashMap<String, usize>| busy.get(name).is_some_and(|count| *count >= MOST);
+        let busy = self.busy.lock().unwrap();
+        let (mut busy, _) = self.freed.wait_timeout_while(busy, Duration::from_secs(10), full).unwrap();
+        *busy.entry(name.into()).or_default() += 1;
+        Seat(self, name.into())
+    }
+
     /// Runs `work` on a connection of its own. After a failure the connection is closed, as nobody knows its state.
     pub fn with<T>(&self, name: &str, work: impl FnOnce(&mut dyn Link) -> io::Result<T>) -> io::Result<T> {
         let server = self.find(name)?;
+        let _seat = self.seat(name);
         let mut link = loop {
             let waiting = {
                 let mut idle = self.idle.lock().unwrap();
