@@ -1,0 +1,78 @@
+// What stays of the cassette player when it is put aside: a keychain at the edge of the screen. Its charm is a small
+// copy of the cassette in the player, and its reels turn as long as the music plays.
+import { light, picture } from "./cassette.js";
+import { h, isCalm } from "./dom.js";
+import { nameOf } from "./server.js";
+import { play } from "./sound.js";
+import { createCassette } from "./walkman.js";
+
+const OUT = "cubic-bezier(.16, .84, .3, 1)";
+const INK = "#101114";
+const STEEL = "#c3c7cb";
+/** Something round and long: its outline, its color, and the light along its upper side. */
+const tube = (d, color, width, shine = 0.5) => [
+  { d, stroke: INK, width: width + 3 },
+  { d, stroke: color, width },
+  { d, stroke: `rgba(255, 255, 255, ${shine})`, width: width / 3.5 },
+];
+const ring = (x, y, rx, ry) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0-${2 * rx} 0z`;
+const VIEW = "0 0 100 78";
+/** The side of the player that still looks out: its shell, the wheel for the volume, and the eye for the strap. */
+const SHELL = "M101 1.500H92a8 8 0 0 0-8 8V54a8 8 0 0 0 8 8h9z";
+const HOLDER = [
+  { d: SHELL, fill: "var(--case)" },
+  light(SHELL, "rgba(255, 255, 255, .5)", "rgba(0, 0, 0, .28)", 0, 62),
+  { d: SHELL, stroke: "#000", width: 2 },
+  { d: "M92.500 30H101V54H92.500z", fill: "#15171b", stroke: "#000", width: 1.500 },
+  { d: "M93.500 33H101M93.500 36H101M93.500 39H101M93.500 42H101M93.500 45H101M93.500 48H101M93.500 51H101", stroke: "#6b7178", width: 1.500 },
+  { d: ring(91, 14, 4.5, 4.5), fill: "#0b0c0e", stroke: STEEL, width: 2 },
+];
+// The strap goes through the eye and back, and is sewn together above the ring.
+const STRAP = "M91 14C78 2 54 2 47 22";
+const CHAIN = [
+  { d: STRAP, stroke: INK, width: 10 },
+  { d: STRAP, stroke: "var(--control)", width: 7 },
+  { d: STRAP, stroke: "rgba(0, 0, 0, .45)", width: 1, dash: "3 2.500" },
+  { d: "M42 15.500l11.500 4-2 6-11.500-4z", fill: "#23272d", stroke: INK, width: 1.500 },
+  { d: "M44 18l8 2.800M43.300 20.500l8 2.800", stroke: "#8a9098", width: 1 },
+  ...tube(ring(46, 34, 9, 9), STEEL, 2.6),
+  ...tube("M46 41v9", STEEL, 2.6),
+  ...tube(ring(46, 53.5, 4, 5), STEEL, 2),
+  ...tube("M46 57v8", STEEL, 2.6),
+  ...tube(ring(46, 69, 4, 5), STEEL, 2),
+];
+
+export function createKeychain(open) {
+  const cassette = createCassette();
+  const swinging = h("span", { class: "swinging" }, picture(CHAIN, "chain", VIEW), cassette.node);
+  const node = h("button", { type: "button", class: "keychain", onclick: open }, picture(HOLDER, "holder", VIEW), swinging);
+
+  /** Hangs still in the end, like anything on a chain: every swing is smaller than the one before. */
+  function swing(strength = 1) {
+    if (isCalm()) return;
+    const angles = [0, 13, -10, 7, -4.5, 2.5, -1, 0];
+    swinging.animate({ rotate: angles.map((angle) => `${angle * strength}deg`), easing: "ease-in-out" }, { duration: 1500 });
+  }
+
+  return {
+    node,
+    write(path) {
+      cassette.write(path);
+      node.title = `Show the player: ${nameOf(path)}`;
+      node.setAttribute("aria-label", node.title);
+      if (!node.isConnected) return;
+      swing(0.7);
+      play("jingle");
+    },
+    wind: cassette.wind,
+    run: cassette.run,
+    /** Comes out of the edge once the player is nearly gone. */
+    hang(place) {
+      place.append(node);
+      if (isCalm()) return;
+      node.animate({ transform: ["translateX(110%)", "none"] }, { duration: 300, delay: 190, easing: OUT, fill: "backwards" });
+      setTimeout(() => node.isConnected && (swing(), play("jingle")), 260);
+    },
+    takeDown: () => node.remove(),
+  };
+}

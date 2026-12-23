@@ -1,12 +1,16 @@
 // Paths and requests: everything the page knows about the server.
 
 export const TRASH = ".trash";
+export const SERVERS = ".servers";
 export const join = (folder, name) => (folder ? `${folder}/${name}` : name);
 export const parentOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 export const nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
 /** The whole path the way the owner reads it. */
-export const placeOf = (path) => (inTrash(path) ? ["Trash", nameOf(path)] : ["Files", path]).filter((part) => part && part !== TRASH).join("/");
-export const titleOf = (path) => (path === TRASH ? "Trash" : nameOf(path) || "Files");
+export const placeOf = (path) => (inTrash(path) ? ["Trash", nameOf(path)] : onServer(path) ? ["Servers", path.slice(SERVERS.length + 1)] : ["Files", path]).filter((part) => part && part !== TRASH).join("/");
+export const titleOf = (path) => (path === TRASH ? "Trash" : path === SERVERS ? "Servers" : nameOf(path) || "Files");
+export const onServer = (path) => path === SERVERS || path.startsWith(`${SERVERS}/`);
+/** The folder of all servers, or the top folder of one. These can only be changed on the page for servers. */
+export const isFixed = (path) => onServer(path) && path.split("/").length < 3;
 export const inTrash = (path) => path === TRASH || path.startsWith(`${TRASH}/`);
 export const urlOf = (path) => (path ? `/browse/${path.split("/").map(encodeURIComponent).join("/")}` : "/");
 export const fileUrl = (path) => `/api/file?path=${encodeURIComponent(path)}`;
@@ -37,7 +41,7 @@ export class Problem extends Error {
 }
 
 // Other panes and tabs show the same files, so they hear about every change.
-const CHANGES = /^\/api\/(file|folder|move|trash|item|labels)\b/;
+const CHANGES = /^\/api\/(file|folder|move|trash|item|labels|servers)\b/;
 const channel = new BroadcastChannel("silentfiles");
 export const announce = () => {
   channel.postMessage("changed");

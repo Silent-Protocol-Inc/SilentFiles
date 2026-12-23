@@ -303,9 +303,18 @@ async function walk(name, part) {
       await winds(1.5, (left, right) => left < right && left > 0.5 && right < 0.95);
       await player.getByRole("button", { name: "Speed 1×" }).click();
       await player.getByRole("button", { name: "Speed 1.25×" }).waitFor();
-      await player.getByRole("button", { name: "Make smaller" }).click();
-      await shot("player-small");
-      await player.getByRole("button", { name: "Make larger" }).click();
+      // Put aside, a keychain stays. It takes a press to get the player back, and the music goes on.
+      const keychain = page.getByRole("button", { name: /^Show the player: Night drive/ });
+      await player.getByRole("button", { name: "Play", exact: true }).click();
+      await player.getByRole("button", { name: "Put the player aside" }).click();
+      await player.waitFor({ state: "hidden" });
+      await page.waitForTimeout(400);
+      await shot("keychain");
+      await fits("keychain");
+      await page.getByRole("button", { name: /^Show the player: Second side/ }).waitFor();
+      await page.getByRole("button", { name: /^Show the player/ }).click();
+      await player.getByText("Second side.wav").waitFor();
+      await keychain.waitFor({ state: "detached" });
       // What can't be played says why.
       await player.getByRole("button", { name: "Close the player" }).click();
       await player.waitFor({ state: "detached" });

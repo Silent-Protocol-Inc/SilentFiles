@@ -147,6 +147,14 @@ const SOUNDS = {
     scrape(0, 0.022, 3100, 1900, 0.5);
     scrape(0.028, 0.014, 4300, 3500, 0.26);
   },
+  /** A small chain that settles */
+  jingle() {
+    for (const [after, level] of [[0, 0.13], [0.07, 0.1], [0.16, 0.08], [0.3, 0.05], [0.47, 0.03]]) {
+      const pitch = 5200 + Math.random() * 1800;
+      scrape(after, 0.03, pitch, pitch * 0.85, level);
+      knock(after, 0.05, pitch / 2.6, pitch / 2.7, level * 0.35);
+    }
+  },
   latch() {
     scrape(0, 0.016, 3900, 3000, 0.4);
     knock(0.004, 0.04, 300, 150, 0.3);

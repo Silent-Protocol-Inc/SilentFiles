@@ -7,7 +7,7 @@ import { startServer } from "./server.mjs";
 
 const BLOCKED = 50; // Milliseconds. Longer than this and a press waits.
 const JUMP = 0.02;
-const FREE = /^(transform|translate|rotate|opacity|filter|display|overlay|offset|computedOffset|easing|composite)$/;
+const FREE = /^(transform|translate|rotate|opacity|filter|display|visibility|overlay|offset|computedOffset|easing|composite)$/;
 // Small things that are cheap to paint, and the browser's own page change.
 const KNOWN = [/^INPUT .*backgroundColor/, /^HTML ::view-transition/];
 
@@ -29,8 +29,9 @@ try {
         const observer = new PerformanceObserver((list) => {
           for (const entry of list.getEntries()) {
             if (entry.entryType === "longtask") seen.blocked = Math.max(seen.blocked, entry.duration);
-            // The cassette flies over the page above the player, so the box around both grows. Nothing on the page moves.
-            else if (!entry.sources.every(({ node }) => node?.id === "uploads")) {
+            // The cassette flies over the page above the player, so the box around both grows. The words of the display
+            // change with the item. Neither moves anything on the page.
+            else if (!entry.sources.every(({ node }) => node?.id === "uploads" || node?.closest?.(".readout"))) {
               seen.jump += entry.value;
               seen.from = entry.sources.map(({ node, previousRect: was, currentRect: is }) => `${node?.className || node?.nodeName} ${was.x},${was.y} ${was.width}x${was.height} to ${is.x},${is.y} ${is.width}x${is.height}`).join("; ");
             }
@@ -90,6 +91,8 @@ try {
       },
       "starting music": async () => (await link("aa.wav").click(), await player.getByRole("button", { name: "Pause" }).waitFor()),
       "changing cassettes": async () => (await player.getByRole("button", { name: "Next" }).click(), await page.waitForTimeout(700), await player.getByRole("button", { name: "Pause" }).waitFor()),
+      "putting the player aside": async () => page.getByRole("button", { name: "Put the player aside" }).click(),
+      "pulling the keychain": async () => page.getByRole("button", { name: /^Show the player/ }).click(),
       "closing the player": async () => player.getByRole("button", { name: "Close the player" }).click(),
       "opening settings": async () => page.getByRole("link", { name: "Settings", exact: true }).click(),
       "changing the theme": async () => page.getByRole("radio", { name: "Daylight" }).check(),

@@ -27,6 +27,7 @@ const WORDS = {
   fetch: ["Checking the other server of", "Checked the other server of", "Couldn't check the other server of"],
   switch: ["Switching the branch of", "Switched the branch of", "Couldn't switch the branch of"],
   "new-branch": ["Creating a branch in", "Created a branch in", "Couldn't create a branch in"],
+  server: ["Connecting to", "Connected", "Couldn't connect to"],
   folder: ["Creating folder", "Created folder", "Couldn't create folder"],
 };
 const STATES = { running: "Running", done: "Done", failed: "Failed" };

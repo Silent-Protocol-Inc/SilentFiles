@@ -61,7 +61,7 @@ export const PANE = [92, 82, 216, 66];
 const HEAD = "M70 252 86 199H314L330 252z";
 const line = (d, stroke, width) => ({ d, stroke, width });
 /** Light from above: a color at height `top` that turns into another one at `bottom`. */
-const light = (d, from, to, top = 0, bottom = HIGH) => ({ d, fade: { from, to, top, bottom } });
+export const light = (d, from, to, top = 0, bottom = HIGH) => ({ d, fade: { from, to, top, bottom } });
 
 const [LEFT, TOP, RIGHT, LOW] = [26, 66, 374, 185];
 const bar = (top, high) => box(LEFT, top, RIGHT - LEFT, high);
@@ -225,7 +225,7 @@ let fades = 0;
 /** The parts as an SVG element. */
 export function picture(parts, name, viewBox = `0 0 ${WIDE} ${HIGH}`) {
   const svg = make("svg", { viewBox, class: name });
-  for (const { d, fill = "none", fade, stroke, width, turn } of parts) {
+  for (const { d, fill = "none", fade, stroke, width, dash, turn } of parts) {
     const path = make("path", { d, fill, "fill-rule": "evenodd" });
     if (fade) {
       const id = `fade-${++fades}`;
@@ -235,6 +235,7 @@ export function picture(parts, name, viewBox = `0 0 ${WIDE} ${HIGH}`) {
       path.setAttribute("fill", `url(#${id})`);
     }
     if (stroke) path.setAttribute("stroke", stroke), path.setAttribute("stroke-width", width);
+    if (dash) path.setAttribute("stroke-dasharray", dash);
     if (turn) path.setAttribute("transform", `rotate(${turn})`);
     svg.append(path);
   }

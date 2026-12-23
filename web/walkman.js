@@ -14,19 +14,52 @@ const FALL = "cubic-bezier(.5, 0, .85, .6)"; // Has weight: slow, then fast.
 const OPEN = "perspective(56rem) rotateX(-76deg)";
 const SHUT = "perspective(56rem) rotateX(0deg)";
 
-export function createWalkman() {
+/** A cassette with two packs of tape that wind and two hubs that turn. */
+export function createCassette() {
   const title = ticker();
   const kind = h("b");
   const around = `-${FULL} -${FULL} ${FULL * 2} ${FULL * 2}`;
   const packs = HUBS.map(() => picture(PACK, "pack", around));
   const hubs = HUBS.map(() => h("div", { class: "hub" }));
   const tape = h("div", { class: "packs" }, packs);
-  const cassette = h("div", { class: "cassette" }, tape, h("div", { class: "written" }, title, kind), hubs);
-  const door = h("div", { class: "door-pane" }, h("span", {}, "SilentFiles"));
-  const bay = h("div", { class: "bay", "aria-hidden": "true" }, h("div", { class: "drives" }), cassette, door);
+  const node = h("div", { class: "cassette" }, tape, h("div", { class: "written" }, title, kind), hubs);
   // Tape runs to the right at an even speed, so the emptier a hub, the faster it turns.
   const turns = isCalm() ? [] : hubs.map((hub) => hub.animate({ rotate: ["0deg", "-360deg"] }, { duration: 2600, iterations: Infinity }));
   for (const turn of turns) turn.pause();
+
+  return {
+    node,
+    write(path) {
+      const name = nameOf(path);
+      const look = lookOf(path);
+      const { back, front } = layersOf(look);
+      for (const old of node.querySelectorAll(".under, .over")) old.remove();
+      tape.before(picture(back, "under"));
+      tape.after(picture(front, "over"));
+      for (const hub of hubs) hub.replaceChildren(picture(hubOf(look), "", "-25 -25 50 50"));
+      node.toggleAttribute("data-clear", look.clear);
+      node.style.setProperty("--round", look.round / 400);
+      title.write(name.replace(/(.)\.[^.]+$/, "$1"));
+      kind.textContent = typeOf(name).label;
+    },
+    /** `part` of the tape has gone from the left hub to the right one. What stays the same is the area of both packs. */
+    wind(part) {
+      [1 - part, part].forEach((amount, i) => {
+        const radius = Math.sqrt(BARE ** 2 + amount * (FULL ** 2 - BARE ** 2));
+        packs[i].style.transform = `scale(${radius / FULL})`;
+        if (turns[i]) turns[i].updatePlaybackRate(FULL / 2 / radius);
+      });
+    },
+    run(on) {
+      for (const turn of turns) on ? turn.play() : turn.pause();
+    },
+  };
+}
+
+export function createWalkman() {
+  const { node: cassette, write, wind, run: turn } = createCassette();
+  const door = h("div", { class: "door-pane" }, h("span", {}, "SilentFiles"));
+  const bay = h("div", { class: "bay", "aria-hidden": "true" }, h("div", { class: "drives" }), cassette, door);
 
   let scene; // What moves now, and what ends it early
 
@@ -47,30 +80,9 @@ export function createWalkman() {
 
   return {
     bay,
-    write(path) {
-      const name = nameOf(path);
-      const look = lookOf(path);
-      const { back, front } = layersOf(look);
-      for (const old of cassette.querySelectorAll(".under, .over")) old.remove();
-      tape.before(picture(back, "under"));
-      tape.after(picture(front, "over"));
-      for (const hub of hubs) hub.replaceChildren(picture(hubOf(look), "", "-25 -25 50 50"));
-      cassette.toggleAttribute("data-clear", look.clear);
-      cassette.style.setProperty("--round", look.round / 400);
-      title.write(name.replace(/(.)\.[^.]+$/, "$1"));
-      kind.textContent = typeOf(name).label;
-    },
-    /** `part` of the tape has gone from the left hub to the right one. What stays the same is the area of both packs. */
-    wind(part) {
-      [1 - part, part].forEach((amount, i) => {
-        const radius = Math.sqrt(BARE ** 2 + amount * (FULL ** 2 - BARE ** 2));
-        packs[i].style.transform = `scale(${radius / FULL})`;
-        if (turns[i]) turns[i].updatePlaybackRate(FULL / 2 / radius);
-      });
-    },
-    run(on) {
-      for (const turn of turns) on ? turn.play() : turn.pause();
-    },
+    write,
+    wind,
+    run: turn,
     isBusy: () => Boolean(scene),
     end: () => scene?.end(),
 
@@ -79,8 +91,8 @@ export function createWalkman() {
      * the old cassette can leave with its old name. `player` is on the page already; `first` when it just came.
      */
     insert(player, { first, write, playKey, started }) {
-      // Without the bay, without motion and behind another tab there is nothing to see. There it plays at once.
-      if (isCalm() || document.hidden || !bay.offsetParent) {
+      // Put aside, without motion and behind another tab there is nothing to see. There it plays at once.
+      if (isCalm() || document.hidden || player.hasAttribute("data-small")) {
         scene?.end();
         write();
         return started();

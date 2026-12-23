@@ -3,6 +3,8 @@
 import { gone, h, icon, iconButton, iconKey, isCalm, key } from "./dom.js";
 import { opened } from "./rack.js";
 import { call, fileUrl, nameOf } from "./server.js";
+import { play } from "./sound.js";
+import { createKeychain } from "./keychain.js";
 import { createWalkman } from "./walkman.js";
 
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
@@ -219,6 +221,7 @@ export function playAudio(paths, at) {
 export const stopAudio = () => player?.close();
 export const pauseAudio = () => player?.pause();
 
+const ASIDE = "translateX(calc(100% + 3rem))";
 function createPlayer() {
   const audio = new Audio();
   const walkman = createWalkman();
@@ -229,11 +232,12 @@ function createPlayer() {
       name.textContent = name.title = label;
       const first = !node.isConnected;
       if (first) document.getElementById("uploads").prepend(node);
-      walkman.insert(node, { first, write: () => walkman.write(path), playKey: controls.toggle.firstChild, started: start });
+      walkman.insert(node, { first, write: () => (walkman.write(path), keychain.write(path)), playKey: controls.toggle.firstChild, started: start });
     },
-    ontime: walkman.wind,
+    ontime: (part) => (walkman.wind(part), keychain.wind(part)),
   });
-  const small = iconButton("minus", "Make smaller", () => setSmall(!node.hasAttribute("data-small")));
+  const small = iconButton("minus", "Put the player aside", () => setSmall(true));
+  const keychain = createKeychain(() => setSmall(false));
   const node = h(
     "div",
     { class: "player", role: "group", "aria-label": "Cassette player" },
@@ -244,11 +248,24 @@ function createPlayer() {
     controls.keys,
     controls.extras,
   );
+  let slide;
+  /** The player goes out at the side and leaves its keychain there; a pull on it brings the player back. */
   function setSmall(on) {
-    if (on && walkman.isBusy()) hurry();
+    if (on) hurry();
+    const { transform } = getComputedStyle(node);
+    slide?.cancel();
     node.toggleAttribute("data-small", on);
-    swap(small, on ? "plus" : "minus", on ? "Make larger" : "Make smaller");
-    keep({ small: on });
+    node.inert = on;
+    if (on) keychain.hang(node.parentNode);
+    else keychain.takeDown();
+    (on ? keychain.node : small).focus({ preventScroll: true });
+    play("glide");
+    if (isCalm()) return;
+    const from = on && transform === "none" ? "translateX(0)" : transform;
+    slide = node.animate(
+      { transform: [from, on ? ASIDE : "translateX(0)"], visibility: ["visible", "visible"] },
+      on ? { duration: 260, easing: "cubic-bezier(.5, 0, .85, .6)" } : { duration: 380, easing: "cubic-bezier(.16, .84, .3, 1)" },
+    );
   }
   /** Ends the scene at once; the music starts now. */
   function hurry() {
@@ -263,6 +280,7 @@ function createPlayer() {
     document.removeEventListener("visibilitychange", hidden);
     walkman.end();
     walkman.run(false);
+    keychain.takeDown();
     controls.stop();
     gone(node, { transform: ["none", "translateY(calc(100% + 3rem))"] }, 240);
     player = undefined;
@@ -271,13 +289,13 @@ function createPlayer() {
     const plays = !audio.paused && !audio.error;
     node.toggleAttribute("data-playing", plays);
     walkman.run(plays);
+    keychain.run(plays);
     // Whoever presses Play during the scene does not want to wait for it. A file that can't be played has none.
     if (plays || audio.error) walkman.end();
   };
   for (const type of ["play", "pause", "error"]) audio.addEventListener(type, turn);
   // The arrows belong to the sliders here, not to the folder behind.
   node.addEventListener("keydown", (event) => event.key.startsWith("Arrow") && event.stopPropagation());
-  if (kept().small) setSmall(true);
 
   return { close, pause: () => (walkman.end(), audio.pause()), play: controls.play };
 }

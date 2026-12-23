@@ -109,7 +109,8 @@ impl Server {
 #[derive(Debug)]
 pub struct Stranger {
     pub fingerprint: String,
-    changed: bool,
+    /// It was accepted with another key before.
+    pub changed: bool,
 }
 
 impl Display for Stranger {

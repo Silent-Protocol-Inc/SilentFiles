@@ -240,7 +240,7 @@ export function settingsSheet({ version, signOut }) {
       h("h2", {}, "Files"),
       viewControls(),
       choices("remove", "When deleting", [["ask", "Ask me"], ["trash", "Move to trash without asking"]]),
-      h("a", { class: "key", href: "/shortcuts", "data-page": "shortcuts" }, face("Keyboard shortcuts")),
+      h("div", { class: "actions" }, h("a", { class: "key", href: "/servers", "data-page": "servers" }, face("Other servers")), h("a", { class: "key", href: "/shortcuts", "data-page": "shortcuts" }, face("Keyboard shortcuts"))),
     ),
     h(
       "section",

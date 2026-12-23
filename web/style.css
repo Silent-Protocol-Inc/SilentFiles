@@ -305,10 +305,24 @@ label { font-weight: 600; }
 .player .extras input { flex: 1; }
 /* As on the real thing, the play key stays down while the tape runs. */
 .player[data-playing] .primary .face { transform: translateY(3px); }
-.player[data-small] .bay, .player[data-small] .extras { display: none; }
+/* Put aside: out at the side, and out of the way of what else stands here */
+#uploads > .player[data-small] { position: absolute; bottom: 0; width: 100%; transform: translateX(calc(100% + 3rem)); visibility: hidden; }
+.keychain { --tape: 4.625rem; position: relative; justify-self: end; width: 6.25rem; height: 7.875rem; margin-right: -1rem; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.keychain > svg, .keychain .chain { position: absolute; top: 0; left: 0; display: block; width: 6.25rem; height: 4.875rem; overflow: visible; }
+.swinging { position: absolute; inset: 0; transform-origin: 5.6875rem .875rem; }
+.keychain .cassette { position: absolute; top: 4.5rem; left: .5625rem; }
+/* The steel eyelet that the last link goes through */
+.keychain .cassette::before { content: ""; position: absolute; z-index: 1; top: -.1875rem; left: 50%; width: .75rem; height: .5rem; border: 2px solid #101114; border-radius: 4px 4px 2px 2px; background: linear-gradient(#f0f2f4, #8a9098); translate: -50%; }
+/* The last rows can be scrolled out from under it. */
+body:has(.keychain) .sheet { padding-bottom: 9rem; }
+.keychain .cassette::after { opacity: .6; }
+.keychain .written { display: none; }
+.keychain:focus-visible { outline-offset: -2px; border-radius: 8px; }
 @media (prefers-reduced-motion: no-preference) {
   /* The time comes a few times a second. This makes the tape wind without steps. */
   .player[data-playing] .pack { transition: transform 300ms linear; }
+  .swinging { transition: transform 260ms cubic-bezier(.2, 1.5, .4, 1); }
+  .keychain:active .swinging { transform: translateX(-6px); transition-duration: 70ms; }
 }
 @keyframes spin { to { transform: rotate(-1turn); } }
 .ticker { display: flex; gap: 2.5rem; min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -500,6 +514,14 @@ tr[data-chosen] td, tr[data-chosen] :is(td.modified, td.size) { background: colo
 /* Settings */
 .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; max-width: 62rem; }
 .settings .pickers { max-width: 40rem; }
+.servers { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.servers li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; padding: 1rem 0; border-top: 2px solid var(--line); }
+.servers h2 { font-size: 1.5rem; overflow-wrap: anywhere; }
+.server-form { display: grid; gap: .875rem; }
+.server-form .beside { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem; gap: .75rem; }
+.server-form summary { min-height: 2.75rem; align-content: center; font-weight: 600; cursor: pointer; }
+.server-form textarea { width: 100%; font: 500 .8125rem/1.5 var(--mono); }
+.print { display: block; padding: .625rem .75rem; border-radius: 6px; background: #0c1510; color: #c3edaa; font: 500 .875rem/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
 .settings section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 .settings h2 { padding-top: 1.25rem; border-top: 2px solid var(--line); }
 .kept { color: var(--muted); }

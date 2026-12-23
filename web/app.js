@@ -13,9 +13,10 @@ import * as programs from "./programs.js";
 import { choose, dressEditor, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
 import { isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
 import {
-  Problem, TRASH, announce, call, fileUrl, inTrash, join, listings, load, nameOf, numbered, onChanges, onSignedOut, parentOf, pathOfPage, placeOf, titleOf, urlOf,
+  Problem, SERVERS, TRASH, announce, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, numbered, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, titleOf, urlOf,
 } from "./server.js";
 import "./sound.js";
+import { connect, serversSheet } from "./servers.js";
 import { createTube } from "./tube.js";
 import { ask, openMenu, popUp, route, toast } from "./ui.js";
 import { openViewer } from "./viewer.js";
@@ -183,6 +184,7 @@ const PAGES = {
   },
   git: { title: "Git", draw: gitSheet },
   access: { title: "Access log", draw: accessSheet },
+  servers: { title: "Servers", draw: () => serversSheet({ go, refresh }) },
   shortcuts: { title: "Shortcuts", draw: shortcutsSheet },
   activity: {
     title: "Activity",
@@ -380,6 +382,7 @@ function station() {
   return cabinet;
 }
 
+const linkTo = (page, title) => h("a", { class: "key", href: `/${page}`, "data-page": page }, face(title));
 const linkKey = (name, title, props) => h("a", { class: "key square", "aria-label": title, title, ...props }, face(icon(name)));
 
 function readout(name, about, position) {
@@ -549,7 +552,7 @@ function folderSheet(path, entries, back) {
   const trashed = inTrash(path);
   const items = entries
     .filter(({ name }) => path || name !== TRASH)
-    .map((entry) => ({ ...entry, label: entry.name, path: join(path, entry.name) }));
+    .map((entry) => ({ ...entry, label: titleOf(join(path, entry.name)), path: join(path, entry.name) }));
   const body = h("div", { class: "rows" });
   const folder = { path, dir: true, name: nameOf(path), entries };
   if (filters.path !== path) filters = { path };
@@ -633,7 +636,7 @@ function folderSheet(path, entries, back) {
   const chooser = h("input", { type: "file", multiple: true, hidden: true, onchange: () => upload(path, [...chooser.files]) });
   const select = key([icon("check"), "Select"], () => setSelecting(!selecting), { class: "select", "aria-pressed": selecting });
   body.addEventListener("contextmenu", (event) => {
-    if (event.target.closest(".rows tr[data-path]") || trashed) return;
+    if (event.target.closest(".rows tr[data-path]") || trashed || path === SERVERS) return;
     event.preventDefault();
     openMenu({ x: event.clientX, y: event.clientY }, [...making, ["Upload files", () => chooser.click()], ["Download this folder", () => download([folder])], ["Select everything", selectAll, isMac ? "⌘A" : "Ctrl A"]]);
   });
@@ -646,7 +649,13 @@ function folderSheet(path, entries, back) {
     ["New text file", () => create(path, "file")],
     ["Clone Git repository…", clone],
   ];
-  const actions = trashed
+  const link = async () => {
+    const made = await connect();
+    if (made) go(join(SERVERS, made));
+  };
+  const actions = path === SERVERS
+    ? [view, linkTo("servers", "Change servers"), key("Connect a server", link, { class: "primary" })]
+    : trashed
     ? [select, view, path === TRASH && items.length > 0 && key("Empty trash", () => deleteForGood(items), { class: "danger" })]
     : [
         chooser,
@@ -660,6 +669,7 @@ function folderSheet(path, entries, back) {
             ["Text file", () => create(path, "file")],
             ["Git repository", async () => (await createRepository(path)) && goPage("git", gitUrl(path))],
             ["Clone Git repository…", clone],
+            ["Connect a server…", link],
           ]),
         ),
         key([icon("upload"), "Upload"], () => chooser.click(), { class: "primary" }),
@@ -799,21 +809,24 @@ function itemMenu(anchor, items) {
   const [item] = items;
   const one = items.length === 1;
   const trashed = inTrash(item.path);
+  const fixed = items.some(({ path }) => isFixed(path));
+  const change = !trashed && !fixed;
   openMenu(anchor, [
     one && here.path !== item.path && ["Open", () => go(item.path), "Enter"],
     one && ["Open in new tab", () => tabs.newTab(urlOf(item.path))],
     one && ["Open in split screen", () => (shell || panes).split(urlOf(item.path))],
-    ["Download", () => download(items), isMac ? "⌘⇧D" : "Ctrl Shift D"],
+    one && fixed && ["Change servers", () => goPage("servers", "/servers")],
+    !fixed && ["Download", () => download(items), isMac ? "⌘⇧D" : "Ctrl Shift D"],
     one && !item.dir && kindOf(item.path) === "archive" && ["Extract here", () => extract(item)],
-    !trashed && ["Color, flag and tags…", () => labelPanel(anchor, items, () => here.redraw?.())],
+    change && ["Color, flag and tags…", () => labelPanel(anchor, items, () => here.redraw?.())],
     one && !trashed && [isPinned(item.path) ? "Unpin from the rack" : "Pin to the rack", () => pin(item)],
-    one && !trashed && ["Rename", () => rename(item), "F2"],
-    ["Move to…", () => place(items, "move")],
-    !trashed && ["Copy to…", () => place(items, "copy")],
-    !trashed && ["Duplicate", () => copyAll(items, (item) => item.path)],
-    !trashed && ["Compress…", () => compress(items)],
-    !trashed && ["Delete", () => remove(items), "Del"],
-    [trashed ? "Delete for good" : "Delete without trash", () => deleteForGood(items), isMac ? "⌘⇧⌫" : "Ctrl Shift Del"],
+    one && change && ["Rename", () => rename(item), "F2"],
+    !fixed && ["Move to…", () => place(items, "move")],
+    change && ["Copy to…", () => place(items, "copy")],
+    change && ["Duplicate", () => copyAll(items, (item) => item.path)],
+    change && ["Compress…", () => compress(items)],
+    change && !onServer(item.path) && ["Delete", () => remove(items), "Del"],
+    !fixed && [trashed || onServer(item.path) ? "Delete for good" : "Delete without trash", () => deleteForGood(items), isMac ? "⌘⇧⌫" : "Ctrl Shift Del"],
   ]);
 }
 
@@ -1180,7 +1193,7 @@ function place(items, how) {
       places.replaceChildren(
         h("p", {}, "Into ", name),
         at && plain([icon("up"), titleOf(parentOf(at))], enter(parentOf(at))),
-        ...folders.map((entry) => plain([icon("folder"), entry.name], enter(join(at, entry.name)))),
+        ...folders.map((entry) => plain([icon("folder"), titleOf(join(at, entry.name))], enter(join(at, entry.name)))),
       );
     } catch (problem) {
       places.replaceChildren(h("p", {}, problem.message));
@@ -1264,7 +1277,8 @@ function compress(items) {
 
 /** Asks whether to use the trash, unless the owner chose not to be asked. */
 function remove(items) {
-  if (inTrash(items[0].path)) return deleteForGood(items);
+  // Other servers have no trash.
+  if (inTrash(items[0].path) || onServer(items[0].path)) return deleteForGood(items);
   if (setting("remove") === "trash") return trash(items);
   return ask({
     title: items.length === 1 ? `Delete ${nameOf(items[0].path)}?` : `Delete ${items.length} items?`,
@@ -1376,7 +1390,7 @@ function send(url, file, onprogress) {
   });
 }
 
-const canDrop = () => app.querySelector(".search") && !inTrash(here.path);
+const canDrop = () => app.querySelector(".search") && !inTrash(here.path) && here.path !== SERVERS;
 addEventListener("dragover", (event) => {
   if (!event.dataTransfer.types.includes("Files")) return;
   event.preventDefault();

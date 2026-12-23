@@ -23,6 +23,7 @@ pub struct Saved {
 struct Unknown {
     fingerprint: String,
     reason: String,
+    changed: bool,
 }
 
 #[derive(Deserialize)]
@@ -37,17 +38,16 @@ pub async fn list(State(app): State<App>) -> Json<Vec<Server>> {
 /// Answers 409 with the fingerprint when the owner has to accept the key of the server first.
 pub async fn save(State(app): State<App>, Json(Saved { before, server }): Json<Saved>) -> Result<Response, Error> {
     let name = server.name.clone();
-    let saved = app.record("server", &name, None, move |app| app.storage.servers.save(before.as_deref(), server)).await;
-    match saved {
-        Ok(()) => Ok(StatusCode::NO_CONTENT.into_response()),
-        Err(e) => match e.get_ref().and_then(|e| e.downcast_ref::<Stranger>()) {
-            Some(stranger) => {
-                let unknown = Unknown { fingerprint: stranger.fingerprint.clone(), reason: stranger.to_string() };
-                Ok((StatusCode::CONFLICT, Json(unknown)).into_response())
-            }
-            None => Err(e.into()),
-        },
+    let place = app.clone();
+    let saved = blocking(move || place.storage.servers.save(before.as_deref(), server)).await;
+    let stranger = saved.as_ref().err().and_then(|e| e.get_ref()).and_then(|e| e.downcast_ref::<Stranger>());
+    if let Some(stranger) = stranger {
+        let Stranger { fingerprint, changed } = stranger;
+        let unknown = Unknown { fingerprint: fingerprint.clone(), reason: stranger.to_string(), changed: *changed };
+        return Ok((StatusCode::CONFLICT, Json(unknown)).into_response());
     }
+    app.record("server", &name, None, |_| saved).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 pub async fn remove(State(app): State<App>, Query(Named { name }): Query<Named>) -> Result<StatusCode, Error> {
