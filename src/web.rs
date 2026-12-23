@@ -27,17 +27,19 @@ use tower_http::{compression::CompressionLayer, set_header::SetResponseHeaderLay
 use crate::{
     activity::{Activity, Progress, Record},
     auth::Auth,
+    disk::Disk,
     git::Git,
     github::GitHub,
     labels::{Change, Label, Labels},
     problem::{explain, problem},
-    storage::{Entry, Listing, Pack, Space, Storage},
+    storage::{Entry, Listing, Pack, Space},
     visitor::{AccessLog, Places, Proxy, VISITOR, Visitor, device},
 };
 
 mod account;
 mod git;
 mod live;
+mod servers;
 
 const PAGE_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
      font-src 'self'; media-src 'self'; connect-src 'self'; manifest-src 'self'; frame-src 'self'; form-action 'none'; \
@@ -48,7 +50,7 @@ const CHUNK: usize = 256 * 1024;
 
 #[derive(Clone)]
 struct App {
-    storage: Arc<Storage>,
+    storage: Arc<Disk>,
     auth: Arc<Auth>,
     activity: Arc<Activity>,
     access: Arc<AccessLog>,
@@ -64,7 +66,7 @@ struct App {
 
 /// `data` is the folder for everything SilentFiles remembers.
 pub fn router(
-    storage: Storage,
+    storage: Disk,
     git: Git,
     auth: Auth,
     activity: Arc<Activity>,
@@ -106,6 +108,7 @@ pub fn router(
         .route("/api/git/clone", post(git::clone))
         .route("/api/github", get(git::account).post(git::connect).delete(git::disconnect))
         .route("/api/github/projects", get(git::projects))
+        .route("/api/servers", get(servers::list).post(servers::save).delete(servers::remove))
         .route("/api/live", post(live::open).put(live::draft))
         .route("/api/logout", post(account::sign_out))
         .route("/api/account", get(account::account))
@@ -126,6 +129,7 @@ pub fn router(
         .route("/activity", get(page))
         .route("/shortcuts", get(page))
         .route("/access", get(page))
+        .route("/servers", get(page))
         .route("/git", get(page))
         .route("/git/{*path}", get(page))
         .route("/browse", get(page))
@@ -308,7 +312,7 @@ async fn receive(
     progress: &Progress,
 ) -> io::Result<String> {
     let mut upload = blocking(move || app.storage.upload(&path)).await?;
-    let mut file = tokio::fs::File::from_std(upload.take_file());
+    let mut file = tokio::fs::File::from_std(upload.take_file()?);
     while let Some(frame) = body.frame().await {
         let lost = |_| io::Error::other("The connection was lost before everything arrived.");
         if let Ok(data) = frame.map_err(lost)?.into_data() {
@@ -561,6 +565,8 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("app.js", "text/javascript", include_bytes!("../web/app.js")),
     ("pictures.js", "text/javascript", include_bytes!("../web/pictures.js")),
     ("deck.js", "text/javascript", include_bytes!("../web/deck.js")),
+    ("cassette.js", "text/javascript", include_bytes!("../web/cassette.js")),
+    ("walkman.js", "text/javascript", include_bytes!("../web/walkman.js")),
     ("player.js", "text/javascript", include_bytes!("../web/player.js")),
     ("sound.js", "text/javascript", include_bytes!("../web/sound.js")),
     ("rack.js", "text/javascript", include_bytes!("../web/rack.js")),
@@ -651,6 +657,7 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+    use crate::{remote::Servers, storage::Storage};
 
     const PASSWORD: &str = "correct horse";
 
@@ -690,15 +697,9 @@ mod tests {
             fs::create_dir(&data).unwrap();
             let activity = Activity::open(&data).unwrap();
             let auth = Auth::open(&data, Some(PASSWORD)).unwrap().0;
-            let router = router(
-                Storage::open(&root).unwrap(),
-                Git::new(&root, &data).unwrap(),
-                auth,
-                activity,
-                &data,
-                Proxy::Any,
-            )
-            .unwrap();
+            let servers = Servers::open(&data, tokio::runtime::Handle::current()).unwrap();
+            let disk = Disk::new(Storage::open(&root).unwrap(), servers, &data).unwrap();
+            let router = router(disk, Git::new(&root, &data).unwrap(), auth, activity, &data, Proxy::Any).unwrap();
             let router =
                 router.layer(axum::extract::connect_info::MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 9))));
             let mut browser = Self { tmp, router, cookie: String::new() };

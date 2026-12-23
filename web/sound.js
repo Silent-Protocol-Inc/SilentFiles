@@ -133,6 +133,25 @@ const SOUNDS = {
     scrape(0, 0.018, 2900 * pitch, 2100 * pitch, 0.22);
     knock(0, 0.025, 300 * pitch, 170 * pitch, 0.14);
   },
+  /** The scene of the cassette player: through the air, into the bay, the door, and the latch that lets it go. */
+  glide() {
+    scrape(0, 0.34, 420, 1500, 0.1, 0.6);
+  },
+  seat() {
+    scrape(0, 0.05, 2300, 1100, 0.32);
+    knock(0, 0.08, 170, 72, 0.55);
+    scrape(0.045, 0.016, 3600, 2800, 0.22);
+  },
+  door() {
+    knock(0, 0.06, 240, 96, 0.6);
+    scrape(0, 0.022, 3100, 1900, 0.5);
+    scrape(0.028, 0.014, 4300, 3500, 0.26);
+  },
+  latch() {
+    scrape(0, 0.016, 3900, 3000, 0.4);
+    knock(0.004, 0.04, 300, 150, 0.3);
+    scrape(0.03, 0.11, 900, 1900, 0.12);
+  },
   load() {
     scrape(0, 0.03, 2600, 1800, 0.5);
     knock(0, 0.09, 130, 52, 0.8);

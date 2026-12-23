@@ -25,8 +25,12 @@ lzma-rust2 = { version = "0.27.0", default-features = false, features = ["encode
 rars = { version = "0.13.6", default-features = false, features = ["cjk-names", "encryption", "write"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+russh = { version = "0.67.1", default-features = false, features = ["cipher-aes-ctr", "cipher-aes-gcm", "flate2", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-encryption", "key-rsa", "ring"] }
+russh-sftp = "4.0.0"
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 sevenz-rust2 = { version = "0.30.0", default-features = false, features = ["aes256", "brotli", "bzip2", "compress", "deflate", "lz4", "ppmd"] }
 subtle = "2.6.1"
+suppaftp = { version = "13.1.0", default-features = false, features = ["rustls-ring", "deprecated"] }
 tar = { version = "0.4.47", default-features = false }
 time = "0.3"
 tokio = { version = "1.55.0", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
@@ -38,6 +42,7 @@ ureq = { version = "3.6.0", default-features = false, features = ["gzip", "json"
 url = "2"
 uuid = { version = "1.19", features = ["v4"] }
 webauthn-rs = { version = "0.6.3", default-features = false }
+webpki-roots = "1.0.12"
 zip = { version = "9.10.1", default-features = false, features = ["aes-crypto", "bzip2", "deflate-flate2", "deflate64", "lzma", "ppmd", "time", "xz", "zstd-rs"] }
 zstd = { version = "0.14.6", default-features = false, features = ["rust-backend"] }
 

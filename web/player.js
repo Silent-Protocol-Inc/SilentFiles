@@ -1,10 +1,9 @@
 // Playing music and video. Both share the same keys and sliders; music sits in a small cassette player that stays while
 // one moves around, video fills the screen.
-import { SINK, gone, h, icon, iconButton, iconKey, isCalm, key } from "./dom.js";
-import { typeOf } from "./files.js";
+import { gone, h, icon, iconButton, iconKey, isCalm, key } from "./dom.js";
 import { opened } from "./rack.js";
 import { call, fileUrl, nameOf } from "./server.js";
-import { ticker } from "./ui.js";
+import { createWalkman } from "./walkman.js";
 
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
 const SKIP = 10; // seconds
@@ -32,8 +31,8 @@ const swap = (button, picture, label) => {
 };
 
 /**
- * The keys, the sliders and the list behind an `<audio>` or `<video>`. `onload(path, direction)` runs when another file
- * goes in, `ontime(part)` when the position changes.
+ * The keys, the sliders and the list behind an `<audio>` or `<video>`. `onload(path, start)` runs when another file goes
+ * in and starts it when it is ready to be seen; `ontime(part)` runs when the position changes.
  */
 function transport(media, { onload, ontime = () => {} }) {
   let paths = [];
@@ -102,17 +101,18 @@ function transport(media, { onload, ontime = () => {} }) {
   }
   function load(wanted) {
     if (!paths[wanted]) return;
-    const direction = Math.sign(wanted - at) || 1;
     at = wanted;
     const path = paths[at];
     const label = nameOf(path);
     opened(path);
     status.textContent = "";
     noMore();
-    onload(path, direction);
     media.src = fileUrl(path);
+    // Some browsers let a file start later only if it was started once while the press was fresh.
+    media.play().catch(() => {});
+    media.pause();
     draw();
-    start();
+    onload(path, () => path === paths[at] && start());
     if (!navigator.mediaSession) return;
     // The keys on a keyboard, a headset and a locked phone
     navigator.mediaSession.metadata = new MediaMetadata({ title: label, artist: "SilentFiles" });
@@ -134,8 +134,11 @@ function transport(media, { onload, ontime = () => {} }) {
     }
   }
 
-  media.addEventListener("play", () => ((status.textContent = ""), swap(toggle, "pause", "Pause")));
-  media.addEventListener("pause", () => swap(toggle, "play", "Play"));
+  const show = () => {
+    if (!media.paused) status.textContent = "";
+    if (toggle.title !== (media.paused ? "Play" : "Pause")) swap(toggle, media.paused ? "play" : "pause", media.paused ? "Play" : "Pause");
+  };
+  for (const type of ["play", "pause"]) media.addEventListener(type, show);
   media.addEventListener("ended", () => load(at + 1));
   for (const type of ["timeupdate", "durationchange", "seeked", "progress"]) media.addEventListener(type, draw);
   media.addEventListener("volumechange", () => {
@@ -176,6 +179,7 @@ function transport(media, { onload, ontime = () => {} }) {
     keys: h("div", { class: "keys" }, back, rewind, toggle, forward, next),
     extras: h("div", { class: "keys extras" }, pace, mute, volume),
     toggle,
+    start,
     mute,
     next,
     back,
@@ -215,64 +219,67 @@ export function playAudio(paths, at) {
 export const stopAudio = () => player?.close();
 export const pauseAudio = () => player?.pause();
 
-const EMPTY = 0.42; // The size of an empty reel compared to a full one.
-
 function createPlayer() {
   const audio = new Audio();
-  const title = ticker();
-  const reels = [0, 1].map(() => h("span", { class: "spool" }, h("i"), h("b")));
-  const cassette = h("div", { class: "cassette", "aria-hidden": "true" }, title, h("div", { class: "window" }, reels));
+  const walkman = createWalkman();
   const name = h("strong");
   const controls = transport(audio, {
-    onload(path, direction) {
+    onload(path, start) {
       const label = nameOf(path);
       name.textContent = name.title = label;
-      title.write(label.replace(/\.[^.]+$/, ""));
-      cassette.style.setProperty("--label", typeOf(label).color);
-      if (!node.isConnected || isCalm()) return;
-      cassette.animate({ opacity: [0, 1], transform: [`translateX(${direction * 40}%)`, "none"] }, { duration: 280, easing: "cubic-bezier(.2, .9, .25, 1)" });
+      const first = !node.isConnected;
+      if (first) document.getElementById("uploads").prepend(node);
+      walkman.insert(node, { first, write: () => walkman.write(label), playKey: controls.toggle.firstChild, started: start });
     },
-    // Tape leaves the left reel and fills the right one. Its area is what stays the same.
-    ontime(part) {
-      const size = (amount) => Math.sqrt(EMPTY ** 2 + amount * (1 - EMPTY ** 2));
-      reels.forEach((reel, i) => (reel.firstChild.style.transform = `scale(${size(i ? part : 1 - part)})`));
-    },
+    ontime: walkman.wind,
   });
   const small = iconButton("minus", "Make smaller", () => setSmall(!node.hasAttribute("data-small")));
   const node = h(
     "div",
     { class: "player", role: "group", "aria-label": "Cassette player" },
-    h("header", {}, name, small, iconButton("close", "Close the player", () => close())),
-    h("div", { class: "bay" }, cassette),
+    h("header", {}, h("i", { class: "lamp", "aria-hidden": "true" }), name, small, iconButton("close", "Close the player", () => close())),
+    walkman.bay,
     controls.scrub,
     controls.status,
     controls.keys,
     controls.extras,
   );
   function setSmall(on) {
+    if (on && walkman.isBusy()) hurry();
     node.toggleAttribute("data-small", on);
     swap(small, on ? "plus" : "minus", on ? "Make larger" : "Make smaller");
     keep({ small: on });
   }
+  /** Ends the scene at once; the music starts now. */
+  function hurry() {
+    if (!walkman.isBusy()) return;
+    walkman.end();
+    controls.start();
+  }
+  // Behind another tab the clock of the page nearly stands still, and the music must not wait for it.
+  const hidden = () => document.hidden && hurry();
+  document.addEventListener("visibilitychange", hidden);
   function close() {
+    document.removeEventListener("visibilitychange", hidden);
+    walkman.end();
+    walkman.run(false);
     controls.stop();
-    gone(node, SINK);
+    gone(node, { transform: ["none", "translateY(calc(100% + 3rem))"] }, 240);
     player = undefined;
   }
-  const turn = () => node.toggleAttribute("data-playing", !audio.paused && !audio.error);
+  const turn = () => {
+    const plays = !audio.paused && !audio.error;
+    node.toggleAttribute("data-playing", plays);
+    walkman.run(plays);
+    // Whoever presses Play during the scene does not want to wait for it. A file that can't be played has none.
+    if (plays || audio.error) walkman.end();
+  };
   for (const type of ["play", "pause", "error"]) audio.addEventListener(type, turn);
   // The arrows belong to the sliders here, not to the folder behind.
   node.addEventListener("keydown", (event) => event.key.startsWith("Arrow") && event.stopPropagation());
   if (kept().small) setSmall(true);
 
-  return {
-    close,
-    pause: () => audio.pause(),
-    play(paths, at) {
-      controls.play(paths, at);
-      if (!node.isConnected) document.getElementById("uploads").prepend(node);
-    },
-  };
+  return { close, pause: () => (walkman.end(), audio.pause()), play: controls.play };
 }
 
 // Video
@@ -284,10 +291,11 @@ export function openCinema(paths, at, { download }) {
     const title = h("h2", { id: "cinema" });
     const place = h("p");
     const controls = transport(video, {
-      onload(path) {
+      onload(path, start) {
         title.textContent = nameOf(path);
         place.textContent = paths.length > 1 ? `Video ${paths.indexOf(path) + 1} of ${paths.length}` : "";
         video.setAttribute("aria-label", nameOf(path));
+        start();
       },
     });
     const isFull = () => document.fullscreenElement === room;

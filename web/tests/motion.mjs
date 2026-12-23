@@ -1,13 +1,13 @@
 // Watches every kind of movement frame by frame: nothing may block the page while it moves, nothing may jump, and only
 // properties that a graphics chip moves by itself may be animated.
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { startServer } from "./server.mjs";
 
 const BLOCKED = 50; // Milliseconds. Longer than this and a press waits.
 const JUMP = 0.02;
-const FREE = /^(transform|opacity|filter|display|overlay|offset|computedOffset|easing|composite)$/;
+const FREE = /^(transform|translate|opacity|filter|display|overlay|offset|computedOffset|easing|composite)$/;
 // Small things that are cheap to paint, and the browser's own page change.
 const KNOWN = [/^INPUT .*backgroundColor/, /^HTML ::view-transition/];
 
@@ -15,6 +15,7 @@ const server = await startServer();
 await mkdir(`${server.folder}/shop/tapes`, { recursive: true });
 await Promise.all(Array.from({ length: 300 }, (_, i) => writeFile(`${server.folder}/shop/tape ${i}.py`, "print(1)\n".repeat(50))));
 await writeFile(`${server.folder}/shop/main.rs`, 'fn main() {\n    println!("open");\n}\n'.repeat(200));
+for (const side of ["aa.wav", "ab.wav"]) await copyFile(new URL("media/tone.wav", import.meta.url), `${server.folder}/shop/${side}`);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 let failed = false;
 try {
@@ -63,6 +64,7 @@ try {
     await page.waitForTimeout(500);
 
     const menu = page.locator(".menu");
+    const player = page.getByRole("group", { name: "Cassette player" });
     const steps = {
       "opening a folder": async () => (await link("shop").click(), await link("main.rs").waitFor()),
       "sorting": async () => {
@@ -85,6 +87,9 @@ try {
         await page.getByRole("button", { name: "Copy here" }).click();
         await page.locator(".winder").waitFor();
       },
+      "starting music": async () => (await link("aa.wav").click(), await player.getByRole("button", { name: "Pause" }).waitFor()),
+      "changing cassettes": async () => (await player.getByRole("button", { name: "Next" }).click(), await page.waitForTimeout(700), await player.getByRole("button", { name: "Pause" }).waitFor()),
+      "closing the player": async () => player.getByRole("button", { name: "Close the player" }).click(),
       "opening settings": async () => page.getByRole("link", { name: "Settings", exact: true }).click(),
       "changing the theme": async () => page.getByRole("radio", { name: "Daylight" }).check(),
       "going home": async () => (await page.locator(".home:visible, .brand:visible").first().click(), await link("shop").waitFor()),

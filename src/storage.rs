@@ -1,4 +1,4 @@
-//! The only module that touches the disk. Every path is resolved inside the root by cap-std, so `..`,
+//! The only module that touches the served folder. Every path is resolved inside the root by cap-std, so `..`,
 //! absolute paths and symlinks cannot reach anything outside it.
 //!
 //! Paths are relative to the root and use `/`; an empty path is the root. Every call blocks.
@@ -47,11 +47,20 @@ pub struct Entry {
     pub size: u64,
     /// Milliseconds since 1970.
     pub modified: u64,
+    /// Set for links on other servers.
+    #[serde(skip)]
+    pub link: bool,
 }
 
 impl Entry {
     fn new(name: String, meta: &Metadata) -> Self {
-        Self { name, dir: meta.is_dir(), size: meta.len(), modified: (since_epoch(meta) / 1_000_000) as u64 }
+        Self {
+            name,
+            dir: meta.is_dir(),
+            size: meta.len(),
+            modified: (since_epoch(meta) / 1_000_000) as u64,
+            link: false,
+        }
     }
 }
 
@@ -104,6 +113,15 @@ impl Storage {
             }
         }
         Ok(Listing { entry, entries: Some(entries) })
+    }
+
+    pub fn stat(&self, path: &str) -> io::Result<Entry> {
+        let path = clean(path)?;
+        Ok(Entry::new(name_of(&path).into(), &self.root.metadata(or_root(&path))?))
+    }
+
+    pub fn is_link(&self, path: &str) -> bool {
+        self.root.symlink_metadata(path).is_ok_and(|meta| meta.is_symlink())
     }
 
     pub fn read(&self, path: &str) -> io::Result<OpenFile> {
@@ -516,7 +534,7 @@ impl Drop for Upload {
     }
 }
 
-fn clean(path: &str) -> io::Result<String> {
+pub fn clean(path: &str) -> io::Result<String> {
     let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
     let odd = |part: &&str| matches!(*part, "." | "..") || (cfg!(windows) && part.contains(['\\', ':']));
     if parts.iter().any(odd) {
@@ -529,23 +547,23 @@ fn or_root(path: &str) -> &str {
     if path.is_empty() { "." } else { path }
 }
 
-fn join(folder: &str, name: &str) -> String {
+pub fn join(folder: &str, name: &str) -> String {
     if folder.is_empty() { name.into() } else { format!("{folder}/{name}") }
 }
 
-fn parent_of(path: &str) -> &str {
+pub fn parent_of(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(parent, _)| parent)
 }
 
 /// `photo.png` becomes `photo (2).png`.
-fn numbered(path: &str, number: usize) -> String {
+pub fn numbered(path: &str, number: usize) -> String {
     let name = name_of(path);
     let dot = name.rfind('.').filter(|at| *at > 0).unwrap_or(name.len());
     let dot = name[..dot].strip_suffix(".tar").map_or(dot, str::len);
     join(parent_of(path), &format!("{} ({number}){}", &name[..dot], &name[dot..]))
 }
 
-fn name_of(path: &str) -> &str {
+pub fn name_of(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 

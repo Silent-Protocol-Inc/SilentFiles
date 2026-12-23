@@ -85,6 +85,13 @@ impl Progress {
         self.all_files.store(count, Relaxed);
     }
 
+    /// The next part of the work is counted from the start again.
+    pub fn next_stage(&self) {
+        for count in [&self.done, &self.total, &self.files, &self.all_files] {
+            count.store(0, Relaxed);
+        }
+    }
+
     pub fn begin_file(&self, path: &str) {
         path.clone_into(&mut self.part.lock().unwrap());
     }

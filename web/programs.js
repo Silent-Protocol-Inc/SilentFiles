@@ -1,5 +1,6 @@
 // What the picture tube shows for a file or folder: the thing itself where possible, never made-up content.
 
+import { BARE, FULL, HUB, HUBS, HUB_Y, PACK, PANE, layersOf, lookOf, paint } from "./cassette.js";
 import { CORNER, SHEET, SPINE, face, kindOf, typeOf } from "./files.js";
 
 const WIDTH = 640;
@@ -65,33 +66,37 @@ function lines(text) {
   return pen.canvas;
 }
 
-function cassette(name, color) {
+/** The same cassette that goes into the player, wound back to the start. */
+function cassette(name) {
+  const title = name.replace(/(.)\.[^.]+$/, "$1");
+  const { back, front } = layersOf(lookOf(name));
   const pen = sheet("#3a2030");
-  pen.fillStyle = INK;
-  pen.beginPath();
-  pen.roundRect(78, 92, 484, 304, 18);
-  pen.fill();
-  pen.fillStyle = PAPER;
-  pen.fillRect(104, 116, 432, 176);
-  pen.fillStyle = color;
-  pen.fillRect(104, 180, 432, 112);
-  write(pen, name, 124, 164, '700 40px "Barlow Condensed", sans-serif', INK, 392);
-  pen.fillStyle = INK;
-  pen.beginPath();
-  pen.roundRect(176, 200, 288, 72, 36);
-  pen.fill();
-  for (const x of [214, 426]) {
-    pen.fillStyle = PAPER;
+  pen.translate(76, 84);
+  pen.scale(1.22, 1.22);
+  paint(pen, back);
+  pen.save();
+  if (!lookOf(name).clear) {
     pen.beginPath();
-    pen.arc(x, 236, 25, 0, 7);
-    pen.fill();
-    pen.fillStyle = INK;
-    for (let i = 0; i < 6; i++) {
-      pen.beginPath();
-      pen.arc(x + Math.cos(i * 1.047) * 17, 236 + Math.sin(i * 1.047) * 17, 5, 0, 7);
-      pen.fill();
-    }
+    pen.roundRect(...PANE, 33);
+    pen.clip();
   }
+  HUBS.forEach((x, i) => {
+    pen.save();
+    pen.translate(x, HUB_Y);
+    const size = i ? BARE / FULL : 1;
+    pen.scale(size, size);
+    paint(pen, PACK);
+    pen.restore();
+  });
+  pen.restore();
+  paint(pen, front);
+  for (const x of HUBS) {
+    pen.save();
+    pen.translate(x, HUB_Y);
+    paint(pen, HUB);
+    pen.restore();
+  }
+  write(pen, title, 72, 47, '700 28px "Barlow Condensed", sans-serif', INK, 292);
   return pen.canvas;
 }
 
@@ -233,5 +238,5 @@ export async function draw(item, { fileUrl, load }) {
   } catch {
     // The file cannot be shown, so its type is.
   }
-  return kind === "audio" ? cassette(item.name.replace(/\.[^.]+$/, ""), typeOf(item.name).color) : emblem(item.name);
+  return kind === "audio" ? cassette(item.name) : emblem(item.name);
 }
