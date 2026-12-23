@@ -18,7 +18,7 @@ import {
 import "./sound.js";
 import { connect, serversSheet } from "./servers.js";
 import { createTube } from "./tube.js";
-import { createDoor } from "./door.js";
+import { createDoor, dive } from "./door.js";
 import { ask, openMenu, popUp, route, toast } from "./ui.js";
 import { openViewer } from "./viewer.js";
 
@@ -1488,8 +1488,14 @@ function showSignIn() {
     tube,
     async enter(taped) {
       listings.clear();
-      await Promise.all([taped, !pageOfAddress() && load(pathOfPage()).catch(() => {})]);
-      change(() => (app.replaceChildren(), open()));
+      const path = pathOfPage();
+      const listing = pageOfAddress() ? undefined : await load(path).catch(() => {});
+      const picture = listing && programs.draw({ dir: true, name: "", path, entries: listing.entries }, { fileUrl, load }).catch(() => {});
+      await taped;
+      const program = await picture;
+      if (program) tube.show(program);
+      if (!isCalm()) await new Promise((done) => setTimeout(done, 260)); // The set finds the channel first.
+      await dive(glass, () => (app.replaceChildren(), open()));
     },
   });
   shown = undefined;

@@ -11,10 +11,10 @@ const OUT = "translateX(.6em)";
 
 /** `enter` runs once the session is there. It gets a promise for the moment when the tape is in the recorder. */
 export function createDoor({ glass, cabinet, tube, enter }) {
-  const upper = h("span", {}, h("b", {}, "Silent"));
-  const tape = h("span", {}, h("b", {}, icon("mark"), "Files"));
+  const upper = h("span", { class: "video" }, h("b", {}, "Silent"));
+  const tape = h("span", { class: "video lime" }, h("b", {}, icon("mark"), "Files"));
   const name = h("h1", { "aria-label": "SilentFiles" }, upper, tape);
-  const set = h("div", { class: "case" }, glass, h("div", { class: "base", "aria-hidden": "true" }, h("i", { class: "vent" }), h("i", { class: "lamp" })));
+  const set = h("div", { class: "case" }, glass, h("div", { class: "base", "aria-hidden": "true" }, h("i", { class: "vent" }), h("i", { class: "power" })));
 
   let asked = 0; // Only the newest picture is shown, whichever is ready first.
   const show = async (picture, how = "show") => {
@@ -34,38 +34,41 @@ export function createDoor({ glass, cabinet, tube, enter }) {
     play(out ? "pull" : "push");
   }
 
-  /** Into the slot of the recorder: up from the pile, across, in, and the flap falls shut behind it. */
+  /** Into the recorder, at its own size: off the pile, across to the slot, in, and the flap falls shut behind it. */
   async function insert() {
     node.classList.add("playing");
     if (isCalm()) return;
     const slot = form.querySelector(".slot");
-    const flap = slot.firstChild;
-    const [here, there] = [tape.getBoundingClientRect(), slot.getBoundingClientRect()];
+    const flap = slot.querySelector(".flap");
+    const inside = tape.cloneNode(true);
+    inside.style.transform = "";
+    slot.insertBefore(inside, flap);
+    const [here, there] = [tape.getBoundingClientRect(), inside.getBoundingClientRect()];
     const from = new DOMMatrix(getComputedStyle(tape).transform);
-    const size = (there.width * 0.94) / here.width;
-    const x = from.e + (there.left + there.right - here.left - here.right) / 2;
-    const y = from.f + (there.top + there.bottom - here.top - here.bottom) / 2;
-    const at = `translate(${x}px, ${y}px)`;
+    const at = `translate(${from.e + there.left - here.left}px, ${from.f + there.top - here.top}px)`;
+    const [fly, enter, shut] = [420, 560, 680];
     name.style.zIndex = 3;
-    tape.style.opacity = 0;
-    tape.animate(
+    // It is carried in front of the machine, a little closer to the eye, and set against the opening.
+    tape.animate({ transform: [from.toString(), at] }, { duration: fly, easing: "cubic-bezier(.5, 0, .15, 1)", fill: "forwards" });
+    tape.animate({ scale: [1, 1.07, 1], translate: ["0 0", "0 -1.25rem", "0 0"] }, { duration: fly, easing: "ease-in-out" });
+    tape.animate({ opacity: [1, 1] }, { duration: fly }).finished.then(() => (tape.style.visibility = "hidden"), () => {});
+    // From there on the tape in the slot takes over: it recedes into the dark.
+    inside.animate(
       [
-        { transform: from.toString(), opacity: 1, easing: "cubic-bezier(.45, 0, .2, 1)" },
-        { offset: 0.72, transform: `${at} scale(${size})`, opacity: 1, easing: "ease-in" },
-        { offset: 0.96, transform: `${at} scale(${size * 0.86})`, opacity: 1 },
-        { transform: `${at} scale(${size * 0.86})`, opacity: 0 },
+        { visibility: "hidden", transform: "none", opacity: 1 },
+        { offset: fly / shut, visibility: "visible", transform: "none", opacity: 1, easing: "cubic-bezier(.4, 0, .6, 1)" },
+        { visibility: "visible", transform: "scale(.86)", opacity: 0.12 },
       ],
-      { duration: 380 },
+      { duration: shut, fill: "forwards" },
     );
-    tape.animate({ translate: ["0 0", "0 -1.5rem", "0 0"] }, { duration: 270, easing: "ease-in-out" });
     flap.animate(
       [
         { transform: "none", easing: EASE },
-        { offset: 0.3, transform: "rotateX(-86deg)" },
-        { offset: 0.8, transform: "rotateX(-86deg)", easing: FALL },
+        { offset: 0.35, transform: "rotateX(-88deg)" },
+        { offset: enter / shut, transform: "rotateX(-88deg)", easing: FALL },
         { transform: "none" },
       ],
-      { duration: 440 },
+      { duration: shut },
     );
     // Nothing holds the upper tape any more.
     const drop = `translateY(${tape.offsetTop - upper.offsetTop}px)`;
@@ -73,17 +76,17 @@ export function createDoor({ glass, cabinet, tube, enter }) {
     upper.animate(
       [
         { transform: "none", easing: FALL },
-        { offset: 0.7, transform: drop, easing: "ease-out" },
-        { offset: 0.85, transform: `${drop} translateY(-3px)`, easing: "ease-in" },
+        { offset: 0.66, transform: drop, easing: "ease-out" },
+        { offset: 0.83, transform: `${drop} translateY(-4px)`, easing: "ease-in" },
         { transform: drop },
       ],
-      { delay: 90, duration: 250, fill: "backwards" },
+      { delay: 190, duration: 300, fill: "backwards" },
     );
     play("glide");
     const cue = (sound, after) => new Promise((done) => setTimeout(() => (play(sound), done()), after));
-    void cue("slot", 270);
-    void cue("seat", 290);
-    await cue("door", 430);
+    void cue("slot", 390);
+    void cue("seat", 440);
+    await cue("load", shut);
   }
 
   const form = signInForm({
@@ -116,4 +119,48 @@ export function createDoor({ glass, cabinet, tube, enter }) {
   const node = h("main", { class: "door" }, h("div", { class: "bench" }, name, cabinet), shelf);
   void show(programs.testCard());
   return { node, focus: () => form.querySelector("input:not([hidden])")?.focus() };
+}
+
+/**
+ * Flies into the screen of the television until it is the page. `draw` puts the new page in place. Both pictures move as
+ * one: the new page starts at the size of the screen, exactly where the screen is.
+ */
+export async function dive(screen, draw) {
+  if (isCalm() || !document.startViewTransition || !screen.offsetWidth) return draw();
+  const root = document.documentElement;
+  const { left, top, width, height } = screen.getBoundingClientRect();
+  const [w, h] = [innerWidth, innerHeight];
+  const zoom = Math.max(w / width, h / height) * 1.06; // The rim of the screen has to leave the view as well.
+  const [x, y] = [left + width / 2, top + height / 2];
+  root.dataset.diving = "";
+  const change = document.startViewTransition(draw);
+  const skip = () => change.skipTransition();
+  const events = ["pointerdown", "keydown"];
+  try {
+    await change.ready;
+    play("dive");
+    const [old, next] = [[], []];
+    const steps = 48;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const eased = t * t * t * (t * (6 * t - 15) + 10); // Starts and ends at rest.
+      const scale = zoom ** eased; // Equal steps in size look like equal speed.
+      const way = (scale - 1) / (zoom - 1);
+      const [cx, cy] = [x + way * (w / 2 - x), y + way * (h / 2 - y)];
+      old.push({ transform: `translate(${cx - scale * x}px, ${cy - scale * y}px) scale(${scale})` });
+      const small = scale / zoom;
+      const seen = Math.min(1, Math.max(0, (t - 0.3) / 0.35));
+      next.push({ transform: `translate(${cx - (small * w) / 2}px, ${cy - (small * h) / 2}px) scale(${small})`, opacity: seen * seen * (3 - 2 * seen) });
+    }
+    const how = (part) => ({ duration: 1050, fill: "both", pseudoElement: `::view-transition-${part}(root)` });
+    root.animate(old, how("old"));
+    root.animate(next, how("new"));
+    events.forEach((event) => addEventListener(event, skip, { once: true, capture: true }));
+    await change.finished;
+  } catch {
+    // Left out by the browser, for example in a hidden tab. The new page is there all the same.
+  } finally {
+    events.forEach((event) => removeEventListener(event, skip, { capture: true }));
+    delete root.dataset.diving;
+  }
 }

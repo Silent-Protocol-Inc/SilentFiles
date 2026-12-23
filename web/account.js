@@ -32,8 +32,8 @@ export function signInForm({ done, checking, refused, waitForPasskey, showCode, 
   // The display of the recorder. With nothing to report, the style sheet lets it say what the machine is doing.
   const error = h("p", { class: "error", role: "alert" });
   const clock = h("time", { "aria-hidden": "true" });
-  const slot = h("i", { class: "slot", "aria-hidden": "true" }, h("i"));
-  const display = h("div", { class: "display" }, slot, error, clock);
+  const slot = h("div", { class: "slot", "aria-hidden": "true" }, h("i", { class: "flap" }, "VIDEO"));
+  const display = h("div", { class: "display" }, error, clock);
   const tick = () => (clock.textContent = hours.format());
   tick();
   const ticking = setInterval(() => (display.isConnected ? tick() : clearInterval(ticking)), 5000);
@@ -80,6 +80,7 @@ export function signInForm({ done, checking, refused, waitForPasskey, showCode, 
       await done();
     });
     form.replaceChildren(
+      slot,
       display,
       // Password managers want a name to file the password under.
       email ? h("label", {}, "Email", email) : h("input", { type: "text", name: "username", autocomplete: "username", value: "owner", hidden: true }),
@@ -98,6 +99,7 @@ export function signInForm({ done, checking, refused, waitForPasskey, showCode, 
       await done();
     });
     form.replaceChildren(
+      slot,
       display,
       h("label", {}, "Code from your app", code),
       h("p", { class: "hint" }, "No phone at hand? Type one of your recovery codes."),

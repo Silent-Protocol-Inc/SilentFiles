@@ -147,6 +147,13 @@ const SOUNDS = {
     scrape(0, 0.022, 3100, 1900, 0.5);
     scrape(0.028, 0.014, 4300, 3500, 0.26);
   },
+  /** Into the screen: the motor comes up to speed while the picture rushes closer. */
+  dive() {
+    scrape(0, 0.95, 180, 1900, 0.16, 0.7);
+    scrape(0.7, 0.35, 1900, 500, 0.08, 0.8);
+    note(0, 1, 82, 0.09, 165);
+    note(0.78, 0.3, 330, 0.06, 330);
+  },
   /** A small chain that settles */
   jingle() {
     for (const [after, level] of [[0, 0.13], [0.07, 0.1], [0.16, 0.08], [0.3, 0.05], [0.47, 0.03]]) {

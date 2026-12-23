@@ -647,33 +647,35 @@ dialog code { overflow-wrap: anywhere; }
 /* The door: the same television, close up */
 /* One shelf holds the whole scene: two video tapes with the name, and the television on its recorder. */
 .door { display: grid; grid-template-rows: minmax(max-content, 1fr) auto minmax(1rem, .2fr); height: 100%; overflow-y: auto; background: radial-gradient(60rem 34rem at 72% 46%, rgb(135 221 233 / .11), transparent 70%); }
-.bench { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, min(27rem, 44vw, 52vh)); align-items: end; gap: clamp(1.5rem, 6vw, 6rem); width: 100%; max-width: 78rem; margin: 0 auto -.625rem; padding: 2rem clamp(1.25rem, 5vw, 5rem) 0; }
-.door h1 { font: 400 clamp(3rem, 7.4vw, 6.75rem)/1 "Archivo Black", sans-serif; letter-spacing: -.05em; }
+/* Tapes, slot and machine share one scale, so a tape fits into the recorder as it is. */
+.bench { --set: clamp(17rem, min(44vw, (100vh - 23.5rem) / 1.08), 28rem); --tape: calc((var(--set) - 2.25rem) / 4.9); position: relative; z-index: 1; display: grid; grid-template-columns: auto var(--set); justify-content: center; align-items: end; gap: clamp(2.5rem, 9vw, 9rem); width: 100%; max-width: 78rem; margin: 0 auto -.625rem; padding: 2rem clamp(1.25rem, 5vw, 5rem) 0; }
+.door h1, .slot { font: 400 var(--tape)/.94 "Archivo Black", sans-serif; letter-spacing: -.05em; }
 /* A video tape on its side, seen a little from above: ribbed ends, a lid that catches the light, and a printed label */
-.door h1 span {
+.video {
   position: relative; display: block; width: 4.7em; margin-top: .13em; padding: .1em .42em .12em; border-radius: .035em .035em .05em .05em;
   background: linear-gradient(rgb(255 255 255 / .16), transparent 9% 84%, rgb(0 0 0 / .5)), repeating-linear-gradient(90deg, #0c0d0f 0 .025em, #2f343b .025em .05em) 0 0 / .32em 100% no-repeat, repeating-linear-gradient(90deg, #0c0d0f 0 .025em, #2f343b .025em .05em) 100% 0 / .32em 100% no-repeat, #1d2025;
   box-shadow: 0 0 0 2px #000;
 }
-.door h1 span::before { content: ""; position: absolute; inset: auto 0 100%; height: .13em; background: linear-gradient(90deg, transparent 49.700%, #000 49.700% 50.300%, transparent 50.300%), linear-gradient(#474d56, #2b3037); clip-path: polygon(.12em 0, calc(100% - .12em) 0, 100% 100%, 0 100%); }
-.door h1 b { display: block; padding: .1em .14em .13em; border-radius: .03em; font-weight: 400; background: linear-gradient(115deg, transparent 0 80%, #ec6440 80% 84%, #e0a83f 84% 88%, #3f8f9c 88% 92%, transparent 92%), linear-gradient(rgb(255 255 255 / .5), transparent 14% 88%, rgb(0 0 0 / .14)), #f5f2e9; color: #101114; box-shadow: 0 0 0 1px #000; }
-.door h1 span + span { left: .34em; }
-.door h1 b svg { float: right; width: .62em; height: .62em; margin: .19em .06em 0 0; }
-.door h1 span + span b { background: linear-gradient(rgb(255 255 255 / .45), transparent 14% 88%, rgb(0 0 0 / .14)), var(--control); color: var(--on-control); }
+.video::before { content: ""; position: absolute; inset: auto 0 100%; height: .13em; background: linear-gradient(90deg, transparent 49.700%, #000 49.700% 50.300%, transparent 50.300%), linear-gradient(#474d56, #2b3037); clip-path: polygon(.12em 0, calc(100% - .12em) 0, 100% 100%, 0 100%); }
+.video b { display: block; padding: .1em .14em .13em; border-radius: .03em; font-weight: 400; background: linear-gradient(115deg, transparent 0 80%, #ec6440 80% 84%, #e0a83f 84% 88%, #3f8f9c 88% 92%, transparent 92%), linear-gradient(rgb(255 255 255 / .5), transparent 14% 88%, rgb(0 0 0 / .14)), #f5f2e9; color: #101114; box-shadow: 0 0 0 1px #000; }
+.door h1 .lime { left: .34em; }
+.video b svg { float: right; width: .62em; height: .62em; margin: .19em .06em 0 0; }
+.video.lime b { background: linear-gradient(rgb(255 255 255 / .45), transparent 14% 88%, rgb(0 0 0 / .14)), var(--control); color: var(--on-control); }
 /* What stands on the shelf darkens it. */
 .door h1::after, .door .recorder::after { content: ""; position: absolute; z-index: -1; inset: auto -3% -.5rem; height: 1.25rem; background: radial-gradient(closest-side, rgb(0 0 0 / .75), transparent); }
 .door h1 { position: relative; }
 @media (prefers-reduced-motion: no-preference) {
   /* The tapes are set down one after the other, the lower one first. */
   :root:not([data-motion="reduce"]) .door h1 span { animation: set-down 300ms 90ms cubic-bezier(.3, 0, .3, 1) backwards; }
-  :root:not([data-motion="reduce"]) .door h1 span + span { animation-delay: 0ms; }
+  :root:not([data-motion="reduce"]) .door h1 .lime { animation-delay: 0ms; }
 }
 @keyframes set-down { from { translate: 0 -.3em; } 80% { translate: 0 0; } 90% { translate: 0 -.012em; } }
 .door .station { position: relative; align-self: end; }
 .door .case { z-index: 1; margin-bottom: 1.4375rem; }
 .door .vent { height: 1.5rem; }
+@media (max-height: 47rem) { .door .base { display: none; } }
 .door .base { margin-top: .75rem; padding-inline: .25rem; }
-.lamp { width: .625rem; height: .625rem; border: 2px solid #000; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #ff665f 45%); box-shadow: 0 0 8px rgb(255 102 95 / .7); }
+.power { width: .625rem; height: .625rem; border: 2px solid #000; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff, #ff665f 45%); box-shadow: 0 0 8px rgb(255 102 95 / .7); }
 /* The recorder: the slot for a tape, the display with the clock, and the form as its front */
 .recorder { position: relative; padding: .875rem 1rem 1rem; border-radius: 6px 6px 10px 10px; color: #f5f2e9; background: linear-gradient(90deg, rgb(255 255 255 / .1), transparent 3% 97%, rgb(0 0 0 / .4)), repeating-linear-gradient(transparent 0 2px, rgb(255 255 255 / .02) 2px 3px), linear-gradient(#343941, #1f2328 30%, #17191d); box-shadow: inset 0 0 0 2px #000, inset 0 4px 0 rgb(255 255 255 / .22), 0 6px 0 #0b0c0e, 0 8px 0 2px #000; margin-bottom: .5rem; }
 .recorder form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .75rem; }
@@ -687,10 +689,11 @@ dialog code { overflow-wrap: anywhere; }
 .recorder .key { min-height: 3.125rem; }
 .recorder .key:not(.primary) .face { border-color: #000; background: #2b3037; color: #f5f2e9; }
 .recorder :is(a, button, input):focus-visible { outline-color: #87dde9; }
-.display { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; align-items: center; column-gap: .875rem; min-height: 3.25rem; padding: .375rem .875rem .375rem .375rem; border-radius: 6px; background: #0c1510; color: #c3edaa; box-shadow: inset 0 3px 0 #000, inset 0 0 0 1px #000, 0 1px 0 rgb(255 255 255 / .22); }
-/* The slot, and the flap in front of it, hinged at its upper edge */
-.slot { align-self: stretch; border-radius: 3px; background: linear-gradient(#000, #0d0f12); box-shadow: 0 0 0 1px #000, inset 0 -1px 0 rgb(255 255 255 / .2); perspective: 8rem; }
-.slot i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(#000 0 3px, transparent 3px), linear-gradient(90deg, transparent 0 calc(50% - 1rem), #565d66 0 calc(50% + 1rem), transparent 0) 50% calc(100% - 5px) / 100% 2px no-repeat, linear-gradient(#3a4048, #1b1e22 55%, #2b3037); transform-origin: 50% 0; }
+.display { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .875rem; min-height: 2.75rem; padding: .375rem .875rem; border-radius: 6px; background: #0c1510; color: #c3edaa; box-shadow: inset 0 3px 0 #000, inset 0 0 0 1px #000, 0 1px 0 rgb(255 255 255 / .22); }
+/* The slot: as wide as a tape, dark inside, with a flap hinged at its upper edge */
+.slot { position: relative; justify-self: center; overflow: hidden; width: 4.86em; height: 1.5em; border-radius: 4px; background: linear-gradient(#000, #0a0b0d 70%, #1b1e22); box-shadow: 0 0 0 2px #000, 0 3px 0 rgb(255 255 255 / .16); perspective: 26rem; }
+.slot .video { position: absolute; left: .08em; bottom: .03em; margin: 0; }
+.slot .flap { position: absolute; inset: 0; display: grid; place-items: end center; padding-bottom: .12em; border-radius: 4px; background: linear-gradient(rgb(255 255 255 / .2), transparent 6% 90%, rgb(0 0 0 / .5)), repeating-linear-gradient(transparent 0 2px, rgb(255 255 255 / .02) 2px 3px), linear-gradient(#3a4048, #20242a 60%, #2b3037); color: #8a9098; font: 700 max(.6875rem, .17em)/1 var(--display); letter-spacing: .3em; text-indent: .3em; transform-origin: 50% 0; }
 .display .error { padding: 0; background: none; color: #ff9a92; font: 500 .8125rem/1.4 var(--mono); }
 .display .error:empty { display: block; }
 .display .error:empty::before { content: "Signed out"; color: #c3edaa; }
@@ -699,7 +702,7 @@ dialog code { overflow-wrap: anywhere; }
 .display time { font: 700 1.5rem/1 var(--display); font-variant-numeric: tabular-nums; letter-spacing: .03em; }
 /* The shelf: its top in the light, a steel lip in front, and the card that names this server */
 .ledge { position: relative; height: 4rem; background: linear-gradient(#23272c, #3b4149 1.125rem, #000 0 1.25rem, #c3c7cb 0 1.375rem, #8a9098 0 3.5rem, #50555d 0 3.875rem, #000 0); box-shadow: 0 30px 40px -10px rgb(0 0 0 / .5); }
-.card { position: absolute; left: max(clamp(1.25rem, 5vw, 5rem), calc(50% - 34rem)); top: 1.5rem; max-width: calc(100% - 2.5rem); overflow: hidden; padding: .1875rem 1.5rem .25rem; border: 3px solid #8a9098; border-color: #e2e5e8 #8a9098 #50555d; border-radius: 3px; background: radial-gradient(circle at .625rem 50%, #6d7278 0 2.5px, transparent 3px), radial-gradient(circle at calc(100% - .625rem) 50%, #6d7278 0 2.5px, transparent 3px), #f5f2e9; color: #101114; box-shadow: 0 0 0 1px #000; font: 700 1rem/1.2 var(--display); letter-spacing: .02em; text-overflow: ellipsis; white-space: nowrap; }
+.card { position: absolute; left: 50%; top: 1.5rem; translate: -50% 0; max-width: calc(100% - 2.5rem); overflow: hidden; padding: .1875rem 1.5rem .25rem; border: 3px solid #8a9098; border-color: #e2e5e8 #8a9098 #50555d; border-radius: 3px; background: radial-gradient(circle at .625rem 50%, #6d7278 0 2.5px, transparent 3px), radial-gradient(circle at calc(100% - .625rem) 50%, #6d7278 0 2.5px, transparent 3px), #f5f2e9; color: #101114; box-shadow: 0 0 0 1px #000; font: 700 1rem/1.2 var(--display); letter-spacing: .02em; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Panes */
 .panes { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; }
@@ -788,16 +791,11 @@ dialog code { overflow-wrap: anywhere; }
   .size { width: 4.5rem; }
   #uploads { left: 1rem; width: auto; }
   /* On narrow screens the tapes lie on the television. */
-  .bench { grid-template-columns: minmax(0, max(17rem, min(27rem, 43.5vh))); justify-content: center; gap: 0; padding: 1rem 1.25rem 0; }
-  .door h1 { justify-self: center; margin-left: -.34em; font-size: min(15.500vw, 7vh, 5rem); }
-  .display { grid-template-columns: 3rem minmax(0, 1fr) auto; column-gap: .625rem; }
-  .display .error:empty { white-space: nowrap; }
-  .display time { font-size: 1.25rem; }
+  .bench { --set: min(27rem, 100vw - 2.5rem, max(17rem, 43.5vh)); --tape: min((var(--set) - 2.25rem) / 4.9, 5.2vh); grid-template-columns: var(--set); gap: 0; padding: 1rem 0 0; }
+  .door h1 { justify-self: center; margin-left: -.34em; }
   /* A message needs the room of the clock. */
-  .display:has(.error:not(:empty)) { grid-template-columns: 3rem minmax(0, 1fr); }
   .display:has(.error:not(:empty)) time { display: none; }
   .door h1::after { display: none; }
-  .card { left: 50%; translate: -50% 0; }
   .segments .choice { flex: 1 1 auto; justify-content: center; padding: 0 .625rem; }
   dl { grid-template-columns: 1fr; gap: .125rem; }
   dd { margin-bottom: .75rem; }
@@ -897,6 +895,11 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 
 /* Between pages: the pressed name travels, the sheet follows its direction, the television stays put */
 ::view-transition { pointer-events: none; }
+/* Into the television: only two whole pictures, moved by door.js */
+[data-diving] * { view-transition-name: none !important; }
+[data-diving]::view-transition-image-pair(root) { isolation: auto; }
+[data-diving]::view-transition-old(root), [data-diving]::view-transition-new(root) { animation: none; mix-blend-mode: normal; transform-origin: 0 0; }
+[data-diving]::view-transition { background: #0c1510; }
 ::view-transition-group(*) { animation-duration: 300ms; animation-timing-function: var(--ease); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
 ::view-transition-group(opened) { z-index: 2; }

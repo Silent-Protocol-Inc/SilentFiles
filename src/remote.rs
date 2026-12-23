@@ -615,7 +615,9 @@ fn tls(trusted: Option<String>, seen: Arc<Mutex<Option<String>>>) -> io::Result<
     let authorities =
         WebPkiServerVerifier::builder_with_provider(roots, provider.clone()).build().map_err(io::Error::other)?;
     let config = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
+        // Many servers accept a file only over a connection that resumes the session of the first one. In TLS 1.2 that
+        // works any number of times. In TLS 1.3 every resumption uses up a ticket, and uploads never bring new ones.
+        .with_protocol_versions(&[&rustls::version::TLS12])
         .map_err(io::Error::other)?
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(Pinned { authorities, trusted, seen }))

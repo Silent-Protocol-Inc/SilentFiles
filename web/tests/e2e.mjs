@@ -780,7 +780,7 @@ async function walk(name, part) {
       await fits("sign-in-code");
       await page.getByLabel("Code from your app").fill(recovery[0]);
       await press("Continue");
-      await page.getByRole("link", { name: "Settings" }).click();
+      await page.getByRole("link", { name: "Settings", exact: true }).first().click();
       await page.getByText("On. 9 recovery codes left.").waitFor();
       if (engine === "chromium") {
         await press("Sign out", page.locator("#account"));
