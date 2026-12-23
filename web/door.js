@@ -7,7 +7,7 @@ import { play } from "./sound.js";
 
 const EASE = "cubic-bezier(.16, 1, .3, 1)";
 const FALL = "cubic-bezier(.5, 0, .9, .6)";
-const OUT = "translateX(.6em)";
+const OUT = "translateX(1.1em)";
 
 /** `enter` runs once the session is there. It gets a promise for the moment when the tape is in the recorder. */
 export function createDoor({ glass, cabinet, tube, enter }) {
@@ -116,7 +116,7 @@ export function createDoor({ glass, cabinet, tube, enter }) {
 
   cabinet.replaceChildren(set, h("div", { class: "recorder" }, form));
   const shelf = h("div", { class: "ledge" }, h("p", { class: "card" }, location.host));
-  const node = h("main", { class: "door" }, h("div", { class: "bench" }, name, cabinet), shelf);
+  const node = h("main", { class: "door" }, h("div", { class: "bench" }, h("div", { class: "sleeve", "aria-hidden": "true" }, icon("mark")), name, cabinet), shelf);
   void show(programs.testCard());
   return { node, focus: () => form.querySelector("input:not([hidden])")?.focus() };
 }
