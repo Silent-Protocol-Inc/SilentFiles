@@ -122,46 +122,81 @@ export function createDoor({ glass, cabinet, tube, enter }) {
   return { node, focus: () => form.querySelector("input:not([hidden])")?.focus() };
 }
 
+/** From 0 at `from` to 1 at `to`, and no further in either direction */
+const between = (at, from, to) => Math.min(1, Math.max(0, (at - from) / (to - from)));
+
+// The flight into the screen, in milliseconds
+const INSIDE = 660; // Nothing of the television is left in view.
+const LINE = 850; // The picture has collapsed into a line.
+const OPEN = 900; // The next picture opens out of it.
+const DONE = 1240;
+/** How far the picture tears sideways, as a part of its width, and until when */
+const TEARS = [[690, 0.012], [715, -0.03], [740, 0.018], [765, 0], [OPEN, 0], [930, -0.022], [960, 0.014], [990, -0.006]];
+const tear = (at) => (at < INSIDE ? 0 : (TEARS.find(([until]) => at < until)?.[1] ?? 0));
+
 /**
- * Flies into the screen of the television until it is the page. `draw` puts the new page in place. Both pictures move as
- * one: the new page starts at the size of the screen, exactly where the screen is.
+ * Flies into the screen of the television until its frame is out of view. Then the tube switches: the picture tears,
+ * collapses into a white line, and the new page, put in place by `draw`, opens out of that line. There is one flash.
  */
 export async function dive(screen, draw) {
   if (isCalm() || !document.startViewTransition || !screen.offsetWidth) return draw();
   const root = document.documentElement;
   const { left, top, width, height } = screen.getBoundingClientRect();
-  const [w, h] = [innerWidth, innerHeight];
-  const zoom = Math.max(w / width, h / height) * 1.06; // The rim of the screen has to leave the view as well.
-  const [x, y] = [left + width / 2, top + height / 2];
+  const [w, high] = [innerWidth, innerHeight];
+  // The glass is rounded and has a dark rim, so only its middle may fill the view.
+  const zoom = Math.max(w / width, high / height) / 0.66;
+  const [x, y] = [left + widthigh / 2, top + height / 2];
+  const flash = h("div", { class: "flash", "aria-hidden": "true" });
   root.dataset.diving = "";
-  const change = document.startViewTransition(draw);
+  const change = document.startViewTransition(() => {
+    draw();
+    document.body.append(flash);
+  });
   const skip = () => change.skipTransition();
   const events = ["pointerdown", "keydown"];
   try {
     await change.ready;
     play("dive");
-    const [old, next] = [[], []];
-    const steps = 48;
+    const [old, next, white] = [[], [], []];
+    const steps = Math.round((DONE / 1000) * 60);
     for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
-      const eased = t * t * t * (t * (6 * t - 15) + 10); // Starts and ends at rest.
-      const scale = zoom ** eased; // Equal steps in size look like equal speed.
-      const way = (scale - 1) / (zoom - 1);
-      const [cx, cy] = [x + way * (w / 2 - x), y + way * (h / 2 - y)];
-      old.push({ transform: `translate(${cx - scale * x}px, ${cy - scale * y}px) scale(${scale})` });
-      const small = scale / zoom;
-      const seen = Math.min(1, Math.max(0, (t - 0.3) / 0.35));
-      next.push({ transform: `translate(${cx - (small * w) / 2}px, ${cy - (small * h) / 2}px) scale(${small})`, opacity: seen * seen * (3 - 2 * seen) });
+      const at = (i / steps) * DONE;
+      // It pulls harder and harder, and is still moving when the tube switches.
+      const t = Math.min(at / INSIDE, 1);
+      const scale = zoom ** (t ** 2.1 + 0.12 * between(at, INSIDE, LINE));
+      const way = Math.min(1, (scale - 1) / (zoom - 1));
+      const [cx, cy] = [x + way * (w / 2 - x), y + way * (high / 2 - y)];
+      const shut = Math.max(0.004, 1 - between(at, 750, LINE) ** 0.6);
+      const middle = (from) => high / 2 + shut * (from - high / 2);
+      old.push({
+        transform: `matrix(${scale}, 0, 0, ${scale * shut}, ${cx - scale * x + tear(at) * w}, ${middle(cy - scale * y)})`,
+        filter: `brightness(${1 + 5 * between(at, INSIDE, LINE)})`,
+        opacity: at < OPEN ? 1 : 0,
+      });
+      const wide = Math.max(0.004, 1 - (1 - between(at, OPEN, 1060)) ** 4);
+      next.push({
+        transform: `matrix(1, 0, 0, ${wide}, ${tear(at) * w}, ${(high / 2) * (1 - wide)})`,
+        filter: `brightness(${1 + 2 * (1 - between(at, OPEN, DONE)) ** 2})`,
+        opacity: at < OPEN ? 0 : 1,
+      });
+      // The white follows the picture as it shuts, stays as a line, and opens with the next picture.
+      const tall = at < OPEN ? shut : wide;
+      white.push({
+        transform: `matrix(1, 0, 0, ${tall}, 0, ${(high / 2) * (1 - tall)})`,
+        opacity: at < OPEN ? between(at, 730, 830) : (1 - between(at, 940, DONE)) ** 2,
+      });
     }
-    const how = (part) => ({ duration: 1050, fill: "both", pseudoElement: `::view-transition-${part}(root)` });
-    root.animate(old, how("old"));
-    root.animate(next, how("new"));
+    const run = (frames, layer) => root.animate(frames, { duration: DONE, fill: "both", pseudoElement: `::view-transition-${layer}` });
+    run(old, "old(root)");
+    run(next, "new(root)");
+    run(white, "new(flash)");
     events.forEach((event) => addEventListener(event, skip, { once: true, capture: true }));
     await change.finished;
   } catch {
     // Left out by the browser, for example in a hidden tab. The new page is there all the same.
   } finally {
     events.forEach((event) => removeEventListener(event, skip, { capture: true }));
+    flash.remove();
     delete root.dataset.diving;
   }
 }

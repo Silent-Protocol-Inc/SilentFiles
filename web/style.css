@@ -905,10 +905,13 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 /* Between pages: the pressed name travels, the sheet follows its direction, the television stays put */
 ::view-transition { pointer-events: none; }
 /* Into the television: only two whole pictures, moved by door.js */
-[data-diving] * { view-transition-name: none !important; }
-[data-diving]::view-transition-image-pair(root) { isolation: auto; }
+[data-diving] :not(.flash) { view-transition-name: none !important; }
+.flash { position: fixed; inset: 0; z-index: 99; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, rgb(120 200 210 / .16) 2px 4px), #f7fffb; view-transition-name: flash; }
+[data-diving]::view-transition-image-pair(*) { isolation: auto; }
+[data-diving]::view-transition-group(*) { animation: none; }
+[data-diving]::view-transition-new(flash) { animation: none; mix-blend-mode: normal; transform-origin: 0 0; }
 [data-diving]::view-transition-old(root), [data-diving]::view-transition-new(root) { animation: none; mix-blend-mode: normal; transform-origin: 0 0; }
-[data-diving]::view-transition { background: #0c1510; }
+[data-diving]::view-transition { background: #050706; }
 ::view-transition-group(*) { animation-duration: 300ms; animation-timing-function: var(--ease); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
 ::view-transition-group(opened) { z-index: 2; }

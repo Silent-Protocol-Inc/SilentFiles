@@ -147,12 +147,15 @@ const SOUNDS = {
     scrape(0, 0.022, 3100, 1900, 0.5);
     scrape(0.028, 0.014, 4300, 3500, 0.26);
   },
-  /** Into the screen: the motor comes up to speed while the picture rushes closer. */
+  /** Into the screen: a rising rush, the tube cracks and whistles down to its line, and the next picture bursts on. */
   dive() {
-    scrape(0, 0.95, 180, 1900, 0.16, 0.7);
-    scrape(0.7, 0.35, 1900, 500, 0.08, 0.8);
-    note(0, 1, 82, 0.09, 165);
-    note(0.78, 0.3, 330, 0.06, 330);
+    scrape(0, 0.7, 160, 2400, 0.17, 0.7);
+    note(0, 0.7, 70, 0.09, 190);
+    scrape(0.67, 0.11, 5200, 3000, 0.13, 0.5);
+    knock(0.75, 0.12, 240, 45, 0.3);
+    note(0.76, 0.14, 1900, 0.035, 300);
+    scrape(0.9, 0.26, 6000, 900, 0.15, 0.5);
+    knock(0.9, 0.16, 130, 48, 0.26);
   },
   /** A small chain that settles */
   jingle() {
