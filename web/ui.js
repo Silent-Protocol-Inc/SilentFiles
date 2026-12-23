@@ -4,17 +4,34 @@ import { face, h, iconButton, key, plain } from "./dom.js";
 const toastArea = document.getElementById("toast");
 
 /** Shows something next to the key that was pressed, or at a point {x, y}, until the next press elsewhere. */
+// A right-click menu opens while the button is still down. Letting go would count as a press outside and close it.
+let held = false;
+for (const type of ["pointerdown", "pointerup", "pointercancel"]) addEventListener(type, () => (held = type === "pointerdown"), true);
+function whenReleased(run) {
+  if (!held) return run();
+  const go = () => {
+    for (const type of ["pointerup", "pointercancel"]) removeEventListener(type, go);
+    setTimeout(run);
+  };
+  for (const type of ["pointerup", "pointercancel"]) addEventListener(type, go);
+}
+
 export function popUp(anchor, name, ...content) {
   const pop = h("div", { class: `pop ${name}`, popover: "auto", ontoggle: (event) => event.newState === "closed" && pop.remove() }, content);
   document.body.append(pop);
-  if (anchor instanceof Element) pop.showPopover({ source: anchor });
-  else {
-    pop.classList.add("at-point");
+  const focus = () => (pop.querySelector("[autofocus]") ?? pop.querySelector("input:checked, button, select"))?.focus();
+  if (anchor instanceof Element) {
+    pop.showPopover({ source: anchor });
+    focus();
+    return pop;
+  }
+  pop.classList.add("at-point");
+  whenReleased(() => {
     pop.showPopover();
     pop.style.left = `${Math.max(8, Math.min(anchor.x, innerWidth - pop.offsetWidth - 8))}px`;
     pop.style.top = `${Math.max(8, Math.min(anchor.y, innerHeight - pop.offsetHeight - 8))}px`;
-  }
-  pop.querySelector("input:checked, button, select")?.focus();
+    focus();
+  });
   return pop;
 }
 

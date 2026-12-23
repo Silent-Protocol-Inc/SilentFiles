@@ -1,7 +1,9 @@
 // Knows file types: how to show them and which icon they get. The icons are drawn for SilentFiles: a sheet with a cut
-// corner and a tape spine, the short name of the format and a small symbol.
+// corner and a tape spine, a picture and the short name of the format.
 
-/** Symbols on a 16 by 16 grid, drawn as lines. */
+import { pictureOf } from "./pictures.js";
+
+/** Symbols on a 16 by 16 grid, drawn as lines, for everything that is not code. */
 const SYMBOLS = {
   angle: "M5.500 3 1 8l4.500 5M10.500 3 15 8l-4.500 5",
   bars: "M2 2v12h12M5.500 11V8M9 11V4.500M12.500 11V7",
@@ -60,82 +62,83 @@ const SYMBOLS = {
 
 // extensions | short name | color | symbol
 const CODE = `
-js mjs cjs|JS|#f4d53d|braces
-ts mts cts|TS|#5b9bf0|braces
-jsx|JSX|#7fe0f2|hex
-tsx|TSX|#4aa8e0|hex
-vue|VUE|#5fd39b|layers
+js mjs cjs|JS|#f4d53d|letters
+ts mts cts|TS|#5b9bf0|letters
+jsx|JSX|#7fe0f2|atom
+tsx|TSX|#4aa8e0|atomTyped
+vue|VUE|#5fd39b|mountains
 svelte|SVL|#ff7a4d|flame
-astro|AST|#c79bff|star
-html htm xhtml|HTM|#ff8552|tag
-css|CSS|#6aa8ff|drop
-scss sass|SCS|#f084b6|drop
-less|LES|#7f95e0|drop
-styl|STY|#a3d977|drop
+astro|AST|#c79bff|rocket
+html htm xhtml|HTM|#ff8552|globe
+css|CSS|#6aa8ff|brush
+scss sass|SCS|#f084b6|roller
+less|LES|#7f95e0|drops
+styl|STY|#a3d977|pencil
 json jsonc json5 webmanifest|JSN|#e8c26a|braces
 xml xsd xsl xslt plist|XML|#a8c97f|tag
-yaml yml|YML|#f08a8a|sliders
+yaml yml|YML|#f08a8a|outline
 toml|TOM|#d49a6a|sliders
 ini cfg conf properties editorconfig|CFG|#a9b4c2|sliders
-rs|RS|#f0915a|gear
-go|GO|#6fd8ea|speed
+rs|RS|#f0915a|crab
+go|GO|#6fd8ea|gopher
 py pyw pyi|PY|#ffd65c|snake
-ipynb|NB|#ff9f45|note
+ipynb|NB|#ff9f45|notebook
 rb erb gemspec|RB|#ff6f75|gem
-php phtml|PHP|#a8aef0|hash
+php phtml|PHP|#a8aef0|elephant
 java|JV|#ff9b62|cup
-class jar war|JAR|#d98a5c|cup
-kt kts|KT|#c08bff|play
-scala sc|SCA|#ff7d7d|helix
-groovy gradle|GRV|#6fc7d1|star
-clj cljs edn|CLJ|#9ada6f|lambda
-swift|SWF|#ff8a5c|wing
+class jar war|JAR|#d98a5c|jar
+kt kts|KT|#c08bff|island
+scala sc|SCA|#ff7d7d|stairs
+groovy|GRV|#6fc7d1|record
+gradle|GDL|#7fc4b0|elephantTools
+clj cljs edn|CLJ|#9ada6f|lambdaParens
+swift|SWF|#ff8a5c|swallow
 m mm|OBJ|#8fb3ff|chip
-c|C|#8cb6e8|chip
-h hpp hh hxx|H|#c3a5ea|chip
-cpp cc cxx ino|C++|#6f9df2|pluses
-cs csx|C#|#a07be8|hash
-vb|VB|#7d8bea|hash
-fs fsx fsi|F#|#66c5e8|hash
-dart|DRT|#5cc8f5|wing
+c|C|#8cb6e8|bigC
+h hpp hh hxx|H|#c3a5ea|bigH
+cpp cc cxx ino|C++|#6f9df2|bigCpp
+cs csx|C#|#a07be8|sharp
+vb|VB|#7d8bea|window
+fs fsx fsi|F#|#66c5e8|fork
+dart|DRT|#5cc8f5|dart
 lua|LUA|#8794ff|moon
-pl pm|PL|#8fb0c9|scroll
-r rmd|R|#8db4f2|bars
-jl|JL|#b58de0|spark
-ex exs|EX|#a98bd1|drop
-erl hrl|ERL|#f0708f|spark
+pl pm|PL|#8fb0c9|camel
+r rmd|R|#8db4f2|chart
+jl|JL|#b58de0|juggler
+ex exs|EX|#a98bd1|potion
+erl hrl|ERL|#f0708f|phone
 hs lhs|HS|#a392d6|lambda
-ml mli|ML|#f2a65a|lambda
-elm|ELM|#7ccbe0|stack
-lisp el scm rkt|LSP|#b7d38c|lambda
-zig|ZIG|#f7b046|spark
-nim|NIM|#f5dc6b|star
-v sv vhd vhdl|HDL|#86c9b0|chip
+ml mli|ML|#f2a65a|camel2
+elm|ELM|#7ccbe0|tree
+lisp el scm rkt|LSP|#b7d38c|parens
+zig|ZIG|#f7b046|bolt
+nim|NIM|#f5dc6b|crown
+v sv vhd vhdl|HDL|#86c9b0|signal
 asm s|ASM|#b8bec8|chip
-wasm wat|WSM|#9087f5|stack
-sol|SOL|#b2b7c4|gem
-cob cbl|COB|#7ea6c9|scroll
-f f90 f95 for|FOR|#a98fd6|flask
-pas dpr|PAS|#f2cf63|scroll
-matlab mlx|MAT|#f0925f|bars
-sh bash zsh fish ksh|SH|#a6e07a|prompt
-ps1 psm1 psd1|PS|#6ea2f0|prompt
-bat cmd|BAT|#c6ccd4|prompt
-awk sed|AWK|#a9c98b|prompt
-vim|VIM|#7cc98a|prompt
+wasm wat|WSM|#9087f5|cube
+sol|SOL|#b2b7c4|links
+cob cbl|COB|#7ea6c9|reels
+f f90 f95 for|FOR|#a98fd6|punchcard
+pas dpr|PAS|#f2cf63|triangle
+matlab mlx|MAT|#f0925f|peaks
+sh bash zsh fish ksh|SH|#a6e07a|shell
+ps1 psm1 psd1|PS|#6ea2f0|shellBolt
+bat cmd|BAT|#c6ccd4|bat
+awk sed|AWK|#a9c98b|auk
+vim|VIM|#7cc98a|pencil
 sql|SQL|#f2a7c3|drum
-graphql gql|GQL|#f277c0|nodes
-prisma|PRS|#8fa6b8|gem
-proto|PB|#7fc7a8|nodes
-tf tfvars hcl|TF|#a184f0|stack
-nix|NIX|#86b9f0|hex
-cmake|CMK|#83c17f|gear
-diff patch|DIF|#8fd694|branch
-hbs mustache ejs njk liquid|TPL|#f0a35e|braces
-pug|PUG|#c9a08a|tag
-glsl vert frag wgsl hlsl|GPU|#8be0c0|stack
-gd|GD|#7fb4e0|gear
-tex bib|TEX|#7cc7bd|book`;
+graphql gql|GQL|#f277c0|web
+prisma|PRS|#8fa6b8|cube
+proto|PB|#7fc7a8|web
+tf tfvars hcl|TF|#a184f0|blocks
+nix|NIX|#86b9f0|flake
+cmake|CMK|#83c17f|hammer
+diff patch|DIF|#8fd694|plusMinus
+hbs mustache ejs njk liquid|TPL|#f0a35e|mustache
+pug|PUG|#c9a08a|pug
+glsl vert frag wgsl hlsl|GPU|#8be0c0|sphere
+gd|GD|#7fb4e0|gamepad
+tex bib|TEX|#7cc7bd|sigma`;
 
 const TEXT = `
 txt text|TXT|#f5f2e9|lines
@@ -214,12 +217,12 @@ pcap har|NET|#8fc0c0|nodes`;
 
 /** Files known by their whole name. */
 const NAMES = `
-dockerfile containerfile docker-compose.yml docker-compose.yaml compose.yaml compose.yml .dockerignore|DKR|#6bb8ff|crates
-makefile gnumakefile justfile rakefile taskfile.yml|MK|#e0b27a|gear
-cargo.toml cargo.lock rust-toolchain.toml rustfmt.toml|CRG|#e8a06a|box
-package.json package-lock.json .npmrc|NPM|#ff7f7f|box
+dockerfile containerfile docker-compose.yml docker-compose.yaml compose.yaml compose.yml .dockerignore|DKR|#6bb8ff|whaleShip
+makefile gnumakefile justfile rakefile taskfile.yml|MK|#e0b27a|hammer
+cargo.toml cargo.lock rust-toolchain.toml rustfmt.toml|CRG|#e8a06a|crate
+package.json package-lock.json .npmrc|NPM|#ff7f7f|parcel
 yarn.lock pnpm-lock.yaml bun.lock bun.lockb|LCK|#f5b26b|lock
-composer.json composer.lock gemfile gemfile.lock pipfile pipfile.lock poetry.lock go.mod go.sum|DEP|#c9b58f|box
+composer.json composer.lock gemfile gemfile.lock pipfile pipfile.lock poetry.lock go.mod go.sum|DEP|#c9b58f|parcel
 requirements.txt pyproject.toml setup.py|PIP|#ffe08a|snake
 tsconfig.json jsconfig.json|TSC|#7fb0f5|sliders
 .gitignore .gitattributes .gitmodules .gitkeep|GIT|#ff8a65|branch
@@ -227,11 +230,11 @@ license license.txt license.md copying notice|LIC|#e8dca0|scales
 readme readme.md readme.txt|READ|#d6ff3f|book
 changelog.md changelog history.md|LOG|#b8d8a0|scroll
 .env.local .env.example .env.production|ENV|#f2e07a|key
-.htaccess nginx.conf caddyfile|WEB|#7fd19a|nodes
-.bashrc .zshrc .profile .bash_profile .vimrc|RC|#a6e07a|prompt
-jenkinsfile vagrantfile procfile|CI|#a9c0d8|gear
-cmakelists.txt|CMK|#83c17f|gear
-robots.txt|BOT|#b9c4d0|eye`;
+.htaccess nginx.conf caddyfile|WEB|#7fd19a|servers
+.bashrc .zshrc .profile .bash_profile .vimrc|RC|#a6e07a|shell
+jenkinsfile vagrantfile procfile|CI|#a9c0d8|robot
+cmakelists.txt|CMK|#83c17f|hammer
+robots.txt|BOT|#b9c4d0|robot`;
 
 const types = new Map();
 const names = new Map();
@@ -274,10 +277,20 @@ export const SPINE = "M7 2h3v36H7a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3z";
 export const CORNER = "M28 2v6a3 3 0 0 0 3 3h6z";
 export const FOLDER_BACK = "M4 6h12l4 5h14a3 3 0 0 1 3 3v19a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3z";
 export const FOLDER_FRONT = "M7 17h27a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V20a3 3 0 0 1 3-3z";
-export const symbolOf = (type) => SYMBOLS[type.symbol];
 
 /** Longer names get smaller letters, so every name fills the same width. */
-export const letterSize = (label) => [0, 21, 19, 15.5, 11.5][label.length];
+const letterSize = (label) => [0, 13, 13, 12, 10][label.length];
+
+/** What stands on the sheet, for both the page and the canvas: paths in groups with a place, and a text. */
+export function face({ label, color, symbol }) {
+  const ink = "#101114";
+  if (symbol === "letters") return { groups: [{ x: 12, y: 13, scale: 1, parts: [{ d: "M0 0h23v21H0z", fill: ink }] }], text: { label, x: 23.5, y: 30.5, size: 20, color } };
+  const text = label && { label, x: 23.5, y: 36, size: letterSize(label), color: ink };
+  const parts = pictureOf(symbol, color);
+  if (parts) return { groups: [{ x: 12.700, y: 7, scale: 0.9, parts }], text };
+  const line = [{ d: SYMBOLS[symbol], stroke: ink, width: 1.7 }];
+  return { groups: [label ? { x: 14, y: 6.500, scale: 1.180, parts: line } : { x: 13, y: 12, scale: 1.300, parts: line }], text };
+}
 
 const SVG = "http://www.w3.org/2000/svg";
 const part = (tag, attributes, text = "") => {
@@ -305,12 +318,12 @@ export function fileIcon(name, dir) {
     part("path", { d: SPINE, fill: "#000", "fill-opacity": 0.3 }),
     part("path", { d: CORNER, fill: "#fff", "fill-opacity": 0.55 }),
   );
-  const symbol = { d: symbolOf(type), fill: "none", stroke: ink, "stroke-linecap": "round", "stroke-linejoin": "round" };
-  if (type.label) {
-    icon.append(
-      part("path", { ...symbol, "stroke-width": 1.7, transform: "translate(13 5) scale(.8)" }),
-      part("text", { x: 23.5, y: 34, "text-anchor": "middle", fill: ink, "font-size": letterSize(type.label) }, type.label),
-    );
-  } else icon.append(part("path", { ...symbol, "stroke-width": 1.4, transform: "translate(14 13) scale(1.15)" }));
+  const { groups, text } = face(type);
+  for (const { x, y, scale, parts } of groups) {
+    const group = part("g", { transform: `translate(${x} ${y}) scale(${scale})`, "stroke-linecap": "round", "stroke-linejoin": "round" });
+    for (const { d, fill = "none", stroke = "none", width = 0 } of parts) group.append(part("path", { d, fill, stroke, "stroke-width": width }));
+    icon.append(group);
+  }
+  if (text) icon.append(part("text", { x: text.x, y: text.y, "text-anchor": "middle", fill: text.color, "font-size": text.size }, text.label));
   return icon;
 }

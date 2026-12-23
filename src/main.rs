@@ -5,6 +5,7 @@ mod archive;
 mod auth;
 mod git;
 mod github;
+mod labels;
 mod problem;
 mod storage;
 mod visitor;

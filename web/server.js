@@ -6,7 +6,7 @@ export const parentOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf("/"
 export const nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
 export const titleOf = (path) => (path === TRASH ? "Trash" : nameOf(path) || "Files");
 export const inTrash = (path) => path === TRASH || path.startsWith(`${TRASH}/`);
-export const urlOf = (path) => `/browse/${path.split("/").map(encodeURIComponent).join("/")}`;
+export const urlOf = (path) => (path ? `/browse/${path.split("/").map(encodeURIComponent).join("/")}` : "/");
 export const fileUrl = (path) => `/api/file?path=${encodeURIComponent(path)}`;
 export const pathOfPage = () => location.pathname.replace(/^\/(browse\/?)?/, "").split("/").map(decodeURIComponent).join("/");
 
@@ -34,6 +34,18 @@ export class Problem extends Error {
   }
 }
 
+// Other panes and tabs show the same files, so they hear about every change.
+const CHANGES = /^\/api\/(file|folder|move|trash|item|labels)\b/;
+const channel = new BroadcastChannel("silentfiles");
+export const announce = () => {
+  channel.postMessage("changed");
+  dispatchEvent(new Event("files-changed")); // The channel leaves out its own page.
+};
+export function onChanges(run) {
+  let timer;
+  channel.onmessage = () => (clearTimeout(timer), (timer = setTimeout(run, 120)));
+}
+
 let signedOut = () => {};
 export const onSignedOut = (run) => (signedOut = run);
 
@@ -44,14 +56,16 @@ export async function call(method, url, { body, headers } = {}) {
   } catch {
     throw new Problem(0);
   }
-  if (response.ok) return response;
+  if (response.ok) {
+    if (method !== "GET" && CHANGES.test(url)) announce();
+    return response;
+  }
   if (response.status === 401 && !url.startsWith("/api/login")) signedOut();
   throw new Problem(response.status, await response.text().catch(() => ""));
 }
 
 export const postJson = (url, value) =>
   call("POST", url, { body: JSON.stringify(value), headers: { "Content-Type": "application/json" } });
-export const move = (from, to) => postJson("/api/move", { from, to });
 
 /** Folders already seen, or fetched when a link was pointed at. Shown at once, then checked again. */
 export const listings = new Map();

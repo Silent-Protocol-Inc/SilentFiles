@@ -1,6 +1,7 @@
 //! HTTP only: routes, sign-in checks and error responses. Disk access goes through `Storage`.
 
 use std::{
+    collections::BTreeMap,
     hash::{DefaultHasher, Hash, Hasher},
     io::{self, ErrorKind, SeekFrom},
     net::SocketAddr,
@@ -28,17 +29,19 @@ use crate::{
     auth::Auth,
     git::Git,
     github::GitHub,
+    labels::{Change, Label, Labels},
     problem::{explain, problem},
-    storage::{Entry, Listing, Pack, Storage},
+    storage::{Entry, Listing, Pack, Space, Storage},
     visitor::{AccessLog, Places, Proxy, VISITOR, Visitor, device},
 };
 
 mod account;
 mod git;
+mod live;
 
 const PAGE_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
-     font-src 'self'; media-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'; \
-     frame-ancestors 'none'";
+     font-src 'self'; media-src 'self'; connect-src 'self'; manifest-src 'self'; frame-src 'self'; form-action 'none'; \
+     base-uri 'none'; frame-ancestors 'self'";
 
 /// Large pieces make downloads several times faster than the default of 4 kB.
 const CHUNK: usize = 256 * 1024;
@@ -53,6 +56,8 @@ struct App {
     proxy: Proxy,
     git: Arc<Git>,
     github: Arc<GitHub>,
+    previews: Arc<live::Previews>,
+    labels: Arc<Labels>,
     /// Where SilentFiles keeps what it remembers, outside the served folder.
     data: Arc<PathBuf>,
 }
@@ -75,11 +80,15 @@ pub fn router(
         proxy,
         git: Arc::new(git),
         github: Arc::new(GitHub::open(data)),
+        previews: Arc::default(),
+        labels: Arc::new(Labels::open(data)?),
         data: Arc::new(data.into()),
     };
     let private = Router::new()
         .route("/api/list", get(list))
         .route("/api/search", get(search))
+        .route("/api/labels", get(list_labels).post(change_labels))
+        .route("/api/space", get(space))
         .route("/api/activity", get(list_activity).delete(forget_activity))
         .layer(CompressionLayer::new())
         .route("/api/file", get(read).put(write))
@@ -97,6 +106,7 @@ pub fn router(
         .route("/api/git/clone", post(git::clone))
         .route("/api/github", get(git::account).post(git::connect).delete(git::disconnect))
         .route("/api/github/projects", get(git::projects))
+        .route("/api/live", post(live::open).put(live::draft))
         .route("/api/logout", post(account::sign_out))
         .route("/api/account", get(account::account))
         .route("/api/account/email", post(account::set_email))
@@ -126,6 +136,7 @@ pub fn router(
         .route("/api/login/code", post(account::sign_in_code))
         .route("/api/login/passkey", post(account::passkey_options))
         .route("/api/login/passkey/confirm", post(account::sign_in_passkey))
+        .route("/live/{id}/{*path}", get(live::read))
         .route("/health", get(|| async { "ok" }));
     let header = |name, value| SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value));
     let app = private
@@ -199,6 +210,19 @@ async fn list(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Listi
     Ok(Json(blocking(move || app.storage.list(&at.path)).await?))
 }
 
+async fn list_labels(State(app): State<App>) -> Json<BTreeMap<String, Label>> {
+    Json(app.labels.all())
+}
+
+async fn change_labels(State(app): State<App>, Json(change): Json<Change>) -> Result<StatusCode, Error> {
+    blocking(move || app.labels.change(&change)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn space(State(app): State<App>) -> Result<Json<Space>, Error> {
+    Ok(Json(blocking(move || app.storage.space()).await?))
+}
+
 async fn search(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Vec<Entry>>, Error> {
     Ok(Json(blocking(move || app.storage.search(&at.path, &at.q)).await?))
 }
@@ -209,21 +233,48 @@ async fn create_folder(State(app): State<App>, Query(at): Query<At>) -> Result<S
     Ok(StatusCode::CREATED)
 }
 
-async fn rename(State(app): State<App>, Json(paths): Json<Move>) -> Result<StatusCode, Error> {
-    let Move { from, to } = paths;
-    app.record("move", &from.clone(), Some(&to.clone()), move |app| app.storage.rename(&from, &to)).await?;
-    Ok(StatusCode::NO_CONTENT)
+/// Moving is one step on the same disk. Another disk takes a while, so that goes on by itself and answers with its id.
+async fn rename(State(app): State<App>, Json(Move { from, to }): Json<Move>) -> Result<Response, Error> {
+    let change = app.activity.begin("move", &from, Some(&to));
+    let started = blocking(move || {
+        let result = app.storage.rename(&from, &to).and_then(|()| app.labels.follow(&from, Some(&to)));
+        if !result.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::CrossesDevices) {
+            change.end(&result, None);
+            return result.map(|()| None);
+        }
+        let id = change.id;
+        tokio::task::spawn_blocking(move || {
+            let result = app.storage.carry(&from, &to, &change.progress);
+            let result = result.and_then(|to| app.labels.follow(&from, Some(&to)));
+            change.end(&result, None);
+        });
+        Ok(Some(Started { id }))
+    })
+    .await?;
+    Ok(match started {
+        Some(started) => (StatusCode::ACCEPTED, Json(started)).into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    })
 }
 
 async fn trash(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Trashed>, Error> {
     let path = at.path.clone();
-    let path = app.record("trash", &path, None, move |app| app.storage.trash(&at.path)).await?;
+    let path = app.record("trash", &path, None, move |app| {
+        let place = app.storage.trash(&at.path)?;
+        app.labels.follow(&at.path, Some(&place))?;
+        Ok(place)
+    });
+    let path = path.await?;
     Ok(Json(Trashed { path }))
 }
 
 async fn delete_item(State(app): State<App>, Query(at): Query<At>) -> Result<StatusCode, Error> {
     let path = at.path.clone();
-    app.record("delete", &path, None, move |app| app.storage.delete(&at.path)).await?;
+    app.record("delete", &path, None, move |app| {
+        app.storage.delete(&at.path)?;
+        app.labels.follow(&at.path, None)
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -508,6 +559,12 @@ const PREPARED: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 const ASSETS: &[(&str, &str, &[u8])] = &[
     ("app.js", "text/javascript", include_bytes!("../web/app.js")),
+    ("pictures.js", "text/javascript", include_bytes!("../web/pictures.js")),
+    ("deck.js", "text/javascript", include_bytes!("../web/deck.js")),
+    ("rack.js", "text/javascript", include_bytes!("../web/rack.js")),
+    ("labels.js", "text/javascript", include_bytes!("../web/labels.js")),
+    ("tabs.js", "text/javascript", include_bytes!("../web/tabs.js")),
+    ("panes.js", "text/javascript", include_bytes!("../web/panes.js")),
     ("editor.js", "text/javascript", include_bytes!("../web/dist/editor.js")),
     ("style.css", "text/css", include_bytes!("../web/style.css")),
     ("icons.svg", "image/svg+xml", include_bytes!("../web/icons.svg")),

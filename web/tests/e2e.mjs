@@ -1,7 +1,7 @@
 // Walks through every feature in a real browser. SHOTS=folder saves screenshots.
 // Arguments pick sizes and parts, such as "phone account"; without any, everything runs.
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, open, rm, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as engines from "playwright";
@@ -37,8 +37,11 @@ async function walk(name, part) {
   const link = (label) => page.locator("tbody").getByRole("link", { name: label, exact: true });
   const dialog = page.getByRole("dialog");
   const menu = async (item, action) => {
+    const choice = page.locator(".menu").getByRole("button", { name: action }).first();
     await press(`Actions for ${item}`);
-    await page.locator(".menu").getByRole("button", { name: action }).first().click();
+    // The list may be drawn again between pressing and releasing, and then the press has no target.
+    await choice.waitFor({ timeout: 1500 }).catch(() => press(`Actions for ${item}`));
+    await choice.click();
   };
   const trash = async (item) => {
     await menu(item, "Delete");
@@ -62,13 +65,15 @@ async function walk(name, part) {
 
   const parts = {
     async write() {
-      await press("Sign out");
+      if (options.viewport.width < 720) await page.goto("/settings");
+      await page.getByRole("button", { name: "Sign out", exact: true }).first().click();
       await page.getByLabel("Password").fill("wrong password");
       await press("Sign in");
       await page.getByText("That password isn't right").waitFor();
       await fits("sign-in");
       await page.getByLabel("Password").fill(password);
       await press("Sign in");
+      if (options.viewport.width < 720) await page.locator(".home").click();
       await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
 
       // Make a folder, go in, upload the same name twice
@@ -166,7 +171,99 @@ async function walk(name, part) {
       await page.goBack();
     },
 
+    async labels() {
+      // Tabs: a new one, its name, color and tags, and closing it
+      const strip = page.getByRole("navigation", { name: "Tabs" });
+      await press("Add a tab, pane, folder or file");
+      await fits("plus-menu");
+      await page.locator(".menu").getByRole("button", { name: "New tab" }).click();
+      await page.getByRole("heading", { name: "Files", level: 1 }).waitFor();
+      assert.equal(await strip.locator(".tab").count(), 2);
+      await strip.locator("[aria-current]").click({ button: "right" });
+      const panel = page.locator(".labels");
+      await panel.getByLabel("Name of this tab").fill("Invoices");
+      await panel.getByRole("button", { name: "Green" }).click();
+      await panel.getByLabel("Add a tag").fill("tax");
+      await panel.getByRole("button", { name: "Add" }).click();
+      await fits("tab-panel");
+      await page.keyboard.press("Escape");
+      await strip.getByRole("link", { name: "Invoices tax" }).waitFor();
+      await page.reload();
+      await strip.getByRole("link", { name: "Invoices tax" }).waitFor();
+      await strip.getByRole("button", { name: "Close tab Invoices" }).click();
+      await strip.getByRole("link", { name: "Invoices tax" }).waitFor({ state: "detached" });
+
+      // Files: color, flag and tag, which follow a rename
+      await menu("backup.sh", "Color, flag and tags…");
+      await panel.getByRole("button", { name: "Red" }).click();
+      await panel.getByLabel("Flag").click();
+      await panel.getByLabel("Add a tag").fill("server");
+      await panel.getByRole("button", { name: "Add" }).click();
+      await fits("label-panel");
+      await page.keyboard.press("Escape");
+      await menu("backup.sh", "Rename");
+      await dialog.getByLabel("New name").fill("nightly.sh");
+      await press("Rename", dialog);
+      const marks = page.locator(`[data-path$="nightly.sh"]`);
+      await marks.getByText("server").waitFor();
+      await marks.getByRole("img", { name: "Flagged" }).waitFor();
+      await fits("labels");
+      await menu("nightly.sh", "Rename");
+      await dialog.getByLabel("New name").fill("backup.sh");
+      await press("Rename", dialog);
+      await page.locator(`[data-path$="/backup.sh"]`).first().waitFor();
+    },
+    async deck() {
+      // A large copy shows the tape deck with its details
+      await menu("large.bin", "Copy");
+      await press("Copy here", dialog);
+      const deck = page.locator(".winder").last();
+      await deck.getByText(/^Copying large/).waitFor();
+      await deck.getByText(/ of 600 MB$/).waitFor();
+      await deck.getByText(/MB\/s|GB\/s/).waitFor();
+      await fits("deck");
+      await deck.getByText(/^Copied large/).waitFor({ timeout: 30000 });
+      await fits("deck-done");
+      await deck.waitFor({ state: "detached" });
+      await link("large (2).bin").waitFor();
+    },
     async look() {
+      if (name === "desktop") {
+        // The rack under the television
+        const rack = page.getByRole("navigation", { name: "Tape rack" });
+        await rack.getByText(/ free$/).waitFor();
+        await link("backup.sh").click();
+        await page.locator(".cm-content").waitFor();
+        await page.goBack();
+        await rack.getByRole("link", { name: /^backup.sh/ }).waitFor();
+        await menu("photo.png", "Pin to the rack");
+        await rack.getByRole("button", { name: "Unpin photo.png" }).waitFor();
+        await shot("rack");
+        await menu("photo.png", "Rename");
+        await dialog.getByLabel("New name").fill("beach.png");
+        await press("Rename", dialog);
+        await rack.getByRole("button", { name: "Unpin beach.png" }).waitFor();
+        await menu("beach.png", "Rename");
+        await dialog.getByLabel("New name").fill("photo.png");
+        await press("Rename", dialog);
+        await rack.getByRole("button", { name: "Unpin photo.png" }).click();
+        await link("photo.png").waitFor();
+
+        // A full rack scrolls
+        const recent = Array.from({ length: 25 }, (_, i) => ({ path: `${folder}/tape ${i + 1}.py` }));
+        for (const { path } of recent) await writeFile(`${server.folder}/${path}`, "print(1)\n");
+        await page.evaluate((value) => localStorage.setItem("silentfiles-rack", value), JSON.stringify({ pins: [], recent }));
+        await page.reload();
+        await rack.getByRole("link").first().waitFor();
+        await rack.locator(".tapes").hover();
+        await page.mouse.wheel(0, 400);
+        await page.waitForFunction(() => document.querySelector(".tapes").scrollTop > 200);
+        await shot("rack-full");
+        await rack.getByRole("link", { name: /^tape 25.py/ }).scrollIntoViewIfNeeded();
+        for (const { path } of recent) await rm(`${server.folder}/${path}`);
+        await page.reload();
+        await link("photo.png").waitFor();
+      }
       // Look at the folder in other ways
       const names = () => page.locator("tbody td.name a > span").allTextContents();
       const view = async (...choose) => {
@@ -369,6 +466,90 @@ async function walk(name, part) {
       await fits("clone");
     },
 
+    async split() {
+      const files = {
+        "site/index.html": `<!doctype html><title>Site</title><link rel="stylesheet" href="look.css"><h1>Hello</h1><script src="code.js"></script>`,
+        "site/look.css": "h1 { color: rgb(1, 2, 3) }",
+        "site/code.js": "console.log('ready', { tapes: 3 });\nfetch('https://example.com').catch(() => {});\nmissing();",
+        "site/.secret": "hidden",
+        "inbox/one.txt": "1",
+      };
+      for (const at of ["site", "inbox"]) await mkdir(`${server.folder}/${at}`);
+      for (const [name, content] of Object.entries(files)) await writeFile(`${server.folder}/${name}`, content);
+      await page.goto("/browse/site/index.html");
+      await page.locator(".cm-content").waitFor();
+      const wide = options.viewport.width >= 992;
+      if (!wide) await press("Preview");
+      const preview = page.frameLocator("iframe.page");
+      const lines = page.locator(".log-lines");
+      await preview.getByRole("heading", { name: "Hello" }).waitFor();
+      assert.equal(await preview.locator("h1").evaluate((node) => getComputedStyle(node).color), "rgb(1, 2, 3)");
+      await fits("live-page");
+      const phone = options.viewport.width < 720;
+      const turn = () => page.locator(".pane[data-active]").getByRole("button", { name: "Show the next pane" }).click();
+      if (phone) await turn();
+      await lines.getByText('ready { "tapes": 3 }').waitFor();
+      await lines.getByText(/missing is not defined|find variable: missing/).waitFor();
+      await lines.getByText("code.js, line 3").waitFor();
+      await lines.getByText("Blocked: https://example.com").waitFor();
+      await shot("live");
+      // The page is a stranger: no session, no hidden files, no reach into the interface
+      const reach = await preview.locator("h1").evaluate(async () => {
+        const tries = { api: "/api/list?path=", hidden: ".secret" };
+        const out = {};
+        for (const [name, url] of Object.entries(tries)) out[name] = await fetch(url).then((response) => response.status, () => "blocked");
+        try {
+          out.parent = parent.document.title;
+        } catch {
+          out.parent = "blocked";
+        }
+        return out;
+      });
+      assert.deepEqual(reach, { api: "blocked", hidden: "blocked", parent: "blocked" });
+      await page.getByLabel("Run JavaScript in the page").fill("document.querySelector('h1').textContent + 1");
+      await press("Run");
+      await lines.getByText("Hello1").waitFor();
+      if (phone) await turn();
+      await page.locator(".cm-line").first().click();
+      await page.keyboard.press("Control+Home");
+      await page.keyboard.press("Control+End");
+      await page.keyboard.type("<p>Typed just now</p>");
+      await preview.getByText("Typed just now").waitFor({ state: phone ? "attached" : "visible" });
+      await page.keyboard.press("Control+s");
+      await page.getByRole("button", { name: "Saved" }).waitFor();
+      // Everything so far must come from the previewed page, which is broken on purpose.
+      assert.deepEqual(problems.filter((text) => !/\/live\/|missing|\/api\/list\?path=|example\.com|Content Security Policy|Access-Control-Allow-Origin/.test(text)), []);
+      problems.length = 0;
+
+      // Leaving the page closes its preview
+      await page.locator(".above").getByRole("link", { name: "Files" }).click();
+      await page.locator("iframe.page").waitFor({ state: "detached" });
+      if (!wide) return fits("split-end");
+      await menu("inbox", "Open in split screen");
+      const second = page.frameLocator(".pane iframe");
+      await second.getByRole("link", { name: "one.txt" }).waitFor();
+      await shot("split");
+      // Drag from the second pane into a folder of the first, and arrange the panes
+      await second.getByRole("link", { name: "one.txt" }).dragTo(link("site"));
+      await second.getByText("Nothing here yet").waitFor();
+      const left = async () => (await page.locator("iframe").boundingBox()).x;
+      const before = await left();
+      await page.getByRole("button", { name: /^Move inbox/ }).press("ArrowLeft");
+      await page.waitForFunction((x) => document.querySelector("iframe").getBoundingClientRect().x < x - 100, before);
+      await page.getByRole("separator", { name: "Width of the panes" }).press("ArrowRight");
+      await page.keyboard.press("Control+\\");
+      await page.locator(".pane").nth(2).waitFor();
+      await page.keyboard.press("Control+\\");
+      await page.locator(".pane").nth(3).waitFor();
+      await page.waitForTimeout(600);
+      await fits("split-four");
+      await page.reload();
+      await page.locator(".pane").nth(3).waitFor();
+      for (let left = 3; left; left--) {
+        await page.getByRole("button", { name: "Close pane" }).first().click();
+        await page.locator(".pane").nth(left).waitFor({ state: "detached" });
+      }
+    },
     async account() {
       // Account and security
       const signIn = async (secret) => {
@@ -465,13 +646,15 @@ async function walk(name, part) {
     await page.getByLabel("Password").fill(password);
     await press("Sign in");
     await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
-    if (part === "look" || part === "act") {
+    if (["look", "act", "labels", "deck"].includes(part)) {
       await fillFolder();
       await page.goto(`/browse/${encodeURIComponent(folder)}`);
       await link("backup.sh").waitFor();
     }
     await parts[part]();
-    assert.deepEqual(problems, []);
+    // The previewed page of this part is broken on purpose.
+    const expected = part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : /^$/;
+    assert.deepEqual(problems.filter((text) => !expected.test(text)), []);
   }
 
   /** What `write` makes by hand, for the parts that only look at it. */
@@ -485,6 +668,11 @@ async function walk(name, part) {
     };
     await mkdir(`${server.folder}/${folder}`);
     for (const [name, content] of Object.entries(files)) await writeFile(`${server.folder}/${folder}/${name}`, content);
+    if (part !== "deck") return;
+    // Takes no room until it is copied.
+    const large = await open(`${server.folder}/${folder}/large.bin`, "w");
+    await large.truncate(600e6);
+    await large.close();
   }
 
   try {
@@ -508,7 +696,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "act", "account", "git"];
+const PARTS = ["write", "look", "act", "account", "git", "split", "labels", "deck"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

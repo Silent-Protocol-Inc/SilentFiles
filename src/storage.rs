@@ -22,7 +22,7 @@ use crate::{
     activity::Progress,
     archive,
     auth::random_hex,
-    problem::{problem, refuse},
+    problem::{explain, problem, refuse},
 };
 
 const TRASH: &str = ".trash";
@@ -33,6 +33,8 @@ const ABANDONED: Duration = Duration::from_secs(60 * 60);
 
 pub struct Storage {
     root: Dir,
+    /// The same folder by name, only to ask how full its disk is.
+    place: PathBuf,
     /// Held while checking that a name is free and then taking it, so two requests cannot both win.
     changes: Mutex<()>,
 }
@@ -61,6 +63,13 @@ pub struct Listing {
     pub entries: Option<Vec<Entry>>,
 }
 
+/// In bytes.
+#[derive(Serialize)]
+pub struct Space {
+    free: u64,
+    total: u64,
+}
+
 pub struct OpenFile {
     pub file: File,
     pub size: u64,
@@ -69,7 +78,15 @@ pub struct OpenFile {
 
 impl Storage {
     pub fn open(root: &Path) -> io::Result<Self> {
-        Ok(Self { root: Dir::open_ambient_dir(root, ambient_authority())?, changes: Mutex::new(()) })
+        Ok(Self {
+            root: Dir::open_ambient_dir(root, ambient_authority())?,
+            place: root.into(),
+            changes: Mutex::new(()),
+        })
+    }
+
+    pub fn space(&self) -> io::Result<Space> {
+        Ok(Space { free: fs4::available_space(&self.place)?, total: fs4::total_space(&self.place)? })
     }
 
     pub fn list(&self, path: &str) -> io::Result<Listing> {
@@ -143,10 +160,37 @@ impl Storage {
         if to.starts_with(&format!("{from}/")) {
             return Err(refuse("A folder can't be copied into itself."));
         }
-        progress.expect(self.size_of(&from)?);
-        let staged = self.stage(&to)?;
-        self.copy_into(&from, &staged.path, progress)?;
+        let staged = self.copy_beside(&from, &to, progress)?;
         self.settle(&staged.path, &to)
+    }
+
+    fn copy_beside(&self, from: &str, to: &str, progress: &Progress) -> io::Result<Staged<'_>> {
+        let (bytes, files) = self.measure(from)?;
+        progress.expect(bytes);
+        progress.expect_files(files);
+        let staged = self.stage(to)?;
+        self.copy_into(from, &staged.path, progress)?;
+        Ok(staged)
+    }
+
+    /// Moves to another disk, which `rename` can't do: copies everything, and only then removes the original.
+    pub fn carry(&self, from: &str, to: &str, progress: &Progress) -> io::Result<String> {
+        let (from, to) = (clean(from)?, clean(to)?);
+        let staged = self.copy_beside(&from, &to, progress)?;
+        {
+            let _changes = self.changes.lock().unwrap();
+            self.rename_to_free(&staged.path, &to)?;
+        }
+        let removed = if self.root.symlink_metadata(&from)?.is_dir() {
+            self.root.remove_dir_all(&from)
+        } else {
+            self.root.remove_file(&from)
+        };
+        removed.map_err(|e| {
+            let reason = explain(&e);
+            problem(e.kind(), format!("Everything is at “{to}” now, but the original couldn't be removed. {reason}"))
+        })?;
+        Ok(to)
     }
 
     fn copy_into(&self, from: &str, to: &str, progress: &Progress) -> io::Result<()> {
@@ -163,6 +207,7 @@ impl Storage {
         if kind.is_symlink() {
             return self.root.symlink_contents(self.root.read_link_contents(from)?, to);
         }
+        progress.begin_file(from);
         let mut source = self.open_normal(from)?;
         let mut target = self.root.create(to)?.into_std();
         progress.copy(&mut source, &mut target)?;
@@ -172,15 +217,25 @@ impl Storage {
             // Only a nicety: some disks refuse old dates.
             let _ = target.set_modified(modified);
         }
-        target.sync_all()
+        target.sync_all()?;
+        progress.end_file();
+        Ok(())
     }
 
     fn size_of(&self, path: &str) -> io::Result<u64> {
+        Ok(self.measure(path)?.0)
+    }
+
+    /// The bytes and the number of files.
+    fn measure(&self, path: &str) -> io::Result<(u64, u64)> {
         let meta = self.root.symlink_metadata(or_root(path))?;
         if !meta.is_dir() {
-            return Ok(meta.len());
+            return Ok((meta.len(), u64::from(meta.is_file())));
         }
-        self.names(or_root(path))?.iter().map(|name| self.size_of(&join(path, name))).sum()
+        self.names(or_root(path))?.iter().try_fold((0, 0), |(bytes, files), name| {
+            let (more, others) = self.measure(&join(path, name))?;
+            Ok((bytes + more, files + others))
+        })
     }
 
     /// Opening a named pipe would block forever, so only normal files are opened.
@@ -519,6 +574,20 @@ mod tests {
     use std::{fs, time::SystemTime};
 
     use super::*;
+
+    #[test]
+    fn moving_to_another_disk_keeps_everything_and_removes_the_original() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("a/deep")).unwrap();
+        std::fs::write(tmp.path().join("a/deep/x"), "x").unwrap();
+        std::fs::write(tmp.path().join("taken"), "").unwrap();
+        let storage = Storage::open(tmp.path()).unwrap();
+        assert!(storage.carry("a", "taken", &Progress::default()).is_err());
+        assert!(tmp.path().join("a/deep/x").exists());
+        assert_eq!(storage.carry("a", "b", &Progress::default()).unwrap(), "b");
+        assert_eq!(std::fs::read(tmp.path().join("b/deep/x")).unwrap(), b"x");
+        assert!(!tmp.path().join("a").exists());
+    }
 
     #[test]
     fn uploads_left_by_a_crash_show_up_later() {

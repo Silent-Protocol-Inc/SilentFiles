@@ -42,6 +42,13 @@ pub struct Record {
     pub done: u64,
     #[serde(default)]
     pub total: u64,
+    /// The file it is at, how many are finished, and of how many.
+    #[serde(skip_deserializing, skip_serializing_if = "String::is_empty")]
+    pub part: String,
+    #[serde(default)]
+    pub files: u64,
+    #[serde(default)]
+    pub all_files: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -58,6 +65,9 @@ pub struct Progress {
     id: u64,
     done: AtomicU64,
     total: AtomicU64,
+    part: Mutex<String>,
+    files: AtomicU64,
+    all_files: AtomicU64,
     stopped: AtomicBool,
 }
 
@@ -71,12 +81,31 @@ impl Progress {
         self.total.store(total, Relaxed);
     }
 
+    pub fn expect_files(&self, count: u64) {
+        self.all_files.store(count, Relaxed);
+    }
+
+    pub fn begin_file(&self, path: &str) {
+        path.clone_into(&mut self.part.lock().unwrap());
+    }
+
+    pub fn end_file(&self) {
+        self.files.fetch_add(1, Relaxed);
+    }
+
     pub fn add(&self, bytes: u64) -> io::Result<()> {
         self.done.fetch_add(bytes, Relaxed);
         if self.stopped.load(Relaxed) {
             return Err(problem(ErrorKind::Interrupted, "You stopped this before it finished."));
         }
         Ok(())
+    }
+
+    fn write_to(&self, record: &mut Record) {
+        record.done = self.done.load(Relaxed);
+        record.total = self.total.load(Relaxed);
+        record.files = self.files.load(Relaxed);
+        record.all_files = self.all_files.load(Relaxed);
     }
 
     /// Copies everything, counting along the way.
@@ -134,7 +163,8 @@ impl Activity {
         let live = |record: &Record| {
             let mut record = record.clone();
             if let Some(progress) = inner.running.get(&record.id) {
-                (record.done, record.total) = (progress.done.load(Relaxed), progress.total.load(Relaxed));
+                progress.write_to(&mut record);
+                record.part.clone_from(&progress.part.lock().unwrap());
             }
             record
         };
@@ -179,6 +209,9 @@ impl Activity {
             took: 0,
             done: 0,
             total: 0,
+            part: String::new(),
+            files: 0,
+            all_files: 0,
         };
         inner.save(&record);
         inner.records.push_back(record);
@@ -232,7 +265,7 @@ impl Change {
         record.error = error;
         record.to = to.or(record.to.take());
         record.took = self.started.elapsed().as_millis() as u64;
-        record.done = self.progress.done.load(Relaxed);
+        self.progress.write_to(record);
         let record = record.clone();
         inner.save(&record);
     }

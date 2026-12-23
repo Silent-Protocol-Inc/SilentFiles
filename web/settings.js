@@ -50,6 +50,7 @@ const DEFAULTS = {
   closeBrackets: true,
   suggest: true,
   spaces: false,
+  live: true,
 };
 const EDITOR_SWITCHES = [
   ["wrap", "Wrap long lines"],
@@ -61,6 +62,7 @@ const EDITOR_SWITCHES = [
   ["suggest", "Suggest words while typing"],
   ["spaces", "Show spaces and tabs"],
   ["tabs", "Indent with tabs"],
+  ["live", "Show web pages live, with a console"],
 ];
 const SAMPLE = `// Counts the tapes on a shelf
 fn count(shelf: &[Tape]) -> usize {
@@ -92,6 +94,12 @@ function apply() {
   for (const listener of [...listeners]) listener();
 }
 systemCalm.addEventListener("change", apply);
+// Changed in another pane or tab.
+addEventListener("storage", (event) => {
+  if (event.key !== KEY || !event.newValue) return;
+  chosen = { ...DEFAULTS, ...JSON.parse(event.newValue) };
+  apply();
+});
 
 const palette = (name) => EDITOR_THEMES[name]?.[1].split(" ") ?? [];
 
@@ -170,7 +178,7 @@ export const viewControls = () => [
     { class: "pickers" },
     picker("Sort by", chosen.sort, [["name", "Name"], ["modified", "Date changed"], ["type", "Type"], ["size", "Size"]], (sort) => choose({ sort })),
     picker("Order", chosen.order, [["up", "Ascending"], ["down", "Descending"]], (order) => choose({ order })),
-    picker("Group by", chosen.group, [["none", "No groups"], ["type", "Type"], ["modified", "Date changed"], ["size", "Size"]], (group) => choose({ group })),
+    picker("Group by", chosen.group, [["none", "No groups"], ["type", "Type"], ["modified", "Date changed"], ["size", "Size"], ["color", "Color"]], (group) => choose({ group })),
   ),
   h("div", { class: "switches" }, toggle("folders", "Folders first"), toggle("hidden", "Show hidden files")),
 ];

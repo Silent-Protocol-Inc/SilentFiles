@@ -3,12 +3,16 @@
 import { h, icon, iconButton, iconKey, face, isCalm, key, plain } from "./dom.js";
 import { GROUPS, fileIcon, kindOf, typeOf } from "./files.js";
 import { accessSheet, signInForm } from "./account.js";
-import { activitySheet, problemCard, run } from "./activity.js";
+import { activitySheet, move, problemCard, run, showMoved, uploadDeck } from "./activity.js";
 import { cloneInto, create as createRepository, gitKey, gitSheet, gitUrl } from "./git.js";
+import { COLORS, allTags, labelOf, labelPanel, loadLabels, marks } from "./labels.js";
+import * as tabs from "./tabs.js";
+import * as panes from "./panes.js";
 import * as programs from "./programs.js";
 import { choose, dressEditor, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
+import { isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
 import {
-  Problem, TRASH, call, fileUrl, inTrash, join, listings, load, move, nameOf, numbered, onSignedOut, parentOf, pathOfPage, postJson, titleOf, urlOf,
+  Problem, TRASH, announce, call, fileUrl, inTrash, join, listings, load, nameOf, numbered, onChanges, onSignedOut, parentOf, pathOfPage, titleOf, urlOf,
 } from "./server.js";
 import { createTube } from "./tube.js";
 import { ask, openMenu, popUp, toast } from "./ui.js";
@@ -16,13 +20,29 @@ import { openViewer } from "./viewer.js";
 
 const EDITABLE = 2_000_000; // bytes
 const app = document.getElementById("app");
-const uploadArea = document.getElementById("uploads");
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** What is on screen. A new object for every sheet, so late answers can tell that they are late. */
 let here = { path: "", dirty: false };
 let uploading = 0;
+/** The page around this one, when this one is a pane of a split screen. */
+const shell = parent !== window && parent.silentfiles;
+app.toggleAttribute("data-pane", Boolean(shell));
+
+/** The first sheet needs the furniture around it. */
+function furnish() {
+  if (app.querySelector(".desk")) return;
+  const desk = h("div", { class: "desk" });
+  app.replaceChildren(...(shell ? [desk] : [station(), panes.furnish(desk)]));
+}
+
+function named(title) {
+  document.title = `${title} · SilentFiles`;
+  tabs.here(title);
+  if (shell) shell.named(window, title);
+  else panes.named(title);
+}
 
 function size(bytes) {
   const units = ["B", "kB", "MB", "GB", "TB"];
@@ -53,12 +73,12 @@ async function show(path, direction) {
   const came = here.path;
   const now = (here = { path, dirty: false });
   if (came !== path) setSelecting(false);
-  document.title = `${titleOf(path)} · SilentFiles`;
   const seen = listings.has(path);
-  if (!app.querySelector(".sheet")) app.replaceChildren(station(), h("div", { class: "desk" }, h("nav"), h("main", { class: "sheet" })));
+  furnish();
+  named(titleOf(path));
   const slow = setTimeout(() => here === now && setSheet(path, waiting(path)), 100);
   try {
-    const listing = await load(path);
+    const [listing] = await Promise.all([load(path), getLabels()]);
     clearTimeout(slow);
     if (here !== now) return;
     const back = listing.dir && came.startsWith(path ? `${path}/` : "") && came !== path ? came : undefined;
@@ -87,11 +107,16 @@ function refresh() {
   return here.page ? showPage(here.page) : show(here.path);
 }
 
+/** The live preview that belongs to the open file. */
+let shown;
+
 /** Puts a new sheet on the desk. The name that was pressed travels to where it is needed next. */
 async function setSheet(path, children, direction, back) {
   const draw = () => {
-    app.querySelector(".desk").replaceChildren(crumbs(path), h("main", { class: "sheet" }, children));
-    app.toggleAttribute("data-file", !app.querySelector(".search, .settings, .git, .log, .shortcuts, .note, .waiting"));
+    if (here.live !== shown) shown?.close();
+    shown = here.live;
+    app.querySelector(".desk").replaceChildren(tabs.tabStrip({ go: visit, add: addMenu }), h("main", { class: "sheet" }, crumbs(path), children));
+    app.toggleAttribute("data-file", Boolean(here.file));
   };
   if (!direction || isCalm() || !document.startViewTransition) return draw();
   const from = direction === "in" ? rowOf(path)?.querySelector("a span") : app.querySelector("h1");
@@ -161,6 +186,11 @@ function pageOfAddress() {
   return PAGES[name] && { name, path: path.join("/") };
 }
 
+/** Labels come with the first page after signing in, and again after every change: they follow their items. */
+let labelled;
+const getLabels = () => (labelled ??= loadLabels().catch(() => (labelled = undefined)));
+addEventListener("files-changed", () => (labelled = undefined));
+
 function open(direction) {
   const page = pageOfAddress();
   return page ? showPage(page.name, direction) : show(pathOfPage(), direction);
@@ -170,7 +200,7 @@ function open(direction) {
 function shortcutsSheet() {
   const main = isMac ? "⌘" : "Ctrl";
   const groups = [
-    ["Moving around", [["Open the item", ["Enter"]], ["Go through the items", ["↑", "↓", "←", "→"]], ["Search this folder", ["/"]], ["Show this page", ["?"]]]],
+    ["Moving around", [["Open the item", ["Enter"]], ["Go through the items", ["↑", "↓", "←", "→"]], ["Search this folder", ["/"]], ["New tab", [isMac ? "⌥" : "Alt", "T"]], ["Split the screen", [main, "\\"]], ["Show this page", ["?"]]]],
     [
       "Files and folders",
       [
@@ -213,10 +243,11 @@ async function showPage(name, direction) {
     sheet = problemSheet("", problem);
   }
   if (here !== now) return;
-  document.title = `${title} · SilentFiles`;
-  if (!app.querySelector(".sheet")) app.replaceChildren(station(), h("div", { class: "desk" }));
+  furnish();
+  named(title);
   await setSheet(name === "git" ? join(path, ".git") : "", sheet, direction);
   app.querySelector("h1").focus({ preventScroll: true });
+  if (shell) return;
   tuned = undefined;
   tube.show(await programs.testCard());
   readout("Test card", `SilentFiles ${app.dataset.version}`, "");
@@ -231,7 +262,7 @@ addEventListener("popstate", async () => {
   }
   open("out");
 });
-addEventListener("beforeunload", (event) => (here.dirty || uploading) && event.preventDefault());
+addEventListener("beforeunload", (event) => (here.dirty || uploading || panes.isDirty()) && event.preventDefault());
 addEventListener("keydown", (event) => {
   if (event.key !== "/" || event.target.closest("input, dialog, [contenteditable]")) return;
   const search = app.querySelector(".search");
@@ -240,7 +271,29 @@ addEventListener("keydown", (event) => {
 
 const placeLink = (path, props, ...children) => h("a", { href: urlOf(path), "data-path": path, ...props }, children);
 
-/** The way back: one tab for every folder that the open sheet lies in. */
+/** Shows an address, for a tab. */
+async function visit(url) {
+  if (!(await mayLeave())) return false;
+  history.pushState(null, "", url);
+  await open();
+  return true;
+}
+
+/** The plus key next to the tabs. */
+function addMenu(anchor) {
+  const folder = here.file ? parentOf(here.path) : here.path;
+  const inFolder = !here.page && !inTrash(folder);
+  const chooser = app.querySelector(".sheet input[type=file]");
+  openMenu(anchor, [
+    ["New tab", () => tabs.newTab(), isMac ? "⌥T" : "Alt T"],
+    ["New pane", () => (shell || panes).split("/"), isMac ? "⌘\\" : "Ctrl \\"],
+    inFolder && ["New folder", () => create(folder, "folder")],
+    inFolder && ["New text file", () => create(folder, "file")],
+    inFolder && chooser && ["Upload files", () => chooser.click()],
+  ]);
+}
+
+/** The way back: every folder that the open sheet lies in. */
 function crumbs(path) {
   const parts = path ? path.split("/") : [];
   const above = parts.map((_, i) => parts.slice(0, i).join("/"));
@@ -264,6 +317,8 @@ const glass = placeLink("", { class: "glass" }, screen);
 /** The item on the screen, and the items around it that the two arrow keys step through. */
 let tuned;
 let shelf = [];
+/** What the television shows. Another pane may have asked for it. */
+let displayed;
 onSettings(() => {
   tube.setSignal(setting("signal"));
   here.redraw?.();
@@ -275,16 +330,18 @@ function station() {
   const keys = h(
     "div",
     { class: "deck" },
-    iconKey("prev", "Previous item", () => step(-1)),
-    iconKey("next", "Next item", () => step(1)),
+    iconKey("prev", "Previous item", () => panes.step(-1) || step(-1), { class: "turn" }),
+    iconKey("next", "Next item", () => panes.step(1) || step(1), { class: "turn" }),
     h("i", { class: "vent" }),
+    h("a", { class: "key square home", href: "/", "data-path": "", "aria-label": "Files", title: "Files" }, face(icon("folder"))),
+    panes.splitKey(() => (here.page ? "/" : urlOf(here.path))),
     linkKey("trash", "Trash", { "data-path": TRASH, href: urlOf(TRASH) }),
     linkKey("clock", "Activity", { href: "/activity", "data-page": "activity" }),
     linkKey("gear", "Settings", { href: "/settings", "data-page": "settings" }),
-    iconKey("leave", "Sign out", signOut),
+    iconKey("leave", "Sign out", signOut, { class: "leave" }),
   );
   const brand = placeLink("", { class: "brand" }, icon("mark"), h("span", {}, "SilentFiles"));
-  cabinet.replaceChildren(h("div", { class: "case" }, glass, h("div", { class: "front" }, h("p", { class: "readout" }, label, facts, counter), keys, brand)));
+  cabinet.replaceChildren(h("div", { class: "case" }, glass, h("div", { class: "front" }, h("p", { class: "readout" }, label, facts, counter), keys, brand)), rackUnderTelevision());
   return cabinet;
 }
 
@@ -302,15 +359,21 @@ async function tune(item) {
   tuned = item;
   const index = shelf.findIndex((other) => other.path === item.path);
   const position = index < 0 ? "" : `${String(index + 1).padStart(2, "0")}/${String(shelf.length).padStart(2, "0")}`;
+  app.querySelector("tr[data-tuned]")?.removeAttribute("data-tuned");
+  rowOf(item.path)?.setAttribute("data-tuned", "");
+  await (shell || window.silentfiles).display(item, position);
+}
+
+async function display(item, position) {
+  displayed = item;
   readout(titleOf(item.path), item.dir ? (item.entries ? count(item.entries.length) : "Folder") : size(item.size), position);
   glass.href = urlOf(item.path);
   glass.dataset.path = item.path;
   glass.setAttribute("aria-label", `Open ${titleOf(item.path)} from the preview`);
-  app.querySelector("tr[data-tuned]")?.removeAttribute("data-tuned");
-  rowOf(item.path)?.setAttribute("data-tuned", "");
+  if (!glass.offsetWidth) return; // Phones have no television.
   try {
     const picture = await programs.draw(item, { fileUrl, load });
-    if (tuned === item) tube.show(picture);
+    if (displayed === item) tube.show(picture);
   } catch (problem) {
     if (!(problem instanceof Problem)) throw problem;
   }
@@ -393,6 +456,11 @@ const FILTERS = {
     [["", "Any time"], ["0", "Today"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["365", "Last 12 months"]],
     (item, days) => item.modified >= midnight() - days * DAY,
   ],
+  color: ["Color", [["", "Any color"], ...Object.entries(COLORS).map(([name, [title]]) => [name, title])], (item, color) => labelOf(item.path).color === color],
+  flag: ["Flag", [["", "All items"], ["yes", "Flagged"]], (item) => labelOf(item.path).flag],
+  get tag() {
+    return ["Tag", [["", "Any tag"], ...allTags().map((tag) => [tag, tag])], (item, tag) => labelOf(item.path).tags?.includes(tag)];
+  },
   size: [
     "Size",
     [["", "Any size"], ["0", "Under 1 MB"], ["1", "1 to 100 MB"], ["2", "Over 100 MB"]],
@@ -424,6 +492,11 @@ const GROUPING = {
     const names = ["Today", "Yesterday", "Last 7 days", "Last 30 days", "Last 12 months", "Older"];
     const place = [0, DAY, 7 * DAY, 30 * DAY, 365 * DAY].findIndex((limit) => age <= limit);
     return [place < 0 ? 5 : place, names.at(place)];
+  },
+  color(item) {
+    const { color } = labelOf(item.path);
+    const place = Object.keys(COLORS).indexOf(color);
+    return place < 0 ? [99, "No color"] : [place, COLORS[color][0]];
   },
   size: (item) => (item.dir ? [0, "Folders"] : [sizeStep(item) + 1, FILTERS.size[1][sizeStep(item) + 1][1]]),
 };
@@ -665,7 +738,7 @@ function row(item, onpick) {
     "tr",
     { role: "row", "data-path": item.path, "data-tuned": item.path === tuned?.path },
     h("td", { role: "cell", class: "pick" }, h("input", { type: "checkbox", "aria-label": `Select ${item.label}`, onchange: onpick })),
-    h("td", { role: "cell", class: "name" }, placeLink(item.path, {}, picture(item), h("span", { title: item.label }, item.label))),
+    h("td", { role: "cell", class: "name" }, placeLink(item.path, {}, picture(item), h("span", { title: item.label }, item.label), marks(item.path))),
     h("td", { role: "cell", class: "modified" }, dates.format(item.modified)),
     h("td", { role: "cell", class: "size" }, item.dir ? "" : size(item.size)),
     h("td", { role: "cell", class: "more" }, iconButton("more", `Actions for ${item.label}`, (event) => itemMenu(event.currentTarget, [item]))),
@@ -689,8 +762,12 @@ function itemMenu(anchor, items) {
   const trashed = inTrash(item.path);
   openMenu(anchor, [
     one && here.path !== item.path && ["Open", () => go(item.path), "Enter"],
+    one && ["Open in new tab", () => tabs.newTab(urlOf(item.path))],
+    one && ["Open in split screen", () => (shell || panes).split(urlOf(item.path))],
     ["Download", () => download(items), isMac ? "⌘⇧D" : "Ctrl Shift D"],
     one && !item.dir && kindOf(item.path) === "archive" && ["Extract here", () => extract(item)],
+    !trashed && ["Color, flag and tags…", () => labelPanel(anchor, items, () => here.redraw?.())],
+    one && !trashed && [isPinned(item.path) ? "Unpin from the rack" : "Pin to the rack", () => pin(item)],
     one && !trashed && ["Rename", () => rename(item), "F2"],
     ["Move to…", () => place(items, "move")],
     !trashed && ["Copy to…", () => place(items, "copy")],
@@ -771,6 +848,7 @@ function fileSheet(path, entry) {
   const item = { ...entry, label: entry.name, path };
   const body = h("div", { class: "file" });
   here.file = true;
+  if (!inTrash(path)) opened(path);
   tuneFile(item);
   const about = h("p", { class: "facts" });
   const describe = (bytes, modified) => (about.textContent = `${size(bytes)}, changed ${dates.format(modified)}`);
@@ -834,6 +912,7 @@ async function edit(path, body, saveButton, onsaved) {
 
   let saving = false;
   const changed = () => {
+    now.live?.update(text());
     now.dirty = text() !== saved;
     saveButton.disabled = saving || !now.dirty;
     saveButton.firstChild.textContent = saving ? "Saving" : now.dirty ? "Save" : "Saved";
@@ -875,6 +954,21 @@ async function edit(path, body, saveButton, onsaved) {
   const text = await openEditor({ parent: body, text: saved, name: nameOf(path), settings: editorSettings(), onChange: changed, onSave: save });
   // A file with mixed line endings is only "changed" once someone edits it.
   saved = text();
+  if (/\.html?$/i.test(path)) {
+    const show = () => {
+      if (here !== now) return;
+      now.live = shown = (shell || panes).openLive(window, path, () => {
+        if (now.live) now.live = shown = undefined;
+        button.hidden = false;
+      });
+      now.live?.update(text());
+      button.hidden = Boolean(now.live);
+      return now.live;
+    };
+    const button = key("Preview", show, { hidden: true });
+    saveButton.after(button);
+    if (!setting("live") || !(shell || panes).isRoomy() || !show()) button.hidden = false;
+  }
   saveButton.addEventListener("click", save);
   saveButton.hidden = false;
   saveButton.firstChild.textContent = "Saved";
@@ -989,6 +1083,7 @@ const rename = (item) =>
 
 /** Stays with an open file that moved; otherwise shows the folder again. */
 function afterMove(from, to) {
+  moved(from, to);
   listings.clear();
   if (here.path !== from) return refresh();
   history.replaceState(null, "", urlOf(to));
@@ -1027,7 +1122,10 @@ function place(items, how) {
     async run() {
       const target = (item) => join(at, nameOf(item.path));
       if (copy) return void copyAll(items, target);
-      for (const item of items) if (target(item) !== item.path) await move(item.path, target(item));
+      const going = items.filter((item) => target(item) !== item.path);
+      let instant = true;
+      for (const item of going) (instant = (await move(item.path, target(item))) && instant), moved(item.path, target(item));
+      if (instant && going.length) showMoved(going, at);
       toast(`Moved to ${titleOf(at)}.`);
       afterMove(items[0].path, target(items[0]));
     },
@@ -1038,9 +1136,9 @@ function place(items, how) {
 async function runAll(items, doing, done, start) {
   let last;
   let worked = 0;
-  for (const item of items) {
+  for (const [i, item] of items.entries()) {
     try {
-      last = await start(item);
+      last = await start(item, { at: i + 1, of: items.length });
       if (last !== undefined) worked++;
     } catch (problem) {
       problemCard(`Couldn't ${doing} ${nameOf(item.path)}`, problem.message);
@@ -1052,7 +1150,7 @@ async function runAll(items, doing, done, start) {
 }
 
 const copyAll = (items, target) =>
-  runAll(items, "copy", (what) => `Copied. Look for ${what}.`, (item) => run("/api/copy", { from: item.path, to: target(item) }).then(({ to }) => to));
+  runAll(items, "copy", (what) => `Copied. Look for ${what}.`, (item, batch) => run("/api/copy", { from: item.path, to: target(item) }, batch).then(({ to }) => to));
 
 const extract = (item) =>
   runAll([item], "extract", (what) => `Extracted to ${what}.`, async ({ path }) => {
@@ -1105,6 +1203,7 @@ function remove(items) {
 
 /** Leaves an open file that is gone; otherwise shows the folder again. */
 function afterRemoval(items) {
+  items.forEach((item) => moved(item.path));
   listings.clear();
   here.dirty = false;
   const open = here.file && items.find((item) => item.path === here.path);
@@ -1114,16 +1213,16 @@ function afterRemoval(items) {
 
 async function trash(items) {
   if (!(await mayLeave())) return;
-  const moved = [];
+  const gone = [];
   hideRows(items);
   try {
     for (const { path } of items) {
       const response = await call("POST", `/api/trash?path=${encodeURIComponent(path)}`);
-      moved.push([(await response.json()).path, path]);
+      gone.push([(await response.json()).path, path]);
     }
     const what = items.length === 1 ? nameOf(items[0].path) : `${items.length} items`;
     toast(`${what} moved to trash.`, async () => {
-      for (const [from, to] of moved) await move(from, to);
+      for (const [from, to] of gone) await move(from, to);
       refresh();
     });
   } catch (problem) {
@@ -1168,18 +1267,20 @@ function leave(row) {
 
 // Uploads
 
-async function upload(folder, files) {
+async function upload(folder, list) {
+  const files = [...list];
   if (!files.length) return;
   for (const file of files) {
-    const bar = h("progress", { max: "1", value: "0", "aria-label": `Uploading ${file.name}` });
-    const line = h("div", {}, h("span", {}, file.name), bar);
-    uploadArea.append(line);
+    const deck = uploadDeck(file, folder, { at: files.indexOf(file) + 1, of: files.length });
+    const begun = performance.now();
     uploading++;
     try {
-      await putNew(join(folder, file.name), file, (url) => send(url, file, (done) => (bar.value = done)));
-      line.remove();
+      await putNew(join(folder, file.name), file, (url) => send(url, file, (done) => deck.update({ done: done * file.size, total: file.size })));
+      announce();
+      deck.finish(`Uploaded ${file.name}`, { total: file.size, took: performance.now() - begun });
     } catch (problem) {
-      bar.replaceWith(h("em", {}, problem.message), iconButton("close", "Dismiss", () => line.remove()));
+      deck.node.remove();
+      problemCard(`Couldn't upload ${file.name}`, problem.message);
     } finally {
       uploading--;
     }
@@ -1219,6 +1320,61 @@ addEventListener("drop", (event) => {
   upload(here.path, files);
 });
 
+// Rows can be dragged onto folders, also into another pane
+
+const ROWS = "application/x-silentfiles";
+addEventListener("dragstart", (event) => {
+  const row = event.target.closest?.(".rows tr[data-path]");
+  if (!row || inTrash(here.path)) return;
+  const chosen = here.selection.items();
+  const paths = chosen.some((item) => item.path === row.dataset.path) ? chosen.map((item) => item.path) : [row.dataset.path];
+  event.dataTransfer.setData(ROWS, JSON.stringify(paths));
+  event.dataTransfer.effectAllowed = "copyMove";
+});
+/** The folder under the pointer: a folder in the list, or the one that is open. */
+function folderUnder(event) {
+  if (!canDrop()) return;
+  const row = event.target.closest?.(".rows tr[data-path]");
+  const item = row && shelf.find((item) => item.path === row.dataset.path);
+  return item?.dir ? { path: item.path, node: row } : { path: here.path, node: app.querySelector(".sheet") };
+}
+const unmark = () => app.querySelector("[data-drop]")?.removeAttribute("data-drop");
+const copies = (event) => event.ctrlKey || event.altKey;
+addEventListener("dragover", (event) => {
+  if (!event.dataTransfer.types.includes(ROWS)) return;
+  const target = folderUnder(event);
+  unmark();
+  if (!target) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = copies(event) ? "copy" : "move";
+  target.node.setAttribute("data-drop", "");
+});
+addEventListener("dragleave", (event) => event.relatedTarget ?? unmark());
+addEventListener("drop", async (event) => {
+  unmark();
+  const paths = event.dataTransfer.types.includes(ROWS) && JSON.parse(event.dataTransfer.getData(ROWS));
+  const target = paths && folderUnder(event);
+  if (!target) return;
+  event.preventDefault();
+  const items = paths.filter((path) => path !== target.path && (copies(event) || parentOf(path) !== target.path)).map((path) => ({ path }));
+  if (!items.length) return;
+  const to = (item) => join(target.path, nameOf(item.path));
+  if (copies(event)) return copyAll(items, to);
+  const done = [];
+  try {
+    for (const item of items) await move(item.path, to(item)), done.push(item), moved(item.path, to(item));
+  } catch (problem) {
+    toast(problem.message);
+  }
+  if (done.length) {
+    toast(`${done.length === 1 ? nameOf(done[0].path) : `${done.length} items`} moved to ${titleOf(target.path)}.`, async () => {
+      for (const item of done) await move(to(item), item.path), moved(to(item), item.path);
+      refresh();
+    });
+  }
+  refresh();
+});
+
 // Signing in and out
 
 /** The sign-in page is the logo at full size; its bars shrink into the first spines. */
@@ -1229,7 +1385,8 @@ function change(draw) {
 
 function showSignIn() {
   // Unsaved text must survive an expired session, so the sign-in page does not replace it.
-  if (app.querySelector(".door") || here.dirty) return;
+  if (shell) return shell.signedOut();
+  if (app.querySelector(".door") || here.dirty || panes.isDirty()) return;
   const form = signInForm({
     async done() {
       listings.clear();
@@ -1245,6 +1402,8 @@ function showSignIn() {
   glass.removeAttribute("aria-label");
   cabinet.replaceChildren(h("div", { class: "case" }, glass, h("div", { class: "front" }, form)));
   const logo = h("h1", { "aria-label": "SilentFiles" }, h("span", {}, "Silent"), h("span", {}, "Files"));
+  shown = undefined;
+  app.removeAttribute("data-split");
   app.replaceChildren(h("main", { class: "door" }, logo, cabinet));
   app.removeAttribute("data-file");
   form.querySelector("input:not([hidden])").focus();
@@ -1253,12 +1412,38 @@ function showSignIn() {
 
 async function signOut() {
   if (!(await mayLeave())) return;
+  if (panes.isDirty() && !(await ask({ title: "Leave without saving?", text: "Another pane has changes that are not saved.", action: "Sign out" }))) return;
   await call("POST", "/api/logout").catch(() => {});
   listings.clear();
   here = { path: "", dirty: false };
   change(showSignIn);
 }
 
+/** Shows what others changed, unless that would disturb the owner. */
+async function renew() {
+  listings.clear();
+  panes.refreshLive();
+  if (!app.querySelector(".door")) await loadLabels().catch(() => {});
+  const now = here;
+  if (here.page || here.file || app.querySelector(".door")) return;
+  const fresh = await load(here.path).catch(() => {});
+  if (fresh?.dir && here === now && !app.querySelector("tr:has(input:checked), .search:focus")) setSheet(here.path, folderSheet(here.path, fresh.entries));
+}
+
+addEventListener("keydown", (event) => {
+  if (event.code !== "KeyT" || !event.altKey || event.ctrlKey || app.querySelector(".door")) return;
+  event.preventDefault();
+  tabs.newTab();
+});
+addEventListener("keydown", (event) => {
+  if (event.key !== "\\" || !(event.ctrlKey || event.metaKey) || app.querySelector(".door")) return;
+  event.preventDefault();
+  (shell || panes).split(here.page ? "/" : urlOf(here.path));
+});
+
+window.silentfiles = { ...panes.shell, display, step, mayLeave, signedOut: showSignIn, isDirty: () => here.dirty };
+if (shell) for (const type of ["pointerdown", "focusin"]) addEventListener(type, () => shell.activate(window));
+onChanges(renew);
 onSignedOut(showSignIn);
 open();
 // Ready before the first file is opened.

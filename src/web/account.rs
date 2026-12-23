@@ -131,6 +131,7 @@ pub async fn sign_in_passkey(State(app): State<App>, headers: HeaderMap, Json(bo
 
 pub async fn sign_out(State(app): State<App>, headers: HeaderMap) -> impl IntoResponse {
     app.auth.sign_out(session(&headers));
+    app.previews.clear();
     app.access.add("Signed out", true);
     (StatusCode::NO_CONTENT, [(header::SET_COOKIE, cookie("", 0, false))])
 }

@@ -1,6 +1,7 @@
 // Work that takes a while, and the list of everything that was done.
 import { h, icon, iconButton, key, plain } from "./dom.js";
-import { Problem, call, listings, nameOf, parentOf, postJson, inTrash } from "./server.js";
+import { createDeck } from "./deck.js";
+import { Problem, announce, call, listings, nameOf, parentOf, postJson, inTrash, titleOf } from "./server.js";
 
 const area = document.getElementById("uploads");
 // While it runs, when it worked, when it did not.
@@ -42,32 +43,65 @@ function wordsFor({ action, item, to, state }) {
 const record = async (id) => (await (await call("GET", `/api/activity?id=${id}`)).json())[0];
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/**
- * Starts long work and waits for its end. Shows a card with the progress once it takes a moment.
- * Returns the finished record, or throws the reason it failed.
- */
-export async function run(url, body) {
-  const { id } = await (await postJson(url, body)).json();
-  const bar = h("progress", { max: "1", "aria-label": "Progress" });
-  const text = h("span");
-  const card = h("div", {}, text, bar, plain("Stop", () => call("DELETE", `/api/activity?id=${id}`), { class: "stop" }));
+/** The folder something is in, for the owner. */
+const folderOf = (path) => titleOf(parentOf(path));
+
+function deckFor({ action, item, to }, batch, stop) {
+  const running = wordsFor({ action, item, to, state: "running" });
+  const deck = createDeck({ title: `${running} ${nameOf(item) || item}`, name: nameOf(item), from: folderOf(item), to: to && folderOf(to), batch, stop });
+  return deck;
+}
+const put = (deck) => (area.append(deck.node), deck.start());
+
+/** Waits for the end of long work and shows it on the tape deck. Returns the finished record, or throws the reason. */
+export async function follow(id, batch) {
+  let deck;
   try {
     for (let turn = 0; ; turn++) {
-      await pause(Math.min(40 * 1.5 ** turn, 700));
+      await pause(Math.min(40 * 1.5 ** turn, 400));
       const now = await record(id);
       if (!now) throw new Problem(404);
-      if (now.state === "done") return now;
       if (now.state === "failed") throw new Problem(422, now.error);
-      if (turn > 4) {
-        text.textContent = `${wordsFor(now)} ${nameOf(now.item)}`;
-        if (now.total) bar.value = now.done / now.total;
-        if (!card.isConnected) area.append(card);
+      const show = turn > 2 || (now.state === "done" && (now.action === "copy" || now.action === "move"));
+      if (show && !deck) put((deck = deckFor(now, batch, () => call("DELETE", `/api/activity?id=${id}`))));
+      if (now.state === "done") {
+        deck?.finish(`${wordsFor(now)} ${nameOf(now.item)}`, { total: now.total, files: now.files, took: now.took });
+        return now;
       }
+      deck?.update({ ...now, allFiles: now.all_files });
     }
+  } catch (problem) {
+    deck?.node.remove();
+    throw problem;
   } finally {
-    card.remove();
     listings.clear();
+    announce();
   }
+}
+
+export const run = async (url, body, batch) => follow((await (await postJson(url, body)).json()).id, batch);
+
+/** Moves an item. Another disk takes a while, and that is followed to its end. */
+export async function move(from, to) {
+  const response = await postJson("/api/move", { from, to });
+  if (response.status === 202) await follow((await response.json()).id);
+  else return true;
+}
+
+/** Shows a move that was over in an instant, so it is clear what went where. */
+export function showMoved(items, to) {
+  const [{ path, size }] = items;
+  const deck = createDeck({ title: "", name: nameOf(path), from: folderOf(path), to: titleOf(to), batch: { at: items.length, of: items.length } });
+  put(deck);
+  const total = items.some((item) => item.dir) ? 0 : items.reduce((sum, item) => sum + (item.size ?? 0), 0);
+  deck.finish(`Moved ${items.length === 1 ? nameOf(path) : `${items.length} items`}`, { total: size === undefined ? 0 : total });
+}
+
+export function uploadDeck(file, folder, batch) {
+  const deck = createDeck({ title: `Uploading ${file.name}`, name: file.name, from: "This device", to: titleOf(folder), batch });
+  deck.update({ total: file.size });
+  put(deck);
+  return deck;
 }
 
 /** A message that stays until it is dismissed. */

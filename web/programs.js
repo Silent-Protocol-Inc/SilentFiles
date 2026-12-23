@@ -1,6 +1,6 @@
 // What the picture tube shows for a file or folder: the thing itself where possible, never made-up content.
 
-import { CORNER, SHEET, SPINE, kindOf, letterSize, symbolOf, typeOf } from "./files.js";
+import { CORNER, SHEET, SPINE, face, kindOf, typeOf } from "./files.js";
 
 const WIDTH = 640;
 const HEIGHT = 480;
@@ -119,19 +119,20 @@ function emblem(name) {
   shape(SHEET, type.color);
   shape(SPINE, "rgb(0 0 0 / .3)");
   shape(CORNER, "rgb(255 255 255 / .55)");
-  if (type.label) {
-    pen.textAlign = "center";
-    write(pen, type.label, 23.5, 34, `700 ${letterSize(type.label)}px "Barlow Condensed", sans-serif`, INK);
-    pen.translate(13, 5);
-    pen.scale(0.8, 0.8);
-  } else {
-    pen.translate(14, 13);
-    pen.scale(1.15, 1.15);
-  }
-  pen.strokeStyle = INK;
-  pen.lineWidth = 1.7;
+  const { groups, text } = face(type);
   pen.lineCap = pen.lineJoin = "round";
-  pen.stroke(new Path2D(symbolOf(type)));
+  for (const { x, y, scale, parts } of groups) {
+    pen.save();
+    pen.translate(x, y);
+    pen.scale(scale, scale);
+    for (const { d, fill, stroke, width } of parts) {
+      if (fill) shape(d, fill);
+      if (stroke) (pen.strokeStyle = stroke), (pen.lineWidth = width), pen.stroke(new Path2D(d));
+    }
+    pen.restore();
+  }
+  pen.textAlign = "center";
+  if (text) write(pen, text.label, text.x, text.y, `700 ${text.size}px "Barlow Condensed", sans-serif`, text.color);
   return pen.canvas;
 }
 
