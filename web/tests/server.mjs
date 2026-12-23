@@ -1,0 +1,83 @@
+// Starts the real program on a new, empty folder. Used by every test in this folder.
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(fileURLToPath(import.meta.url), "../../..");
+const program = resolve(process.env.SILENTFILES_BIN ?? join(root, "target/release/silentfiles"));
+export const password = "correct horse battery";
+
+/** `outside` is next to the served folder: nothing in it may ever be reachable. */
+export async function startServer() {
+  const outside = await mkdtemp(join(tmpdir(), "silentfiles-"));
+  const folder = join(outside, "files");
+  await mkdir(folder);
+  const started = performance.now();
+  let child, url;
+  const run = async () => {
+    child = spawn(program, [folder], {
+      env: {
+        ...process.env,
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_CONFIG_NOSYSTEM: "1",
+        SILENTFILES_PASSWORD: password,
+        SILENTFILES_ADDR: "127.0.0.1:0",
+        SILENTFILES_DATA: join(outside, "data"),
+      },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    url = await new Promise((ready, failed) => {
+      child.once("error", failed);
+      child.once("exit", (code) => failed(new Error(`silentfiles stopped with code ${code}`)));
+      let output = "";
+      child.stdout.on("data", (text) => {
+        output += text;
+        const found = /http:\/\/\S+/.exec(output);
+        if (found) ready(found[0]);
+      });
+    });
+  };
+  await run();
+  const startup = performance.now() - started;
+  const end = async (signal) => {
+    if (child.exitCode !== null || child.signalCode) return;
+    const exit = new Promise((done) => child.once("exit", done));
+    child.kill(signal);
+    await exit;
+  };
+  return {
+    folder,
+    outside,
+    password,
+    startup,
+    get url() {
+      return url;
+    },
+    get pid() {
+      return child.pid;
+    },
+    /** Ends the program without warning, then starts it again on the same folder. */
+    async crash() {
+      await end("SIGKILL");
+      await run();
+    },
+    async stop() {
+      await end("SIGTERM");
+      await rm(outside, { recursive: true, force: true });
+    },
+  };
+}
+
+/** Signs in and returns a `fetch` that sends the session. */
+export async function signIn(server) {
+  const headers = { "X-SilentFiles": "1", "Content-Type": "application/json" };
+  const response = await fetch(`${server.url}/api/login`, { method: "POST", headers, body: JSON.stringify({ password }) });
+  if (response.status !== 204) throw new Error(`sign-in answered ${response.status}`);
+  const cookie = response.headers.get("set-cookie").split(";")[0];
+  const send = (path, { headers, ...options } = {}) => fetch(server.url + path, { ...options, headers: { Cookie: cookie, "X-SilentFiles": "1", ...headers } });
+  return Object.assign(send, { cookie });
+}
+
+export const file = (path) => `/api/file?path=${encodeURIComponent(path)}`;

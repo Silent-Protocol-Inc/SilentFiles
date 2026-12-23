@@ -1,0 +1,262 @@
+// The owner's choices, kept in this browser, and the page to change them.
+import { accountSections } from "./account.js";
+import { face, h, isCalm } from "./dom.js";
+import { githubSection } from "./git.js";
+
+const KEY = "silentfiles";
+const SECTIONS = ["Appearance", "Files", "Code editor", "Account", "Security", "GitHub", "Server"];
+const THEMES = [
+  ["afterhours", "After hours"],
+  ["daylight", "Daylight"],
+  ["rental", "Rental night"],
+  ["nightbus", "Night bus"],
+  ["amber", "Amber"],
+];
+// background, text, muted, active line, selection, keyword, string, value, name
+const EDITOR_THEMES = {
+  "one-dark": ["One Dark", "#282c34 #abb2bf #9599a1 #2c313c #3e4451 #c87dde #98c379 #d19a66 #61afef"],
+  dracula: ["Dracula", "#282a36 #f8f8f2 #95a1ce #343746 #44475a #ff79c6 #f1fa8c #bd93f9 #8be9fd"],
+  monokai: ["Monokai", "#272822 #f8f8f2 #9f9a86 #31322b #49483e #fb649a #e6db74 #ae81ff #66d9ef"],
+  nord: ["Nord", "#2e3440 #d8dee9 #9ba6b9 #343b49 #434c5e #8ba8c6 #a3be8c #bd9bb7 #88c0d0"],
+  "tokyo-night": ["Tokyo Night", "#1a1b26 #a9b1d6 #8288ac #1f2130 #283457 #bb9af7 #9ece6a #ff9e64 #7aa2f7"],
+  "gruvbox-dark": ["Gruvbox Dark", "#282828 #ebdbb2 #a89984 #32302f #504945 #fc6958 #b8bb26 #d3869b #83a598"],
+  "solarized-dark": ["Solarized Dark", "#002b36 #93a1a1 #8b9ca2 #073642 #0f4552 #8ea300 #2daba1 #e176aa #47a0de"],
+  "solarized-light": ["Solarized Light", "#fdf6e3 #556b72 #606969 #eee8d5 #e2dcc6 #606e00 #1c726c #bd2971 #1d6ca4"],
+  "github-dark": ["GitHub Dark", "#0d1117 #e6edf3 #8d96a0 #161b22 #1f3a5f #ff7b72 #a5d6ff #79c0ff #d2a8ff"],
+  "github-light": ["GitHub Light", "#ffffff #1f2328 #656d76 #f6f8fa #b6d7ff #cf222e #0a3069 #0550ae #8250df"],
+};
+const VARIABLES = ["sheet", "text", "muted", "hover", "select", "code-keyword", "code-string", "code-value", "code-name"];
+const DEFAULTS = {
+  theme: "afterhours",
+  signal: "full",
+  motion: "system",
+  hidden: true,
+  remove: "ask",
+  archive: "zip",
+  view: "list",
+  sort: "name",
+  order: "up",
+  folders: true,
+  group: "none",
+  editor: "match",
+  size: "14",
+  indent: "2",
+  tabs: false,
+  wrap: false,
+  syntax: true,
+  numbers: true,
+  activeLine: true,
+  brackets: true,
+  closeBrackets: true,
+  suggest: true,
+  spaces: false,
+};
+const EDITOR_SWITCHES = [
+  ["wrap", "Wrap long lines"],
+  ["syntax", "Color the code"],
+  ["numbers", "Line numbers"],
+  ["activeLine", "Highlight the current line"],
+  ["brackets", "Highlight matching brackets"],
+  ["closeBrackets", "Close brackets and quotes"],
+  ["suggest", "Suggest words while typing"],
+  ["spaces", "Show spaces and tabs"],
+  ["tabs", "Indent with tabs"],
+];
+const SAMPLE = `// Counts the tapes on a shelf
+fn count(shelf: &[Tape]) -> usize {
+\tlet rented = shelf.iter().filter(|tape| tape.rented).count();
+\tprintln!("{} of {} are out tonight", rented, shelf.len());
+\tshelf.len() - rented
+}
+`;
+
+let chosen = { ...DEFAULTS };
+try {
+  Object.assign(chosen, JSON.parse(localStorage.getItem(KEY)));
+} catch {
+  // Unreadable settings count as none.
+}
+const systemCalm = matchMedia("(prefers-reduced-motion: reduce)");
+const listeners = [];
+
+export const setting = (name) => chosen[name];
+export const editorSettings = () => ({ ...chosen });
+export const onSettings = (listener) => (listeners.push(listener), listener());
+
+function apply() {
+  const root = document.documentElement;
+  root.dataset.theme = chosen.theme;
+  root.dataset.motion = systemCalm.matches || chosen.motion === "reduce" ? "reduce" : "full";
+  const color = getComputedStyle(root).getPropertyValue("--bg").trim();
+  document.querySelector("meta[name=theme-color]").content = color;
+  for (const listener of [...listeners]) listener();
+}
+systemCalm.addEventListener("change", apply);
+
+const palette = (name) => EDITOR_THEMES[name]?.[1].split(" ") ?? [];
+
+/** Colours an element, such as the editor, in the chosen editor theme. */
+export function dressEditor(node, name = chosen.editor) {
+  const colors = palette(name);
+  VARIABLES.forEach((variable, i) => (colors[i] ? node.style.setProperty(`--${variable}`, colors[i]) : node.style.removeProperty(`--${variable}`)));
+  node.style.setProperty("--editor-size", `${chosen.size}px`);
+}
+
+export function choose(values) {
+  chosen = { ...chosen, ...values };
+  let message = "Saved in this browser.";
+  try {
+    localStorage.setItem(KEY, JSON.stringify(chosen));
+  } catch {
+    message = "This browser blocks storage, so your choice lasts until you close the page.";
+  }
+  const change = () => {
+    apply();
+    const note = document.querySelector(".kept");
+    if (note) note.textContent = message;
+  };
+  if (values.theme && !isCalm() && document.startViewTransition) document.startViewTransition(change).ready.catch(() => {});
+  else change();
+}
+
+const toggle = (name, label) =>
+  h(
+    "label",
+    { class: "switch" },
+    h("input", { type: "checkbox", role: "switch", checked: chosen[name], onchange: (event) => choose({ [name]: event.target.checked }) }),
+    h("span", {}, label),
+  );
+
+function choices(name, legend, options, className = "segments") {
+  return h(
+    "fieldset",
+    { class: className },
+    h("legend", {}, legend),
+    options.map(([value, label, art]) =>
+      h(
+        "label",
+        { class: "choice" },
+        h("input", {
+          type: "radio",
+          name,
+          value,
+          checked: chosen[name] === value,
+          onchange: () => choose({ [name]: value }),
+        }),
+        art,
+        h("span", { class: "name" }, label),
+      ),
+    ),
+  );
+}
+
+export const picker = (label, value, options, onpick) =>
+  h(
+    "label",
+    { class: "picker" },
+    label,
+    h(
+      "select",
+      { onchange: (event) => onpick(event.target.value) },
+      options.map(([option, name]) => h("option", { value: option, selected: option === value }, name)),
+    ),
+  );
+
+/** How folders are shown. The same controls sit on the settings page and behind the View key. */
+export const viewControls = () => [
+  choices("view", "Show as", [["list", "List"], ["compact", "Compact"], ["icons", "Icons"], ["gallery", "Large icons"]]),
+  h(
+    "div",
+    { class: "pickers" },
+    picker("Sort by", chosen.sort, [["name", "Name"], ["modified", "Date changed"], ["type", "Type"], ["size", "Size"]], (sort) => choose({ sort })),
+    picker("Order", chosen.order, [["up", "Ascending"], ["down", "Descending"]], (order) => choose({ order })),
+    picker("Group by", chosen.group, [["none", "No groups"], ["type", "Type"], ["modified", "Date changed"], ["size", "Size"]], (group) => choose({ group })),
+  ),
+  h("div", { class: "switches" }, toggle("folders", "Folders first"), toggle("hidden", "Show hidden files")),
+];
+
+const set = (theme) => h("span", { class: "set", "data-theme": theme, "aria-hidden": "true" }, h("i"), h("b"));
+
+function sample(name) {
+  const code = h(
+    "code",
+    { "aria-hidden": "true" },
+    h("em", { class: "k" }, "fn "),
+    h("em", { class: "n" }, "open"),
+    "() {\n  ",
+    h("em", { class: "s" }, '"tape"'),
+    ", ",
+    h("em", { class: "v" }, "12"),
+    "\n}",
+  );
+  dressEditor(code, name);
+  return code;
+}
+
+export function settingsSheet({ version, signOut }) {
+  const editors = [["match", "Match SilentFiles", sample("match")]];
+  for (const [name, [label]] of Object.entries(EDITOR_THEMES)) editors.push([name, label, sample(name)]);
+  const preview = h("div", { class: "preview" });
+  let turn = 0;
+  const drawPreview = async () => {
+    const mine = ++turn;
+    const { openEditor } = await import("./editor.js");
+    if (mine !== turn) return;
+    dressEditor(preview);
+    preview.replaceChildren();
+    openEditor({ parent: preview, text: SAMPLE, name: "sample.rs", settings: chosen, onChange() {}, onSave() {} });
+  };
+  const watch = () => (preview.isConnected || !turn ? drawPreview() : listeners.splice(listeners.indexOf(watch), 1));
+  listeners.push(watch);
+  watch();
+  return h(
+    "div",
+    { class: "settings" },
+    h("nav", { class: "actions", "aria-label": "Settings" }, SECTIONS.map((name) => h("a", { class: "key", href: `#${name.toLowerCase().replace(" ", "-")}` }, face(name)))),
+    h("p", { class: "kept", role: "status" }, "Appearance, files and editor choices are saved in this browser."),
+    h(
+      "section",
+      { id: "appearance" },
+      h("h2", {}, "Appearance"),
+      choices("theme", "Theme", THEMES.map(([value, label]) => [value, label, set(value)]), "themes"),
+      choices("signal", "Television picture", [["full", "Moving signal"], ["static", "Still lines"], ["off", "Clean"], ["standby", "Switched off"]]),
+      choices("motion", "Animation", [["system", "Follow my device"], ["reduce", "Reduced"]]),
+    ),
+    h(
+      "section",
+      { id: "files" },
+      h("h2", {}, "Files"),
+      viewControls(),
+      choices("remove", "When deleting", [["ask", "Ask me"], ["trash", "Move to trash without asking"]]),
+      h("a", { class: "key", href: "/shortcuts", "data-page": "shortcuts" }, face("Keyboard shortcuts")),
+    ),
+    h(
+      "section",
+      { id: "code-editor" },
+      h("h2", {}, "Code editor"),
+      choices("editor", "Editor theme", editors, "editors"),
+      choices("size", "Text size", [["12", "Small"], ["14", "Normal"], ["16", "Large"], ["19", "Extra large"]]),
+      choices("indent", "Indent size", [["2", "2 spaces"], ["4", "4 spaces"], ["8", "8 spaces"]]),
+      h("div", { class: "switches" }, EDITOR_SWITCHES.map(([name, label]) => toggle(name, label))),
+      h("h3", {}, "Try it"),
+      preview,
+    ),
+    accountSections({ signOut }),
+    githubSection(),
+    h(
+      "section",
+      { id: "server" },
+      h("h2", {}, "Server"),
+      h(
+        "dl",
+        {},
+        h("dt", {}, "Version"),
+        h("dd", {}, version),
+        h("dt", {}, "Address"),
+        h("dd", {}, "Set by ", h("code", {}, "SILENTFILES_ADDR"), " when the server starts"),
+      ),
+    ),
+  );
+}
+
+apply();

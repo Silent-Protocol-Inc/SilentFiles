@@ -1,0 +1,52 @@
+// Small building blocks. Text only ever becomes text nodes and attributes, never HTML.
+
+const ICONS = new URL("icons.svg", import.meta.url).pathname;
+
+export function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else if (value === true) node.setAttribute(name, "");
+    else if (value !== false && value != null) node.setAttribute(name, value);
+  }
+  node.append(...children.flat(Infinity).filter((child) => child != null && child !== false));
+  return node;
+}
+
+export function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `${ICONS}#${name}`);
+  svg.append(use);
+  return svg;
+}
+
+export const plain = (label, onclick, props = {}) => h("button", { type: "button", onclick, ...props }, label);
+
+/** A raised key: the target stays put while the face travels down into its shadow. */
+export const face = (...label) => h("span", { class: "face" }, ...label);
+export const key = (label, onclick, { class: name = "", ...props } = {}) =>
+  plain(face(label), onclick, { ...props, class: `key ${name}` });
+export const iconKey = (name, label, onclick, props = {}) =>
+  key(icon(name), onclick, { "aria-label": label, title: label, ...props, class: `square ${props.class ?? ""}` });
+export const iconButton = (name, label, onclick, props = {}) =>
+  plain(icon(name), onclick, { "aria-label": label, title: label, class: "icon", ...props });
+
+export const isCalm = () => document.documentElement.dataset.motion === "reduce";
+
+const RELEASE = [
+  { transform: "translateY(3px) scale(.95)" },
+  { transform: "translateY(-1.5px) scale(1.018)", offset: 0.43 },
+  { transform: "translateY(.4px) scale(.996)", offset: 0.73 },
+  { transform: "none" },
+];
+let pressed;
+const release = (target) => {
+  if (target && !target.disabled && !isCalm()) target.querySelector(".face").animate(RELEASE, { duration: 320 });
+};
+addEventListener("pointerdown", (event) => (pressed = event.target.closest?.(".key")), true);
+addEventListener("pointercancel", () => (pressed = undefined), true);
+addEventListener("pointerup", () => (release(pressed), (pressed = undefined)), true);
+// A press from the keyboard has no pointer.
+addEventListener("click", (event) => event.detail === 0 && release(event.target.closest?.(".key")), true);

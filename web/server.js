@@ -1,0 +1,66 @@
+// Paths and requests: everything the page knows about the server.
+
+export const TRASH = ".trash";
+export const join = (folder, name) => (folder ? `${folder}/${name}` : name);
+export const parentOf = (path) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
+export const nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
+export const titleOf = (path) => (path === TRASH ? "Trash" : nameOf(path) || "Files");
+export const inTrash = (path) => path === TRASH || path.startsWith(`${TRASH}/`);
+export const urlOf = (path) => `/browse/${path.split("/").map(encodeURIComponent).join("/")}`;
+export const fileUrl = (path) => `/api/file?path=${encodeURIComponent(path)}`;
+export const pathOfPage = () => location.pathname.replace(/^\/(browse\/?)?/, "").split("/").map(decodeURIComponent).join("/");
+
+/** "notes.txt" becomes "notes (2).txt". */
+export function numbered(path, number) {
+  const name = nameOf(path);
+  const dot = name.lastIndexOf(".");
+  const [stem, end] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  return join(parentOf(path), `${stem} (${number})${end}`);
+}
+
+// Talking to the server
+
+const PROBLEMS = {
+  0: "Can't reach the server. Check your connection, then try again.",
+  401: "You're signed out. Sign in again to continue.",
+  429: "Too many tries. Wait a minute, then try again.",
+};
+
+/** Something went wrong. The server says what, in words meant for the owner. */
+export class Problem extends Error {
+  constructor(status, reason) {
+    super(PROBLEMS[status] || reason || "The server had a problem. Try again in a moment.");
+    this.status = status;
+  }
+}
+
+let signedOut = () => {};
+export const onSignedOut = (run) => (signedOut = run);
+
+export async function call(method, url, { body, headers } = {}) {
+  let response;
+  try {
+    response = await fetch(url, { method, body, headers: { "X-SilentFiles": "1", ...headers } });
+  } catch {
+    throw new Problem(0);
+  }
+  if (response.ok) return response;
+  if (response.status === 401 && !url.startsWith("/api/login")) signedOut();
+  throw new Problem(response.status, await response.text().catch(() => ""));
+}
+
+export const postJson = (url, value) =>
+  call("POST", url, { body: JSON.stringify(value), headers: { "Content-Type": "application/json" } });
+export const move = (from, to) => postJson("/api/move", { from, to });
+
+/** Folders already seen, or fetched when a link was pointed at. Shown at once, then checked again. */
+export const listings = new Map();
+
+export function load(path, { again = false } = {}) {
+  if (again || !listings.has(path)) {
+    const listing = call("GET", `/api/list?path=${encodeURIComponent(path)}`).then((response) => response.json());
+    listing.catch(() => listings.delete(path));
+    listings.set(path, listing);
+  }
+  return listings.get(path);
+}
