@@ -663,6 +663,12 @@ dialog code { overflow-wrap: anywhere; }
 /* What stands on the shelf darkens it. */
 .door h1::after, .door .recorder::after { content: ""; position: absolute; z-index: -1; inset: auto -3% -.5rem; height: 1.25rem; background: radial-gradient(closest-side, rgb(0 0 0 / .75), transparent); }
 .door h1 { position: relative; }
+@media (prefers-reduced-motion: no-preference) {
+  /* The tapes are set down one after the other, the lower one first. */
+  :root:not([data-motion="reduce"]) .door h1 span { animation: set-down 300ms 90ms cubic-bezier(.3, 0, .3, 1) backwards; }
+  :root:not([data-motion="reduce"]) .door h1 span + span { animation-delay: 0ms; }
+}
+@keyframes set-down { from { translate: 0 -.3em; } 80% { translate: 0 0; } 90% { translate: 0 -.012em; } }
 .door .station { position: relative; align-self: end; }
 .door .case { z-index: 1; margin-bottom: 1.4375rem; }
 .door .vent { height: 1.5rem; }
@@ -682,12 +688,14 @@ dialog code { overflow-wrap: anywhere; }
 .recorder .key:not(.primary) .face { border-color: #000; background: #2b3037; color: #f5f2e9; }
 .recorder :is(a, button, input):focus-visible { outline-color: #87dde9; }
 .display { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr) auto; align-items: center; column-gap: .875rem; min-height: 3.25rem; padding: .375rem .875rem .375rem .375rem; border-radius: 6px; background: #0c1510; color: #c3edaa; box-shadow: inset 0 3px 0 #000, inset 0 0 0 1px #000, 0 1px 0 rgb(255 255 255 / .22); }
-/* The flap in front of the slot, hinged at its upper edge */
-.display::before { content: ""; align-self: stretch; border-radius: 3px; background: linear-gradient(#000 0 3px, transparent 3px), linear-gradient(90deg, transparent 0 calc(50% - 1rem), #565d66 0 calc(50% + 1rem), transparent 0) 50% calc(100% - 5px) / 100% 2px no-repeat, linear-gradient(#3a4048, #1b1e22 55%, #2b3037); box-shadow: 0 0 0 1px #000, inset 0 -1px 0 rgb(255 255 255 / .2); }
+/* The slot, and the flap in front of it, hinged at its upper edge */
+.slot { align-self: stretch; border-radius: 3px; background: linear-gradient(#000, #0d0f12); box-shadow: 0 0 0 1px #000, inset 0 -1px 0 rgb(255 255 255 / .2); perspective: 8rem; }
+.slot i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(#000 0 3px, transparent 3px), linear-gradient(90deg, transparent 0 calc(50% - 1rem), #565d66 0 calc(50% + 1rem), transparent 0) 50% calc(100% - 5px) / 100% 2px no-repeat, linear-gradient(#3a4048, #1b1e22 55%, #2b3037); transform-origin: 50% 0; }
 .display .error { padding: 0; background: none; color: #ff9a92; font: 500 .8125rem/1.4 var(--mono); }
 .display .error:empty { display: block; }
 .display .error:empty::before { content: "Signed out"; color: #c3edaa; }
 .recorder form:has([aria-busy]) .error:empty::before { content: "Checking"; }
+.playing .recorder form .error:empty::before { content: "Playing"; }
 .display time { font: 700 1.5rem/1 var(--display); font-variant-numeric: tabular-nums; letter-spacing: .03em; }
 /* The shelf: its top in the light, a steel lip in front, and the card that names this server */
 .ledge { position: relative; height: 4rem; background: linear-gradient(#23272c, #3b4149 1.125rem, #000 0 1.25rem, #c3c7cb 0 1.375rem, #8a9098 0 3.5rem, #50555d 0 3.875rem, #000 0); box-shadow: 0 30px 40px -10px rgb(0 0 0 / .5); }

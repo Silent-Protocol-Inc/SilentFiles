@@ -565,6 +565,7 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("app.js", "text/javascript", include_bytes!("../web/app.js")),
     ("pictures.js", "text/javascript", include_bytes!("../web/pictures.js")),
     ("deck.js", "text/javascript", include_bytes!("../web/deck.js")),
+    ("door.js", "text/javascript", include_bytes!("../web/door.js")),
     ("keychain.js", "text/javascript", include_bytes!("../web/keychain.js")),
     ("servers.js", "text/javascript", include_bytes!("../web/servers.js")),
     ("cassette.js", "text/javascript", include_bytes!("../web/cassette.js")),

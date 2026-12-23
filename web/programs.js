@@ -204,6 +204,42 @@ export async function testCard(trouble = false) {
   return pen.canvas;
 }
 
+/** While the device asks for a finger, a face or a key. */
+export async function passkey() {
+  await ready;
+  const pen = sheet("#0c1510");
+  pen.strokeStyle = pen.fillStyle = "#d6ff3f";
+  pen.lineWidth = 26;
+  pen.beginPath();
+  pen.arc(214, 190, 62, 0, 7);
+  pen.stroke();
+  pen.fillRect(276, 177, 190, 26);
+  pen.fillRect(398, 190, 24, 62);
+  pen.fillRect(442, 190, 24, 44);
+  pen.textAlign = "center";
+  write(pen, "Waiting for your passkey", 320, 372, '700 48px "Barlow Condensed", sans-serif', PHOSPHOR, 540);
+  return pen.canvas;
+}
+
+/** The code while it is typed. Recovery codes are longer and fill one line. */
+export async function code(text) {
+  await ready;
+  const pen = sheet("#0c1510");
+  pen.textAlign = "center";
+  write(pen, "Code from your app", 320, 142, '700 48px "Barlow Condensed", sans-serif', PHOSPHOR, 540);
+  const long = text.length > 6;
+  const cells = long ? 1 : 6;
+  const width = long ? 500 : 70;
+  for (let i = 0; i < cells; i++) {
+    const x = 70 + i * 86;
+    pen.lineWidth = 5;
+    pen.strokeStyle = long || i === text.length ? "#d6ff3f" : "#4d6b52";
+    pen.strokeRect(x, 206, width, 104);
+    write(pen, long ? text : (text[i] ?? ""), x + width / 2, long ? 276 : 284, long ? '500 40px "IBM Plex Mono", monospace' : '700 80px "Barlow Condensed", sans-serif', "#d6ff3f", width - 16);
+  }
+  return pen.canvas;
+}
+
 /** `item` is a listing entry with its `path`; a folder can bring its `entries`. */
 export async function draw(item, { fileUrl, load }) {
   await ready;

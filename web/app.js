@@ -2,7 +2,7 @@
 
 import { h, icon, iconButton, iconKey, face, isCalm, key, plain } from "./dom.js";
 import { GROUPS, fileIcon, kindOf, typeOf } from "./files.js";
-import { accessSheet, signInForm } from "./account.js";
+import { accessSheet } from "./account.js";
 import { activitySheet, move, problemCard, run, showMoved, uploadDeck } from "./activity.js";
 import { cloneInto, create as createRepository, gitKey, gitSheet, gitUrl } from "./git.js";
 import { COLORS, allTags, labelOf, labelPanel, loadLabels, marks } from "./labels.js";
@@ -18,6 +18,7 @@ import {
 import "./sound.js";
 import { connect, serversSheet } from "./servers.js";
 import { createTube } from "./tube.js";
+import { createDoor } from "./door.js";
 import { ask, openMenu, popUp, route, toast } from "./ui.js";
 import { openViewer } from "./viewer.js";
 
@@ -1475,31 +1476,27 @@ function showSignIn() {
   // Unsaved text must survive an expired session, so the sign-in page does not replace it.
   if (shell) return shell.signedOut();
   if (app.querySelector(".door") || here.dirty || panes.isDirty()) return;
-  const form = signInForm({
-    async done() {
-      listings.clear();
-      if (!pageOfAddress()) await load(pathOfPage()).catch(() => {});
-      change(() => (app.replaceChildren(), open()));
-    },
-    wrong: async () => tube.show(await programs.testCard(true)),
-  });
   here = { path: here.path, dirty: false }; // Answers still on their way belong to the page that is gone.
   stopAudio();
   document.title = "Sign in · SilentFiles";
   tuned = undefined;
   glass.removeAttribute("href");
   glass.removeAttribute("aria-label");
-  const set = h("div", { class: "case" }, glass, h("div", { class: "base", "aria-hidden": "true" }, h("i", { class: "vent" }), h("i", { class: "lamp" })));
-  cabinet.replaceChildren(set, h("div", { class: "recorder" }, form));
-  // The name is written on two video tapes, one lying on the other.
-  const logo = h("h1", { "aria-label": "SilentFiles" }, h("span", {}, h("b", {}, "Silent")), h("span", {}, h("b", {}, icon("mark"), "Files")));
-  const shelf = h("div", { class: "ledge" }, h("p", { class: "card" }, location.host));
+  const door = createDoor({
+    glass,
+    cabinet,
+    tube,
+    async enter(taped) {
+      listings.clear();
+      await Promise.all([taped, !pageOfAddress() && load(pathOfPage()).catch(() => {})]);
+      change(() => (app.replaceChildren(), open()));
+    },
+  });
   shown = undefined;
   app.removeAttribute("data-split");
-  app.replaceChildren(h("main", { class: "door" }, h("div", { class: "bench" }, logo, cabinet), shelf));
+  app.replaceChildren(door.node);
   app.removeAttribute("data-file");
-  form.querySelector("input:not([hidden])")?.focus();
-  programs.testCard().then((card) => app.querySelector(".door") && tube.show(card));
+  door.focus();
 }
 
 async function signOut() {

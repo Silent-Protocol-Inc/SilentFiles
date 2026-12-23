@@ -176,6 +176,12 @@ export function createTube(canvas) {
       upload(current, picture);
       again();
     },
+    /** Changes the picture on the same channel, without tuning. */
+    update(next) {
+      picture = next;
+      upload(current, picture);
+      again();
+    },
     /** full: moving signal; static: still lines; off: clean picture; standby: dark glass. */
     setSignal(next) {
       const on = next === "standby" ? 0 : 1;

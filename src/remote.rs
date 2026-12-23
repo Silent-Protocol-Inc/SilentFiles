@@ -116,14 +116,12 @@ pub struct Stranger {
 impl Display for Stranger {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         if self.changed {
-            write!(
-                f,
+            f.write_str(
                 "The key of this server is not the one you accepted. Either the server was set up again, or someone is in \
-                 between. If you expected this, edit the server and accept the new key: {}",
-                self.fingerprint
+                 between. Accept the new key only if you expected this.",
             )
         } else {
-            write!(f, "This server is new here. Its key is {}", self.fingerprint)
+            f.write_str("This server is new here, so SilentFiles can't tell yet whether it is the right one.")
         }
     }
 }

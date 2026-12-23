@@ -24,12 +24,16 @@ async function withPasskey(how, options) {
   }
 }
 
-/** The form on the sign-in page. `done` runs once the session is there; `wrong` when it was refused. */
-export function signInForm({ done, wrong }) {
+/**
+ * The form on the sign-in page. It tells the page around it what happens: `checking`, `refused`, `waitForPasskey`,
+ * `showCode` with what is typed, `step` when the form changes its content, and `done` once the session is there.
+ */
+export function signInForm({ done, checking, refused, waitForPasskey, showCode, step }) {
   // The display of the recorder. With nothing to report, the style sheet lets it say what the machine is doing.
   const error = h("p", { class: "error", role: "alert" });
   const clock = h("time", { "aria-hidden": "true" });
-  const display = h("div", { class: "display" }, error, clock);
+  const slot = h("i", { class: "slot", "aria-hidden": "true" }, h("i"));
+  const display = h("div", { class: "display" }, slot, error, clock);
   const tick = () => (clock.textContent = hours.format());
   tick();
   const ticking = setInterval(() => (display.isConnected ? tick() : clearInterval(ticking)), 5000);
@@ -38,21 +42,25 @@ export function signInForm({ done, wrong }) {
     event?.preventDefault();
     button.setAttribute("aria-busy", "true");
     error.textContent = "";
+    checking();
     try {
       await work();
     } catch (problem) {
       error.textContent = problem.status === 401 ? form.dataset.wrong : problem.message;
       form.querySelector("input:not([hidden])")?.select();
-      wrong();
+      refused({ stay: Boolean(form.elements.code) });
     } finally {
       button.removeAttribute("aria-busy");
     }
   };
   // One handler at a time, because the form changes its content between the steps.
   let submit;
+  let ways = {};
   form.addEventListener("submit", (event) => submit(event));
 
-  function askPassword(ways) {
+  function askPassword(now) {
+    ways = now;
+    error.textContent = "";
     const email = ways.email && h("input", { type: "email", name: "email", autocomplete: "username", required: true });
     const password = h("input", { type: "password", name: "password", autocomplete: "current-password", required: true });
     const button = h("button", { class: "key primary" }, face("Sign in"));
@@ -60,11 +68,13 @@ export function signInForm({ done, wrong }) {
     submit = busy(button, async () => {
       const response = await postJson("/api/login", { email: email ? email.value : "", password: password.value });
       if (response.status === 204) return done();
-      askCode((await response.json()).ticket);
+      const { ticket } = await response.json();
+      step(() => askCode(ticket), true);
     });
     const passkey = ways.passkey && canPasskey() && key([icon("passkey"), "Use a passkey"], () => passkeyNow());
     const passkeyNow = busy(passkey, async () => {
       const { ticket, options } = await json(postJson("/api/login/passkey", {}));
+      waitForPasskey();
       const credential = await withPasskey("get", options);
       await postJson("/api/login/passkey/confirm", { ticket, credential });
       await done();
@@ -80,7 +90,7 @@ export function signInForm({ done, wrong }) {
   }
 
   function askCode(ticket) {
-    const code = h("input", { name: "code", autocomplete: "one-time-code", autocapitalize: "off", spellcheck: "false", required: true });
+    const code = h("input", { name: "code", autocomplete: "one-time-code", autocapitalize: "off", spellcheck: "false", required: true, oninput: () => showCode(code.value, "update") });
     const button = h("button", { class: "key primary" }, face("Continue"));
     form.dataset.wrong = "That code isn't right. Wait for the next one, then try again.";
     submit = busy(button, async () => {
@@ -91,17 +101,21 @@ export function signInForm({ done, wrong }) {
       display,
       h("label", {}, "Code from your app", code),
       h("p", { class: "hint" }, "No phone at hand? Type one of your recovery codes."),
-      h("div", { class: "buttons" }, button, key("Back", start)),
+      h("div", { class: "buttons" }, button, key("Back", () => step(() => askPassword(ways), false))),
     );
+    showCode("");
     code.focus();
   }
 
   /** Waits a moment for the ways to sign in, so that the form does not grow while it is being read. */
   async function start() {
-    const ways = json(call("GET", "/api/login")).catch(() => ({}));
-    askPassword((await Promise.race([ways, new Promise((late) => setTimeout(late, 400))])) ?? {});
-    const all = await ways;
-    if ((all.email || all.passkey) && !form.elements.email && !form.elements.password?.value) askPassword(all);
+    const answer = json(call("GET", "/api/login")).catch(() => ({}));
+    askPassword((await Promise.race([answer, new Promise((late) => setTimeout(late, 400))])) ?? {});
+    const late = await answer;
+    if ((late.email && !ways.email) || (late.passkey && !ways.passkey)) {
+      if (form.elements.password?.value === "") askPassword(late);
+      ways = late;
+    }
   }
   start();
   return form;
