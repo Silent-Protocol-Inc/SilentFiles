@@ -59,7 +59,10 @@ async function connect(kind) {
 }
 
 async function files(kind) {
-  const top = `.servers/${kind.toUpperCase()}`;
+  const home = `.servers/${kind.toUpperCase()}`;
+  const top = `${home}/run ${Date.now()}`; // The test servers keep what earlier runs left.
+  const made = await json("PUT", `/api/folder?path=${encodeURIComponent(top)}`);
+  assert.ok(made.ok, `Creating a folder answered ${made.status}: ${await made.text()}`);
   const odd = "Kopi & teh #1 100% (naïve) 日本.txt";
   const first = await put(`${top}/${odd}`, "first");
   assert.ok(first.ok, `Saving a new file answered ${first.status}: ${await first.text()}`);
@@ -118,10 +121,11 @@ async function files(kind) {
     const answer = await put(path, "x");
     assert.ok(answer.status >= 400 && answer.status < 500, `${JSON.stringify(path)} answered ${answer.status}`);
   }
-  const trash = await json("POST", "/api/trash", { path: `${top}/box` });
+  const trash = await send(`/api/trash?path=${encodeURIComponent(`${top}/box`)}`, { method: "POST" });
   assert.match(await trash.text(), /no trash/);
   for (const path of ["box", "tree"]) await expect(send(`/api/item?path=${encodeURIComponent(`${top}/${path}`)}`, { method: "DELETE" }), 204);
   assert.ok(!(await names(top)).includes("box"));
+  await expect(send(`/api/item?path=${encodeURIComponent(top)}`, { method: "DELETE" }), 204);
 }
 
 /** The same through the page: connect, look around, remove. */
@@ -130,7 +134,7 @@ async function page() {
   const view = await (await browser.newContext({ baseURL: server.url, viewport: { width: 1280, height: 800 } })).newPage();
   const wrong = [];
   view.on("pageerror", (e) => wrong.push(e.message));
-  const shot = (name) => process.env.SHOTS && view.screenshot({ path: `${process.env.SHOTS}/servers-${name}.png` });
+  const shot = async (name) => process.env.SHOTS && (await view.waitForTimeout(700), await view.screenshot({ path: `${process.env.SHOTS}/servers-${name}.png` }));
   await view.goto("/servers");
   await view.getByLabel("Password").first().fill(server.password);
   await view.getByRole("button", { name: "Sign in", exact: true }).click();

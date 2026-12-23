@@ -28,6 +28,7 @@ chmod 600 /tmp/key.pem
 cat > /tmp/proftpd.conf <<'CONF'
 ModulePath /usr/lib/proftpd
 LoadModule mod_xfer.c
+LoadModule mod_ls.c
 LoadModule mod_tls.c
 ServerName test
 ServerType standalone
