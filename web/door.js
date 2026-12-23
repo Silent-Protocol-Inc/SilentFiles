@@ -145,7 +145,7 @@ export async function dive(screen, draw) {
   const [w, high] = [innerWidth, innerHeight];
   // The glass is rounded and has a dark rim, so only its middle may fill the view.
   const zoom = Math.max(w / width, high / height) / 0.66;
-  const [x, y] = [left + widthigh / 2, top + height / 2];
+  const [x, y] = [left + width / 2, top + height / 2];
   const flash = h("div", { class: "flash", "aria-hidden": "true" });
   root.dataset.diving = "";
   const change = document.startViewTransition(() => {
