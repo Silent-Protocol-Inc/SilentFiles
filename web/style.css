@@ -905,13 +905,15 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 /* Between pages: the pressed name travels, the sheet follows its direction, the television stays put */
 ::view-transition { pointer-events: none; }
 /* Into the television: only two whole pictures, moved by door.js */
-[data-diving] :not(.flash) { view-transition-name: none !important; }
+[data-diving] :not(.flash, .scan) { view-transition-name: none !important; }
+/* The picture of a tube over the page: scan lines, a brighter band, a green cast */
+.scan { position: fixed; inset: 0 0 -14%; z-index: 98; pointer-events: none; background: linear-gradient(transparent 22%, rgb(200 255 235 / .13) 34%, transparent 47%), repeating-linear-gradient(rgb(0 0 0 / .5) 0 1.5px, transparent 1.5px 4px), repeating-linear-gradient(90deg, rgb(255 60 60 / .07) 0 2px, rgb(60 255 120 / .07) 2px 4px, rgb(80 120 255 / .07) 4px 6px), rgb(20 90 70 / .16); view-transition-name: scan; }
 .flash { position: fixed; inset: 0; z-index: 99; pointer-events: none; background: repeating-linear-gradient(transparent 0 2px, rgb(120 200 210 / .16) 2px 4px), #f7fffb; view-transition-name: flash; }
 [data-diving]::view-transition-image-pair(*) { isolation: auto; }
 [data-diving]::view-transition-group(*) { animation: none; }
-[data-diving]::view-transition-new(flash) { animation: none; mix-blend-mode: normal; transform-origin: 0 0; }
+[data-diving]::view-transition-new(flash), [data-diving]::view-transition-new(scan) { animation: none; mix-blend-mode: normal; transform-origin: 0 0; }
 [data-diving]::view-transition-old(root), [data-diving]::view-transition-new(root) { animation: none; mix-blend-mode: normal; transform-origin: 0 0; }
-[data-diving]::view-transition { background: #050706; }
+[data-diving]::view-transition { background: #000; }
 ::view-transition-group(*) { animation-duration: 300ms; animation-timing-function: var(--ease); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
 ::view-transition-group(opened) { z-index: 2; }

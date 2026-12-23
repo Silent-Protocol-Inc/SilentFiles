@@ -127,68 +127,70 @@ const between = (at, from, to) => Math.min(1, Math.max(0, (at - from) / (to - fr
 
 // The flight into the screen, in milliseconds
 const INSIDE = 660; // Nothing of the television is left in view.
-const LINE = 850; // The picture has collapsed into a line.
-const OPEN = 900; // The next picture opens out of it.
-const DONE = 1240;
-/** How far the picture tears sideways, as a part of its width, and until when */
-const TEARS = [[690, 0.012], [715, -0.03], [740, 0.018], [765, 0], [OPEN, 0], [930, -0.022], [960, 0.014], [990, -0.006]];
-const tear = (at) => (at < INSIDE ? 0 : (TEARS.find(([until]) => at < until)?.[1] ?? 0));
+const BLACK = 730; // The tube is dark.
+const SPARK = 820; // A white line shoots out sideways from the middle.
+const OPEN = 910; // It tears open, with the new page behind it.
+const CLEAR = 1240; // From here on the scan lines fade.
+const DONE = 1700;
+/** How far the picture is torn sideways, as a part of its width, and until when */
+const TEARS = [[SPARK, 0], [850, 0.05], [880, -0.03], [OPEN, 0.015], [940, -0.03], [975, 0.02], [1010, -0.01], [1130, 0], [1160, 0.006]];
+const tear = (at) => TEARS.find(([until]) => at < until)?.[1] ?? 0;
+/** How high the white stands while it tears open: in jerks, as a tube finds its picture */
+const HEIGHTS = [[OPEN, 0.006], [935, 0.16], [960, 0.09], [990, 0.55]];
+const height = (at) => HEIGHTS.find(([until]) => at < until)?.[1] ?? 1;
 
 /**
- * Flies into the screen of the television until its frame is out of view. Then the tube switches: the picture tears,
- * collapses into a white line, and the new page, put in place by `draw`, opens out of that line. There is one flash.
+ * Flies into the screen of the television until its frame is out of view. Then the tube switches: black, a white line
+ * that tears open, and the new page, put in place by `draw`, behind scan lines that clear. There is one flash.
  */
 export async function dive(screen, draw) {
   if (isCalm() || !document.startViewTransition || !screen.offsetWidth) return draw();
   const root = document.documentElement;
-  const { left, top, width, height } = screen.getBoundingClientRect();
+  const { left, top, width, height: tall } = screen.getBoundingClientRect();
   const [w, high] = [innerWidth, innerHeight];
   // The glass is rounded and has a dark rim, so only its middle may fill the view.
-  const zoom = Math.max(w / width, high / height) / 0.66;
-  const [x, y] = [left + width / 2, top + height / 2];
-  const flash = h("div", { class: "flash", "aria-hidden": "true" });
+  const zoom = Math.max(w / width, high / tall) / 0.66;
+  const [x, y] = [left + width / 2, top + tall / 2];
+  const layers = ["scan", "flash"].map((name) => h("div", { class: name, "aria-hidden": "true" }));
   root.dataset.diving = "";
   const change = document.startViewTransition(() => {
     draw();
-    document.body.append(flash);
+    document.body.append(...layers);
   });
   const skip = () => change.skipTransition();
   const events = ["pointerdown", "keydown"];
   try {
     await change.ready;
     play("dive");
-    const [old, next, white] = [[], [], []];
+    const [old, next, white, scan] = [[], [], [], []];
     const steps = Math.round((DONE / 1000) * 60);
     for (let i = 0; i <= steps; i++) {
       const at = (i / steps) * DONE;
-      // It pulls harder and harder, and is still moving when the tube switches.
-      const t = Math.min(at / INSIDE, 1);
-      const scale = zoom ** (t ** 2.1 + 0.12 * between(at, INSIDE, LINE));
+      // It pulls harder and harder, and is still moving when the tube goes dark.
+      const scale = zoom ** (Math.min(at / INSIDE, 1) ** 2.1 + 0.1 * between(at, INSIDE, BLACK));
       const way = Math.min(1, (scale - 1) / (zoom - 1));
       const [cx, cy] = [x + way * (w / 2 - x), y + way * (high / 2 - y)];
-      const shut = Math.max(0.004, 1 - between(at, 750, LINE) ** 0.6);
-      const middle = (from) => high / 2 + shut * (from - high / 2);
-      old.push({
-        transform: `matrix(${scale}, 0, 0, ${scale * shut}, ${cx - scale * x + tear(at) * w}, ${middle(cy - scale * y)})`,
-        filter: `brightness(${1 + 5 * between(at, INSIDE, LINE)})`,
-        opacity: at < OPEN ? 1 : 0,
-      });
-      const wide = Math.max(0.004, 1 - (1 - between(at, OPEN, 1060)) ** 4);
+      old.push({ transform: `matrix(${scale}, 0, 0, ${scale}, ${cx - scale * x}, ${cy - scale * y})`, opacity: 1 - between(at, INSIDE - 30, BLACK) });
+      const open = height(at);
+      // The page settles from slightly too large and too bright.
+      const large = 1 + 0.025 * (1 - between(at, OPEN, CLEAR)) ** 3;
       next.push({
-        transform: `matrix(1, 0, 0, ${wide}, ${tear(at) * w}, ${(high / 2) * (1 - wide)})`,
-        filter: `brightness(${1 + 2 * (1 - between(at, OPEN, DONE)) ** 2})`,
+        transform: `matrix(${large}, 0, 0, ${large * open}, ${(w / 2) * (1 - large) + tear(at) * w}, ${(high / 2) * (1 - large * open)})`,
+        filter: `brightness(${1 + 1.8 * (1 - between(at, OPEN, CLEAR)) ** 2}) saturate(${1 + 0.8 * (1 - between(at, OPEN, DONE))})`,
         opacity: at < OPEN ? 0 : 1,
       });
-      // The white follows the picture as it shuts, stays as a line, and opens with the next picture.
-      const tall = at < OPEN ? shut : wide;
+      const wide = 1 - (1 - between(at, SPARK, OPEN - 20)) ** 3;
       white.push({
-        transform: `matrix(1, 0, 0, ${tall}, 0, ${(high / 2) * (1 - tall)})`,
-        opacity: at < OPEN ? between(at, 730, 830) : (1 - between(at, 940, DONE)) ** 2,
+        transform: `matrix(${wide}, 0, 0, ${open}, ${(w / 2) * (1 - wide) + tear(at) * w}, ${(high / 2) * (1 - open)})`,
+        opacity: at < SPARK ? 0 : (1 - between(at, 965, 1120)) ** 1.5,
       });
+      // The scan lines roll slowly while they fade.
+      scan.push({ transform: `translateY(${-high * 0.12 * between(at, OPEN, DONE)}px)`, opacity: at < OPEN ? 0 : (1 - between(at, CLEAR, DONE)) ** 1.6 });
     }
     const run = (frames, layer) => root.animate(frames, { duration: DONE, fill: "both", pseudoElement: `::view-transition-${layer}` });
     run(old, "old(root)");
     run(next, "new(root)");
+    run(scan, "new(scan)");
     run(white, "new(flash)");
     events.forEach((event) => addEventListener(event, skip, { once: true, capture: true }));
     await change.finished;
@@ -196,7 +198,7 @@ export async function dive(screen, draw) {
     // Left out by the browser, for example in a hidden tab. The new page is there all the same.
   } finally {
     events.forEach((event) => removeEventListener(event, skip, { capture: true }));
-    flash.remove();
+    layers.forEach((layer) => layer.remove());
     delete root.dataset.diving;
   }
 }

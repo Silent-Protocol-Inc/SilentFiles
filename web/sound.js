@@ -147,15 +147,16 @@ const SOUNDS = {
     scrape(0, 0.022, 3100, 1900, 0.5);
     scrape(0.028, 0.014, 4300, 3500, 0.26);
   },
-  /** Into the screen: a rising rush, the tube cracks and whistles down to its line, and the next picture bursts on. */
+  /** Into the screen: a rising rush that stops dead in the black, the crack of the line, a burst of snow that dies away. */
   dive() {
     scrape(0, 0.7, 160, 2400, 0.17, 0.7);
     note(0, 0.7, 70, 0.09, 190);
-    scrape(0.67, 0.11, 5200, 3000, 0.13, 0.5);
-    knock(0.75, 0.12, 240, 45, 0.3);
-    note(0.76, 0.14, 1900, 0.035, 300);
-    scrape(0.9, 0.26, 6000, 900, 0.15, 0.5);
-    knock(0.9, 0.16, 130, 48, 0.26);
+    knock(0.69, 0.1, 150, 40, 0.24);
+    scrape(0.82, 0.08, 7000, 3200, 0.16, 0.5);
+    knock(0.82, 0.07, 900, 120, 0.2);
+    scrape(0.91, 0.42, 5200, 1100, 0.15, 0.4);
+    knock(0.91, 0.18, 130, 46, 0.28);
+    note(0.95, 0.6, 118, 0.035, 116);
   },
   /** A small chain that settles */
   jingle() {
