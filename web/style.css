@@ -114,7 +114,7 @@ label { font-weight: 600; }
 
 /* The room */
 #app { height: 100dvh; }
-#app:not([data-pane]):has(.desk) { display: grid; grid-template-columns: clamp(23.5rem, 31vw, 29rem) minmax(0, 1fr); gap: clamp(1rem, 2.4vw, 2.5rem); padding: clamp(1rem, 2vw, 2rem); padding-bottom: 0; }
+#app:not([data-pane])[data-desk] { display: grid; grid-template-columns: clamp(23.5rem, 31vw, 29rem) minmax(0, 1fr); gap: clamp(1rem, 2.4vw, 2.5rem); padding: clamp(1rem, 2vw, 2rem); padding-bottom: 0; }
 /* The machine with the files: the shell of the television, a display above and one below, and a dark bay for the tabs and the sheet */
 .desk {
   position: relative; display: flex; flex-direction: column; gap: .5rem; min-width: 0; min-height: 0; margin-bottom: 1.375rem; padding: .625rem .875rem .75rem; border-radius: var(--round, 18px); color: var(--on-case);
@@ -428,11 +428,11 @@ label { font-weight: 600; }
 /* The steel eyelet that the last link goes through */
 .keychain .cassette::before { content: ""; position: absolute; z-index: 1; top: -.1875rem; left: 50%; width: .75rem; height: .5rem; border: 2px solid #101114; border-radius: 4px 4px 2px 2px; background: linear-gradient(#f0f2f4, #8a9098); translate: -50%; }
 /* The last rows can be scrolled out from under it. */
-body:has(.keychain) .sheet { padding-bottom: 9rem; }
+body[data-keychain] .sheet { padding-bottom: 9rem; }
 /* Beside a wide list there is room for both, so the selection bar stays down: padding would lift it. */
 @media (min-width: 64.01rem) {
-  body:has(.keychain) .sheet { padding-bottom: 0; }
-  body:has(.keychain) .sheet::after { content: ""; flex: none; height: 9rem; }
+  body[data-keychain] .sheet { padding-bottom: 0; }
+  body[data-keychain] .sheet::after { content: ""; flex: none; height: 9rem; }
 }
 .keychain .cassette::after { opacity: .6; }
 .keychain .written { display: none; }
@@ -463,7 +463,7 @@ body:has(.keychain) .sheet { padding-bottom: 9rem; }
 .route [hidden] { display: none; }
 .route dt { flex: none; width: 2.5rem; color: var(--muted); }
 .route dd { flex: 1; min-width: 0; margin: 0; }
-@media (max-width: 80rem) { body:has(#toast:not(:empty)) #uploads { translate: 0 -5rem; } }
+@media (max-width: 80rem) { body[data-toast] #uploads { translate: 0 -5rem; } }
 .sheet { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 0 clamp(1rem, 2.4vw, 2rem) max(1.5rem, env(safe-area-inset-bottom)); border-radius: 5px; background: var(--sheet); view-transition-name: sheet; }
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; padding: 1rem 0; }
 header h1 { width: fit-content; }
@@ -638,7 +638,7 @@ dialog label, .recorder label { display: grid; gap: .375rem; }
 #toast { left: 50%; translate: -50% 0; width: max-content; }
 #uploads { right: 1rem; width: 24rem; }
 /* The last rows can always be scrolled out from under a message */
-body:has(#toast:not(:empty)) .sheet { padding-bottom: 7rem; }
+body[data-toast] .sheet { padding-bottom: 7rem; }
 #toast:not(:empty), #uploads > div { border: 2px solid #101114; border-radius: 4px; background: #f5f2e9; color: #101114; box-shadow: 5px 5px 0 rgb(0 0 0 / .5); }
 #toast:not(:empty) { grid-auto-flow: column; align-items: center; padding: .25rem .25rem .25rem 1rem; }
 #toast p { overflow-wrap: anywhere; padding: .5rem 0; font-weight: 600; }
@@ -1059,11 +1059,11 @@ dialog code { overflow-wrap: anywhere; }
 .console input { font-family: var(--mono); }
 
 @media (max-width: 62rem) {
-  #app:not([data-pane]):has(.desk) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: .75rem; padding: .75rem .75rem 0; }
+  #app:not([data-pane])[data-desk] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: .75rem; padding: .75rem .75rem 0; }
   .desk .sheet { padding-inline: 1rem; }
   .station { width: 100%; }
-  #app:not([data-pane]):has(.desk) .case { display: grid; grid-template-columns: clamp(8rem, 40%, 15rem) minmax(0, 1fr); align-items: center; gap: .75rem; margin-bottom: 1.125rem; padding: .625rem; border-radius: 20px 20px 14px 14px; }
-  #app:not([data-pane]):has(.desk) .case::before, #app:not([data-pane]):has(.desk) .case::after { bottom: -17px; height: 8px; }
+  #app:not([data-pane])[data-desk] .case { display: grid; grid-template-columns: clamp(8rem, 40%, 15rem) minmax(0, 1fr); align-items: center; gap: .75rem; margin-bottom: 1.125rem; padding: .625rem; border-radius: 20px 20px 14px 14px; }
+  #app:not([data-pane])[data-desk] .case::before, #app:not([data-pane])[data-desk] .case::after { bottom: -17px; height: 8px; }
   .desk ~ *, .station .front { margin-top: 0; }
   .station .vcr :is(.keys, .knob), .deck .brand { display: none; }
   .station .vcr { padding: .375rem .5rem; }
@@ -1115,20 +1115,20 @@ dialog code { overflow-wrap: anywhere; }
 
 /* On a phone the television would take the room of the files */
 @media (max-width: 45rem) {
-  #app:not([data-pane]):has(.desk) { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 0; padding: max(.5rem, env(safe-area-inset-top)) 0 0; }
-  #app:not([data-pane]):has(.desk) .station { order: 1; }
-  #app:not([data-pane]):has(.desk) .case {
+  #app:not([data-pane])[data-desk] { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 0; padding: max(.5rem, env(safe-area-inset-top)) 0 0; }
+  #app:not([data-pane])[data-desk] .station { order: 1; }
+  #app:not([data-pane])[data-desk] .case {
     display: block; margin: 0; padding: .5rem .75rem max(.5rem, env(safe-area-inset-bottom)); border-radius: 0;
     box-shadow: inset 0 2px 0 #000, inset 0 5px 0 rgb(255 255 255 / .35);
   }
-  #app:has(.desk) .case::before, #app:has(.desk) .case::after { display: none; }
-  #app:has(.desk) .glass, #app[data-split] .glass { display: none !important; }
+  #app[data-desk] .case::before, #app[data-desk] .case::after { display: none; }
+  #app[data-desk] .glass, #app[data-split] .glass { display: none !important; }
   .station .vcr { display: none; }
-  #app:has(.desk) .front { display: grid; gap: .5rem; }
-  #app:has(.desk) .readout { grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; padding: .125rem .75rem .25rem; }
-  #app:has(.desk) .readout strong { min-height: 0; font-size: 1.125rem; }
-  #app:has(.desk) .readout span { min-height: 0; }
-  #app:has(.desk) .readout .counter { grid-area: auto; font-size: .8125rem; }
+  #app[data-desk] .front { display: grid; gap: .5rem; }
+  #app[data-desk] .readout { grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; padding: .125rem .75rem .25rem; }
+  #app[data-desk] .readout strong { min-height: 0; font-size: 1.125rem; }
+  #app[data-desk] .readout span { min-height: 0; }
+  #app[data-desk] .readout .counter { grid-area: auto; font-size: .8125rem; }
   .desk ~ *, .deck .split-key, .deck .leave, #app:not([data-file]) .deck .turn { display: none; }
   .deck .home { display: inline-flex; }
   /* On a phone the files get all the room: of the machine only the bay is left. */
@@ -1136,7 +1136,7 @@ dialog code { overflow-wrap: anywhere; }
   #app:is(:not([data-pane]), [data-phone]) .desk::before, #app:is(:not([data-pane]), [data-phone]) .desk > :is(.nameplate, .counts) { display: none; }
   #app:is(:not([data-pane]), [data-phone]) .drawer { padding: 0; border-radius: 0; background: var(--bg); box-shadow: none; }
   .sheet { border-radius: 5px 5px 0 0; }
-  body:has(.desk) #toast, body:has(.desk) #uploads { bottom: calc(7.25rem + env(safe-area-inset-bottom)); }
+  body[data-desk] #toast, body[data-desk] #uploads { bottom: calc(7.25rem + env(safe-area-inset-bottom)); }
   /* One pane at a time */
   [data-split] .panes { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
   [data-split] .pane { grid-area: 1 / 1 !important; }
@@ -1147,7 +1147,7 @@ dialog code { overflow-wrap: anywhere; }
    tube, the maker's name below it, and each display needs one line. The tube follows the height of the window, so the rack
    keeps its room. What never does anything here, two keys and the holes of the loudspeaker, is left out. */
 @media (min-width: 45.01rem) {
-  #app:is([data-set="medium"], [data-set="compact"], [data-set="micro"]):not([data-pane], [data-split]):has(.desk) {
+  #app:is([data-set="medium"], [data-set="compact"], [data-set="micro"]):not([data-pane], [data-split])[data-desk] {
     --keys: 6.25rem; /* Two keys side by side */
     --rest: 35rem; /* The height that everything but the tube takes, with a good part of the rack */
     --badge: 2.75rem;
@@ -1174,7 +1174,7 @@ dialog code { overflow-wrap: anywhere; }
 }
 /* The compact set: three keys side by side on a dark panel, the maker's mark as the ninth, and a handle to carry it by */
 @media (min-width: 45.01rem) {
-  #app[data-set="compact"]:not([data-pane], [data-split]):has(.desk) {
+  #app[data-set="compact"]:not([data-pane], [data-split])[data-desk] {
     --keys: 10.25rem;
     --rest: 27.5rem;
     --badge: 0rem;
@@ -1189,7 +1189,7 @@ dialog code { overflow-wrap: anywhere; }
 }
 /* The micro set: a tube as high as two rows of keys, and one display. It has no recorder; a film brings its own. */
 @media (min-width: 45.01rem) {
-  #app[data-set="micro"]:not([data-pane], [data-split]):has(.desk) {
+  #app[data-set="micro"]:not([data-pane], [data-split])[data-desk] {
     --tube: 8.75rem;
     --badge: 0rem;
     .case { padding: .75rem .75rem .625rem; border-radius: 20px 20px 14px 14px; }
@@ -1200,8 +1200,8 @@ dialog code { overflow-wrap: anywhere; }
 }
 /* The big set and the large one: as large as the height allows. Where no good part of the rack is left, it is a stand that shows only the storage. */
 @media (min-width: 62.01rem) {
-  #app[data-set="big"]:not([data-pane], [data-split]):has(.desk) { grid-template-columns: clamp(23.5rem, min(38vw, (100dvh - 26.5rem) * 4 / 3 + 2rem), 29rem) minmax(0, 1fr); }
-  #app[data-set="large"]:not([data-pane], [data-split]):has(.desk) {
+  #app[data-set="big"]:not([data-pane], [data-split])[data-desk] { grid-template-columns: clamp(23.5rem, min(38vw, (100dvh - 26.5rem) * 4 / 3 + 2rem), 29rem) minmax(0, 1fr); }
+  #app[data-set="large"]:not([data-pane], [data-split])[data-desk] {
     grid-template-columns: clamp(23.5rem, min(40vw, (100dvh - 27.5rem) * 4 / 3 + 2rem), 36rem) minmax(0, 1fr);
     .vcr { --tape: 1.75rem; }
   }
@@ -1215,13 +1215,13 @@ dialog code { overflow-wrap: anywhere; }
 @media (min-width: 45.01rem) { #app:not([data-split], [data-set="slim"]) .set-key { display: inline-flex; } }
 /* A tablet held upright: the rack stands beside the television, unless a file needs the room. */
 @media (min-width: 45.01rem) and (max-width: 62rem) and (min-height: 56rem) {
-  #app:not([data-pane], [data-split], [data-file]):has(.desk) .station { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1.125rem; }
-  #app:not([data-pane], [data-split], [data-file]):has(.desk) .case { margin: 0; }
-  #app:not([data-pane], [data-split], [data-file]):has(.desk) .rack { display: flex; height: 0; min-height: 100%; margin: 0; }
-  #app[data-file]:not([data-pane], [data-split]):has(.desk) .deck { grid-area: auto; display: flex; }
-  #app[data-file]:not([data-pane], [data-split]):has(.desk) :is(.vcr, .rack) { display: none; }
+  #app:not([data-pane], [data-split], [data-file])[data-desk] .station { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1.125rem; }
+  #app:not([data-pane], [data-split], [data-file])[data-desk] .case { margin: 0; }
+  #app:not([data-pane], [data-split], [data-file])[data-desk] .rack { display: flex; height: 0; min-height: 100%; margin: 0; }
+  #app[data-file]:not([data-pane], [data-split])[data-desk] .deck { grid-area: auto; display: flex; }
+  #app[data-file]:not([data-pane], [data-split])[data-desk] :is(.vcr, .rack) { display: none; }
 }
-@media (max-height: 30rem) and (min-width: 45.01rem) { #app:not([data-pane]):has(.desk) { overflow-y: auto; } }
+@media (max-height: 30rem) and (min-width: 45.01rem) { #app:not([data-pane])[data-desk] { overflow-y: auto; } }
 @media (hover: hover) {
   .key:not(:disabled):hover .face { background-image: linear-gradient(color-mix(in srgb, currentColor 9%, transparent) 0 0); }
   .key.primary:not(:disabled):hover .face { background-image: linear-gradient(rgb(255 255 255 / .28) 0 0); }

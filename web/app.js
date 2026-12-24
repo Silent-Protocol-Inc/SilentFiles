@@ -58,6 +58,12 @@ function furnish() {
   if (app.querySelector(".desk")) return;
   const desk = terminal(shell ? undefined : gauge);
   app.replaceChildren(...(shell ? [desk] : [station(), panes.furnish(desk)]));
+  furnished(true);
+}
+
+/** Marks for the style sheet. `:has(.desk)` would make the browser style the whole page again for every new element. */
+function furnished(on) {
+  for (const node of [app, document.body]) node.toggleAttribute("data-desk", on);
 }
 
 function named(title) {
@@ -116,7 +122,7 @@ async function show(path, direction) {
       const changed = JSON.stringify(fresh) !== JSON.stringify(listing);
       if (here === now && changed && !app.querySelector("tr:has(input:checked), .search:is(:focus, :not(:placeholder-shown))")) {
         setSheet(path, folderSheet(path, fresh.entries));
-      }
+      } else if (!changed) now.list = listings.get(path);
     }
   } catch (problem) {
     if (!(problem instanceof Problem)) throw problem;
@@ -136,6 +142,12 @@ let shown;
 
 /** Puts a new sheet on the desk. The name that was pressed travels to where it is needed next. */
 async function setSheet(path, children, direction, back) {
+  if (!direction && [children].flat().some((node) => node.matches?.(".rows")) && app.querySelector(".sheet .rows")) {
+    // The list was built in this turn. Placing it is as much work again, so the browser may draw in between.
+    const now = here;
+    await new Promise((done) => setTimeout(done));
+    if (here !== now) return;
+  }
   const draw = () => {
     if (here.live !== shown) shown?.close();
     shown = here.live;
@@ -143,6 +155,7 @@ async function setSheet(path, children, direction, back) {
     const sheet = h("main", { class: "sheet", "data-of": here.page ? "page" : path }, crumbs(path), children);
     const place = () => {
       bay.replaceChildren(tabs.tabStrip({ go: visit, add: addMenu }), sheet);
+      here.list = listings.get(path);
       if (!sheet.querySelector(".rows")) tell(here.file ? "1 record open" : sheet.querySelector("h1")?.textContent);
     };
     if (!direction && !here.page && old?.dataset.of === path && old.querySelector(".rows, .fresh") && sheet.querySelector(".fresh")) {
@@ -198,7 +211,8 @@ document.addEventListener("click", (event) => {
 for (const type of ["pointerover", "pointerdown", "focusin"]) {
   document.addEventListener(type, (event) => {
     const link = event.target.closest?.("a[data-path]");
-    if (link) load(link.dataset.path).catch(() => {});
+    // A row that waits to be replaced may name a file that is gone.
+    if (link && (!link.closest(".rows") || here.list === listings.get(here.path))) load(link.dataset.path).catch(() => {});
   });
 }
 const PAGES = {
@@ -1527,7 +1541,11 @@ async function eraseNow(items) {
 
 function hideRows(items) {
   const paths = new Set(items.map((item) => item.path));
-  for (const link of app.querySelectorAll("tbody a[data-path]")) if (paths.has(link.dataset.path)) leave(link.closest("tr"));
+  for (const row of app.querySelectorAll("tbody tr[data-path]")) {
+    if (!paths.has(row.dataset.path)) continue;
+    row.inert = true; // Its file is about to be gone: no press and no look ahead any more.
+    leave(row);
+  }
 }
 
 function leave(row) {
@@ -1659,12 +1677,13 @@ function showSignIn(known) {
       const program = await picture;
       if (program) tube.show(program);
       if (!isCalm()) await new Promise((done) => setTimeout(done, 260)); // The set finds the channel first.
-      await dive(glass, () => (app.replaceChildren(), open()));
+      await dive(glass, () => (app.replaceChildren(), furnished(false), open()));
     },
   });
   shown = undefined;
   app.removeAttribute("data-split");
   app.replaceChildren(door.node);
+  furnished(false);
   app.removeAttribute("data-file");
   door.focus();
 }

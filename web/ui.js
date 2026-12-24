@@ -3,6 +3,10 @@ import { SINK, face, gone, h, iconButton, isCalm, key, plain } from "./dom.js";
 import { play } from "./sound.js";
 
 const toastArea = document.getElementById("toast");
+// Marks for the style sheet: a message or the keychain is on the page, so the sheet leaves room for it. The same rule with
+// `:has()` would make the browser style the whole page again for every new element.
+for (const [area, mark, query] of [[toastArea, "data-toast", "*"], [document.getElementById("uploads"), "data-keychain", ".keychain"]])
+  new MutationObserver(() => document.body.toggleAttribute(mark, [...area.children].some((child) => child.matches(query)))).observe(area, { childList: true });
 
 /** Shows something next to the key that was pressed, or at a point {x, y}, until the next press elsewhere. */
 // A right-click menu opens while the button is still down. Letting go would count as a press outside and close it.

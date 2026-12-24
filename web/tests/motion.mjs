@@ -108,7 +108,7 @@ async function pass() {
       "selecting": async () => {
         await page.getByRole("button", { name: "Select", exact: true }).click();
         for (const file of ["aa.wav", "ab.wav", "main.rs"]) await link(file).click();
-        await page.getByText("3 selected").waitFor();
+        await page.locator(".chosen").getByText("3 selected").waitFor();
       },
       "putting them back": async () => page.getByRole("button", { name: "Select", exact: true }).click(),
       "uploading": async () => {
