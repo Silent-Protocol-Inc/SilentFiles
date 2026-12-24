@@ -29,5 +29,5 @@ The first version.
   the date.
 - **Archive machine** around the files, in the shell of the television: a display with the connection, tabs as index
   dividers, a slot for every record, and a display that counts records, selection and size.
-- **Looks**: five themes, sounds computed in the browser without recordings, and a calm mode with less movement.
+- **Looks**: five themes, sounds computed in the browser without recordings, with a switch and a volume for each object, and a calm mode with less movement.
 - **Runs on** Linux, macOS, Windows, Termux and Docker, with a one-line install.

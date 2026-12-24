@@ -1,20 +1,16 @@
 // Decides which sound plays when, and how loud. The sounds themselves are computed in foley.js: a worker prepares them, so
 // a press never waits for one.
-import { RATE, familyOf, loops, names, render, takesOf } from "./foley.js";
+import { RATE, familyOf, loops, names, objectOf, render, takesOf } from "./foley.js";
 import { onSettings, setting } from "./settings.js";
 
-const LEVELS = { off: 0, quiet: 0.25, normal: 0.6, loud: 1 };
-/** Of each family: the switch in the settings, and what is left of it while music or a film plays. A key pressed stays clear. */
-const FAMILIES = {
-  controls: ["controls", 0.6],
-  hardware: ["hardware", 0.35],
-  transport: ["hardware", 0.6],
-  accessory: ["hardware", 0.3],
-  work: ["work", 0.35],
-  alerts: ["alerts", 0.6],
-  static: ["static", 0.35],
-  ambience: ["hiss", 0.25],
-};
+/** The main volume. In the middle everything is as loud as it was made to be; the ear wants more than twice of that for "loud". */
+const main = () => (setting("sound") ? 0.6 * (setting("volume") / 50) ** 1.4 : 0);
+/** That of one object, on top of it. With both all the way up, the eight loudest sounds together still stay clean. */
+const ofObject = (volume) => (volume > 50 ? 1 + (volume - 50) / 90 : volume / 50);
+/** What is left of each family while music or a film plays. A key pressed stays clear. */
+const UNDER = { controls: 0.6, hardware: 0.35, transport: 0.6, accessory: 0.3, work: 0.35, alerts: 0.6, static: 0.35, ambience: 0.25 };
+/** Played in the settings when the volume of an object was changed */
+const SAMPLES = { sound: "load", controls: "key", tv: "channel", recorder: "vhsEject", player: "roll", rack: "take", slides: "slideIn", search: "found", work: "copyEnd", alerts: "restore" };
 const MOST = 8; // Sounds at the same time
 const FAINT = new Set(["over", "turn", "slot", "pick", "channel", "pull", "push", "charmSwing", "micro", "letter"]); // Left out first when it gets crowded
 /** The same sound again within this many seconds is left out. */
@@ -22,7 +18,7 @@ const PAUSES = { error: 0.4, turn: 0.045, glitch: 0.6, pull: 0.07, push: 0.07, s
 
 let context;
 let out;
-let buses; // One gain for each family
+const buses = new Map(); // One gain for each family of each object
 const takes = new Map(); // name → samples of each take, then buffers
 const voices = new Map(); // What silences it → name
 const lastAt = new Map();
@@ -35,7 +31,7 @@ let heardAt = -9; // When any sound was last started
 let worker;
 /** Asks for every sound, the frequent ones first. A pane asks only for what it needs. */
 function prepareAll() {
-  if (worker || !LEVELS[setting("sound")]) return;
+  if (worker || !main()) return;
   worker = new Worker(new URL("foley-worker.js", import.meta.url), { type: "module" });
   worker.onmessage = ({ data: [name, take, samples] }) => {
     store(name, take, samples);
@@ -69,15 +65,13 @@ const LONG = /^(vhsIn|thread|warm|dive|dark|static|.*Run)$/; // Too much to comp
 
 /** Opening the sound of the computer takes a while, so it happens before the first press needs it. */
 function prepare() {
-  if (!LEVELS[setting("sound")] || !window.AudioContext) return;
+  if (!main() || !window.AudioContext) return;
   prepareAll();
   if (context) return;
   context = new AudioContext({ latencyHint: "interactive" });
   context.addEventListener("statechange", air);
   out = context.createGain();
-  out.gain.value = LEVELS[setting("sound")];
-  buses = Object.fromEntries(Object.keys(FAMILIES).map((family) => [family, context.createGain()]));
-  for (const [family, bus] of Object.entries(buses)) bus.gain.value = share(family), bus.connect(out);
+  out.gain.value = main();
   const limit = context.createDynamicsCompressor();
   out.connect(limit).connect(context.destination);
 }
@@ -86,21 +80,37 @@ function prepare() {
 /** Browsers allow sound only after the first press on the page. Safari also has a state "interrupted" that needs waking. */
 function wake() {
   prepare();
-  if (context && context.state !== "running" && LEVELS[setting("sound")] && !document.hidden) context.resume().catch(() => {});
+  if (context && context.state !== "running" && main() && !document.hidden) context.resume().catch(() => {});
 }
 for (const type of ["pointerdown", "pointerup", "click", "keydown"]) addEventListener(type, wake, true);
 document.addEventListener("visibilitychange", () => (document.hidden ? context?.suspend() : context?.resume()));
 
-const ready = () => LEVELS[setting("sound")] && context?.state === "running";
+const ready = () => main() && context?.state === "running";
 
 // Music and films come first
 
 const playing = new Set();
-const share = (family) => (setting(FAMILIES[family][0]) ? (playing.size ? FAMILIES[family][1] : 1) : 0);
+/** Without an object it is a sample of the main volume. */
+const share = (family, object) => (object && !setting(object) ? 0 : (object ? ofObject(setting(`${object}Volume`)) : 1) * (playing.size ? UNDER[family] : 1));
+function busOf(family, object) {
+  const id = `${family} ${object}`;
+  if (!buses.has(id)) {
+    const gain = context.createGain();
+    gain.gain.value = share(family, object);
+    gain.connect(out);
+    buses.set(id, { gain, family, object });
+  }
+  return buses.get(id).gain;
+}
+/** Keys that several objects have belong to the one in use. */
+function owner(name) {
+  if (name !== "panel" && familyOf(name) !== "transport") return objectOf(name);
+  return document.querySelector(".viewer") ? "slides" : document.querySelector(".cinema") ? "recorder" : objectOf(name);
+}
 function balance() {
   if (!context) return;
-  out.gain.setTargetAtTime(LEVELS[setting("sound")], context.currentTime, 0.08);
-  for (const [family, bus] of Object.entries(buses)) bus.gain.setTargetAtTime(share(family), context.currentTime, 0.08);
+  out.gain.setTargetAtTime(main(), context.currentTime, 0.08);
+  for (const { gain, family, object } of buses.values()) gain.gain.setTargetAtTime(share(family, object), context.currentTime, 0.08);
   air();
 }
 
@@ -112,10 +122,10 @@ export function hushFor(player) {
 
 // Playing
 
-/** Plays a sound, `after` seconds from now, at a part of its `level`. Returns what silences it. */
-export function play(name, after = 0, level = 1) {
+/** Plays a sound of an `object`, `after` seconds from now, at a part of its `level`. Returns what silences it. */
+export function play(name, after = 0, level = 1, object = owner(name)) {
   const nothing = () => {};
-  if (!ready() || !share(familyOf(name))) return nothing;
+  if (!ready() || !share(familyOf(name), object)) return nothing;
   const now = context.currentTime;
   const at = now + after;
   if (at - (lastAt.get(name) ?? -9) < (PAUSES[name] ?? (/(Start|End)$/.test(name) ? 0.3 : 0.03))) return nothing;
@@ -135,7 +145,7 @@ export function play(name, after = 0, level = 1) {
   heardAt = now;
   const gain = context.createGain();
   gain.gain.value = level;
-  gain.connect(buses[familyOf(name)]);
+  gain.connect(busOf(familyOf(name), object));
   const source = context.createBufferSource();
   source.buffer = buffer;
   source.connect(gain);
@@ -157,7 +167,7 @@ function loop(name, level, rate = 1) {
   const at = context.currentTime;
   const gain = context.createGain();
   gain.gain.value = 0;
-  gain.connect(buses[familyOf(name)]);
+  gain.connect(busOf(familyOf(name), objectOf(name)));
   const source = context.createBufferSource();
   source.buffer = buffer;
   source.loop = true;
@@ -184,7 +194,7 @@ function loop(name, level, rate = 1) {
 let loudness = 0;
 let tube;
 function air() {
-  const level = ready() && setting("hiss") && hasPicture() ? loudness : 0;
+  const level = ready() && setting("tv") && setting("hiss") && hasPicture() ? loudness : 0;
   if (!level) {
     if (context) tube?.stop(0.12);
     tube = undefined;
@@ -198,7 +208,7 @@ export function television(level) {
 }
 
 const hasPicture = () => !["off", "standby"].includes(setting("signal"));
-const hasStatic = () => ready() && setting("static") && hasPicture();
+const hasStatic = () => ready() && setting("tv") && hasPicture();
 
 /**
  * Static for a change of the picture, called together with it. Whoever leafs through files fast hears less and less of it:
@@ -233,7 +243,7 @@ function govern() {
     engine.voice.stop(0.09);
     engine = undefined;
   }
-  if (!owner || !ready() || !share("work")) return;
+  if (!owner || !ready() || !setting("work")) return;
   if (!engine) {
     const voice = loop(`${owner.kind}Run`, 0.9, 0.35);
     if (!voice) return;
@@ -273,11 +283,12 @@ export function motor(kind, after = 0) {
   };
 }
 
-// A sample of the new volume
-addEventListener("change", (event) => {
-  if (event.target.name !== "sound" || event.target.value === "off") return;
+// A sample of the new volume, when a switch goes on or a slider is let go
+addEventListener("change", ({ target }) => {
+  const object = target.dataset.sounds;
+  if (!object || (target.type === "checkbox" && !target.checked)) return;
   wake();
-  context?.resume().then(() => play("load"));
+  context?.resume().then(() => play(SAMPLES[object], 0, 1, object === "sound" ? null : object));
 });
 
 onSettings(balance);
@@ -312,7 +323,7 @@ addEventListener("pointerdown", (event) => !event.button && press(event.target))
 // From the keyboard: a click without a pointer.
 addEventListener("click", (event) => !event.detail && press(event.target));
 addEventListener("change", ({ target }) => {
-  if (target.name === "sound") return;
+  if (target.dataset.sounds && target.checked) return; // Has a sample.
   if (target.matches("[type=radio], select")) play("detent");
   else if (!target.matches("[type=checkbox]")) return;
   else if (target.matches("[role=switch]")) play(target.checked ? "on" : "off");

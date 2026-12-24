@@ -107,7 +107,7 @@ export async function shelve({ cassette, item, paths, rowOf, clear }) {
       const next = rowOf(path);
       if (!next) continue;
       slideIn(next, 28, 130);
-      play("slot");
+      play("slot", 0, 1, "work");
       await new Promise((done) => setTimeout(done, 75));
     }
   } catch {

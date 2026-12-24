@@ -414,22 +414,19 @@ onSettings(() => {
   here.redraw?.();
 });
 
-/** The volume of the sounds, with the same four steps as in the settings. */
-const VOLUMES = ["off", "quiet", "normal", "loud"];
+/** The volume of all sounds, in ten steps and off. Turned step by step, or pressed for off and on. */
 let showKnob;
-/** Turned step by step, or pressed for the next one */
-const knob = h("button", { class: "knob", type: "button", onclick: () => choose({ sound: VOLUMES[(VOLUMES.indexOf(setting("sound")) + 1) % 4] }) }, h("i"));
+const knob = h("button", { class: "knob", type: "button", onclick: () => choose({ sound: !setting("sound") }) }, h("i"));
 onSettings(() => {
-  const at = VOLUMES.indexOf(setting("sound"));
-  knob.title = `Sounds: ${VOLUMES[at]}`;
+  knob.title = setting("sound") ? `Sounds: ${setting("volume")}%` : "Sounds: off";
   knob.setAttribute("aria-label", knob.title);
   showKnob?.();
 });
 showKnob = turnable(knob, {
-  steps: 3,
+  steps: 10,
   spread: 240,
-  at: () => VOLUMES.indexOf(setting("sound")),
-  to: (step) => (play("detent"), choose({ sound: VOLUMES[step] })),
+  at: () => (setting("sound") ? setting("volume") / 10 : 0),
+  to: (step) => (play("detent", 0, 1, "tv"), choose(step ? { sound: true, volume: step * 10 } : { sound: false })),
 });
 
 const slot = createSlot();

@@ -537,12 +537,12 @@ async function walk(name, part) {
         assert.notEqual(await cassette.evaluate((node) => getComputedStyle(node).transform), "none");
         await shot("cassette-out");
         await page.locator("h1").hover();
-        await page.evaluate(() => localStorage.setItem("silentfiles", JSON.stringify({ ...JSON.parse(localStorage.getItem("silentfiles")), sound: "off" })));
+        await page.evaluate(() => localStorage.setItem("silentfiles", JSON.stringify({ ...JSON.parse(localStorage.getItem("silentfiles")), sound: false })));
         await page.reload();
         await page.locator("h1").click();
         await cassette.hover();
         assert.equal(await sounds(), 0);
-        await page.evaluate(() => localStorage.setItem("silentfiles", JSON.stringify({ ...JSON.parse(localStorage.getItem("silentfiles")), sound: "normal" })));
+        await page.evaluate(() => localStorage.setItem("silentfiles", JSON.stringify({ ...JSON.parse(localStorage.getItem("silentfiles")), sound: true })));
         for (const { path } of recent) await rm(`${server.folder}/${path}`);
         await page.reload();
         await link("photo.png").waitFor();
@@ -1335,6 +1335,86 @@ async function walk(name, part) {
       await stranger.close();
     },
 
+    async mixer() {
+      // The switches and volumes of the sounds, by what is really played and how loud
+      await page.addInitScript(() => {
+        window.levels = [];
+        const { setTargetAtTime } = AudioParam.prototype;
+        AudioParam.prototype.setTargetAtTime = function (value, ...rest) {
+          window.levels.push(Math.round(value * 1000) / 1000);
+          return setTargetAtTime.call(this, value, ...rest);
+        };
+      });
+      await page.goto("/settings");
+      const desk = page.getByRole("group", { name: "Sounds" });
+      const on = (label) => desk.getByRole("switch", { name: label, exact: true });
+      const slider = (label) => desk.getByRole("slider", { name: `Volume: ${label}`, exact: true });
+      const OBJECTS = ["Buttons and menus", "Television", "Video recorder", "Cassette player and keychain", "Cassettes and rack", "Slide viewer", "File search", "Copying, moving and other work", "Results and warnings"];
+      for (const label of ["All sounds", ...OBJECTS]) {
+        assert.ok(await on(label).isChecked(), `${label} is on at first`);
+        assert.equal(await slider(label).inputValue(), "50");
+      }
+      await page.locator("h1").click(); // The first press wakes the sound of the browser.
+      await page.waitForTimeout(500);
+      /** What an action adds to the number of sounds, and the levels it sets */
+      const heard = async (act) => {
+        const before = await page.evaluate(() => ((window.levels = []), window.sounds));
+        await act();
+        await page.waitForTimeout(250);
+        return { count: (await sounds()) - before, levels: await page.evaluate(() => window.levels) };
+      };
+      const model = (label) => page.getByRole("radio", { name: label, exact: true }).click();
+
+      // The middle is as loud as ever, the top is louder. A sample follows.
+      const louder = await heard(() => slider("All sounds").fill("100"));
+      assert.ok(louder.levels.includes(1.583) && louder.count > 0, `louder: ${JSON.stringify(louder)}`);
+      assert.ok((await heard(() => slider("All sounds").fill("50"))).levels.includes(0.6));
+      await slider("All sounds").press("ArrowRight");
+      assert.equal(await slider("All sounds").getAttribute("aria-valuetext"), "55%");
+      await slider("All sounds").press("ArrowLeft");
+
+      // One object alone
+      assert.ok((await heard(() => model("Walnut"))).count > 0);
+      const muted = await heard(() => on("Buttons and menus").click());
+      assert.equal(muted.count, 0, "its own switch is silent");
+      assert.equal((await heard(() => model("Studio"))).count, 0, "buttons are off");
+      assert.ok(await slider("Buttons and menus").isDisabled() && !(await slider("Television").isDisabled()));
+      assert.ok((await heard(() => on("Slide viewer").click().then(() => on("Slide viewer").click()))).count > 0, "the others go on");
+      await heard(() => slider("Television").fill("40"));
+      const half = await heard(() => slider("Television").fill("25"));
+      assert.ok(half.count > 0 && half.levels.includes(0.5), `the television at half: ${JSON.stringify(half)}`);
+      if (name === "desktop") {
+        const key = page.getByRole("button", { name: "Next item" });
+        assert.ok((await heard(() => key.click())).count > 0);
+        await on("Television").click();
+        assert.equal((await heard(() => key.click())).count, 0, "the television is off");
+        await on("Television").click();
+      }
+      await shot("mixer");
+      await fits("mixer");
+
+      // Silent mode, kept after a reload
+      await on("All sounds").click();
+      for (const label of OBJECTS) assert.ok((await on(label).isDisabled()) && (await slider(label).isDisabled()), label);
+      await page.reload();
+      await desk.waitFor();
+      assert.ok(!(await on("All sounds").isChecked()));
+      assert.equal(await slider("Television").inputValue(), "25");
+      await page.locator("h1").click();
+      await page.waitForTimeout(300);
+      assert.equal((await heard(() => model("Classic"))).count, 0, "silent mode");
+      if (name === "desktop") {
+        // The knob of the television has the same volume, and the page follows it.
+        const knob = page.locator(".knob").first();
+        assert.equal(await knob.getAttribute("aria-label"), "Sounds: off");
+        await knob.press("Enter");
+        assert.ok(await on("All sounds").isChecked());
+        await knob.hover();
+        await page.mouse.wheel(0, -100);
+        await page.waitForFunction(() => document.querySelector(".knob").title === "Sounds: 60%");
+        assert.equal(await slider("All sounds").inputValue(), "60");
+      } else assert.ok((await heard(() => on("All sounds").click())).count > 0, "back with a sample");
+    },
     async machine() {
       // The lamp tells the truth: it goes out with the connection and comes back with it.
       const lamp = page.locator(".contact");
@@ -1634,7 +1714,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides", "mixer"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

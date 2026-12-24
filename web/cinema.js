@@ -253,7 +253,7 @@ export function openCinema(paths, at, { download, home, set }) {
         machine.animate({ transform: way.map((y) => `translateY(${innerHeight - y}px)`) }, timing),
         dim.animate({ opacity: down ? [0, 0, 1] : [1, 0, 0] }, timing),
       ];
-      cue(machine, delay, () => play("glide"));
+      cue(machine, delay, () => play("glide", 0, 1, "recorder"));
       return Promise.all(all.map((one) => one.finished)).then(() => down && all.forEach((one) => one.cancel()), () => {});
     }
 

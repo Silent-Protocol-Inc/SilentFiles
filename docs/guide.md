@@ -155,5 +155,7 @@ Every kind of work has its own motor: copying runs two reels, moving is faster, 
 or unwound. Only one motor is heard at a time, it gets quieter after a few seconds, and it stops when the work stops. While music
 or a film plays, all other sounds step back.
 
-Settings has the volume, a switch for each family of sounds, and a calm mode with less movement. SilentFiles also follows the
+**Settings, Appearance, Sounds** has a switch and a volume for all sounds, and the same for each object: only the television, only
+the cassette player, and so on. 50% is the start; 100% is louder. Off for all sounds is silent mode. The knob on the television
+turns the main volume, and a press on it switches the sounds off and on. There is also a calm mode with less movement. SilentFiles also follows the
 system setting for reduced motion.

@@ -54,23 +54,44 @@ Static is the voice of the set. It comes with a change of the picture, never wit
 - Selecting many files does not change the picture, so the television is silent. The tape that is pulled out of its slot has the `pull` of the rack, and going back in the `push`. Several at once sound once.
 - A burst ends the one before it. While only pointing, one comes at most every 0.28 seconds, and each in a row is quieter, down to 40%.
 
+## Objects and volumes
+
+**Settings, Appearance, Sounds** has one switch and one volume for everything, and below them the same for each object:
+
+| Object | In the settings |
+|---|---|
+| `controls` | Buttons and menus |
+| `tv` | Television, with its keys and its static |
+| `recorder` | Video recorder, and the keys of a film |
+| `player` | Cassette player and keychain |
+| `rack` | Cassettes and rack |
+| `slides` | Slide viewer |
+| `search` | File search |
+| `work` | Copying, moving and other work |
+| `alerts` | Results and warnings |
+
+- **50%** is where all of them start. The main volume goes up to about 2.6 times that, one object to about 1.6 times. With both
+  all the way up, the eight loudest sounds at once still stay below the limit.
+- Off for everything is silent mode. The knob of the television turns the main volume in steps of 10%, and a press switches it off and on.
+- A switch that goes on, or a slider that is let go, plays a sample of its object.
+- Two extras are off at first: the hiss while the television has no signal, and a tick while pointing at things.
+
+The choices are kept in this browser. In a tab that is not in view all sounds pause, music goes on.
+
 ## Families
 
-Each family has a switch in the settings under Appearance, next to the volume. The number is what stays of it under music or a film.
+A family tells how much of a sound stays under music or a film.
 
-| Family | Switch | Under music |
-|---|---|---|
-| `controls` | Buttons and menus | 60% |
-| `hardware` | Recorder, player, cassettes and keychain | 35% |
-| `transport` (keys of the player) | the same | 60% |
-| `accessory` (charm) | the same | 30% |
-| `work` | Copying, moving and other work | 35% |
-| `alerts` | Results and warnings | 60% |
-| `static` | Television static | 35% |
-| `ambience` | Hiss while the television has no signal, off at first | 25% |
-
-The knob on the television and the setting Sounds turn everything up, down or off. The choices are kept in this browser. In a tab
-that is not in view all sounds pause, music goes on.
+| Family | Under music |
+|---|---|
+| `controls` | 60% |
+| `hardware` | 35% |
+| `transport` (keys of the player) | 60% |
+| `accessory` (charm) | 30% |
+| `work` | 35% |
+| `alerts` | 60% |
+| `static` | 35% |
+| `ambience` | 25% |
 
 ## Change a sound
 
@@ -88,151 +109,151 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 
 ### Keys and choices
 
-| Sound | Heard when | Made of | Family | Length | Peak | Takes |
-|---|---|---|---|---|---|---|
-| `key` | Any key | keycap, hollow plastic shell | controls | 0.08 s | 0.24 | 5 |
-| `confirm` | The main key of a dialog | keycap, cabinet, steel catch | controls | 0.12 s | 0.32 | 4 |
-| `back` | Cancel, Close, Back | keycap, spring, hollow plastic shell | controls | 0.13 s | 0.20 | 3 |
-| `on` | Switch on | friction, steel catch, keycap | controls | 0.08 s | 0.24 | 3 |
-| `off` | Switch off | steel catch, keycap | controls | 0.09 s | 0.20 | 3 |
-| `tick` | Checkbox | relay, keycap | controls | 0.05 s | 0.17 | 4 |
-| `detent` | Tabs, single choices, lists of options | steel catch, hollow plastic shell | controls | 0.06 s | 0.18 | 5 |
-| `turn` | Sliders, twenty steps from end to end | relay | controls | 0.03 s | 0.07 | 5 |
-| `pick` | Selecting a row, opening a file | keycap, friction | controls | 0.05 s | 0.12 | 4 |
-| `open` | Opening a folder | steel catch, friction, hollow plastic shell | controls | 0.17 s | 0.22 | 3 |
-| `menu` | Menu or dialog opens | relay, hollow plastic shell | controls | 0.08 s | 0.12 | 3 |
-| `shut` | Menu or dialog closes without a key | hollow plastic shell, relay | controls | 0.08 s | 0.10 | 3 |
-| `grab` | Dragging starts | friction, steel catch, hollow plastic shell | controls | 0.09 s | 0.13 | 2 |
-| `drop` | Dropped on a folder | hollow plastic shell, cabinet | alerts | 0.16 s | 0.27 | 2 |
-| `reject` | Dropped where it can't go | cabinet, hollow plastic shell, friction | alerts | 0.18 s | 0.18 | 2 |
-| `done` | Something small worked | relay, steel catch, hollow plastic shell | alerts | 0.17 s | 0.20 | 3 |
-| `error` | Something failed | relay, mains hum, static, cabinet | alerts | 0.32 s | 0.20 | 2 |
-| `over` | Pointing at things. Now off unless switched on | relay | controls | 0.03 s | 0.03 | 3 |
+| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|---|
+| `key` | Any key | keycap, hollow plastic shell | controls | controls | 0.08 s | 0.24 | 5 |
+| `confirm` | The main key of a dialog | keycap, cabinet, steel catch | controls | controls | 0.12 s | 0.32 | 4 |
+| `back` | Cancel, Close, Back | keycap, spring, hollow plastic shell | controls | controls | 0.13 s | 0.20 | 3 |
+| `on` | Switch on | friction, steel catch, keycap | controls | controls | 0.08 s | 0.24 | 3 |
+| `off` | Switch off | steel catch, keycap | controls | controls | 0.09 s | 0.20 | 3 |
+| `tick` | Checkbox | relay, keycap | controls | controls | 0.05 s | 0.17 | 4 |
+| `detent` | Tabs, single choices, lists of options | steel catch, hollow plastic shell | controls | controls | 0.06 s | 0.18 | 5 |
+| `turn` | Sliders, twenty steps from end to end | relay | controls | controls | 0.03 s | 0.07 | 5 |
+| `pick` | Selecting a row, opening a file | keycap, friction | controls | controls | 0.05 s | 0.12 | 4 |
+| `open` | Opening a folder | steel catch, friction, hollow plastic shell | controls | controls | 0.17 s | 0.22 | 3 |
+| `menu` | Menu or dialog opens | relay, hollow plastic shell | controls | controls | 0.08 s | 0.12 | 3 |
+| `shut` | Menu or dialog closes without a key | hollow plastic shell, relay | controls | controls | 0.08 s | 0.10 | 3 |
+| `grab` | Dragging starts | friction, steel catch, hollow plastic shell | controls | controls | 0.09 s | 0.13 | 2 |
+| `drop` | Dropped on a folder | hollow plastic shell, cabinet | alerts | alerts | 0.16 s | 0.27 | 2 |
+| `reject` | Dropped where it can't go | cabinet, hollow plastic shell, friction | alerts | alerts | 0.18 s | 0.18 | 2 |
+| `done` | Something small worked | relay, steel catch, hollow plastic shell | alerts | alerts | 0.17 s | 0.20 | 3 |
+| `error` | Something failed | relay, mains hum, static, cabinet | alerts | alerts | 0.32 s | 0.20 | 2 |
+| `over` | Pointing at things. Now off unless switched on | relay | controls | controls | 0.03 s | 0.03 | 3 |
 
 ### Rack and keychain charm
 
-| Sound | Heard when | Made of | Family | Length | Peak | Takes |
-|---|---|---|---|---|---|---|
-| `pull` | A cassette comes out under the pointer | friction, hollow plastic shell | hardware | 0.20 s | 0.19 | 4 |
-| `push` | It goes back | friction, hollow plastic shell | hardware | 0.17 s | 0.16 | 4 |
-| `slot` | Scrolling the rack | hollow plastic shell | hardware | 0.05 s | 0.12 | 6 |
-| `rackSeat` | An item is pinned and reaches its slot | hollow plastic shell | hardware | 0.11 s | 0.16 | 3 |
-| `charmIn` | The charm appears | friction, chain, hollow plastic shell | accessory | 0.50 s | 0.09 | 3 |
-| `charmSwing` | It swings out | friction, chain, hollow plastic shell | accessory | 0.16 s | 0.05 | 5 |
-| `charm` | The charm is pressed | hollow plastic shell, friction, chain | accessory | 0.20 s | 0.11 | 4 |
+| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|---|
+| `pull` | A cassette comes out under the pointer | friction, hollow plastic shell | rack | hardware | 0.20 s | 0.19 | 4 |
+| `push` | It goes back | friction, hollow plastic shell | rack | hardware | 0.17 s | 0.16 | 4 |
+| `slot` | Scrolling the rack | hollow plastic shell | rack | hardware | 0.05 s | 0.12 | 6 |
+| `rackSeat` | An item is pinned and reaches its slot | hollow plastic shell | rack | hardware | 0.11 s | 0.16 | 3 |
+| `charmIn` | The charm appears | friction, chain, hollow plastic shell | player | accessory | 0.50 s | 0.09 | 3 |
+| `charmSwing` | It swings out | friction, chain, hollow plastic shell | player | accessory | 0.16 s | 0.05 | 5 |
+| `charm` | The charm is pressed | hollow plastic shell, friction, chain | player | accessory | 0.20 s | 0.11 | 4 |
 
 ### Cassette player and tape deck
 
-| Sound | Heard when | Made of | Family | Length | Peak | Takes |
-|---|---|---|---|---|---|---|
-| `dock` | The cassette lands in the player | friction, hollow plastic shell, cabinet, steel catch, spring | hardware | 0.21 s | 0.32 | 4 |
-| `walkey` | Keys of the player | keycap, hollow plastic shell, spring | transport | 0.10 s | 0.21 | 5 |
-| `mute` | Mute | relay, keycap | transport | 0.07 s | 0.12 | 2 |
-| `unmute` | Sound on again | keycap, relay | transport | 0.07 s | 0.13 | 2 |
-| `spot` | The position slider is let go | friction, keycap, steel catch | transport | 0.12 s | 0.13 | 3 |
-| `stow` | The player is put aside | keycap, hollow plastic shell, friction | hardware | 0.28 s | 0.12 | 2 |
-| `fetch` | The player comes back | friction, hollow plastic shell, cabinet | hardware | 0.42 s | 0.10 | 2 |
-| `latch` | The door opens, the old cassette leaves | steel catch, spring, hollow plastic shell, friction | hardware | 0.26 s | 0.25 | 3 |
-| `glide` | Tape deck: a cassette flies in | friction | work | 0.36 s | 0.05 | 3 |
-| `seat` | Tape deck: the cassette lands | hollow plastic shell, friction, spring | work | 0.16 s | 0.30 | 4 |
-| `door` | The door shuts, player and tape deck | hollow plastic shell, cabinet, steel catch | hardware | 0.16 s | 0.32 | 3 |
-| `roll` | Play goes down | hollow plastic shell, cabinet, steel catch, motor | hardware | 0.42 s | 0.34 | 2 |
-| `pause` | Pause | keycap, steel catch, motor | transport | 0.16 s | 0.22 | 3 |
-| `resume` | Play again | keycap, steel catch, motor | transport | 0.26 s | 0.24 | 3 |
-| `wind` | Forward 10 seconds | keycap, motor, friction, hollow plastic shell | transport | 0.34 s | 0.22 | 2 |
-| `rewind` | Back 10 seconds | keycap, motor, friction, hollow plastic shell | transport | 0.36 s | 0.22 | 2 |
-| `change` | Next or previous video | keycap, spring, motor, steel catch, hollow plastic shell | transport | 0.34 s | 0.26 | 2 |
-| `stop` | The player is closed | hollow plastic shell, cabinet, steel catch, spring, keycap | transport | 0.20 s | 0.28 | 3 |
-| `autostop` | The last song ends | motor, spring, hollow plastic shell, cabinet, steel catch, keycap | hardware | 0.36 s | 0.32 | 2 |
-| `take` | A cassette on the rack is pressed | hollow plastic shell, friction | hardware | 0.13 s | 0.17 | 4 |
-| `load` | Sample of a new volume in the settings | hollow plastic shell, steel catch | hardware | 0.20 s | 0.30 | 3 |
+| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|---|
+| `dock` | The cassette lands in the player | friction, hollow plastic shell, cabinet, steel catch, spring | player | hardware | 0.21 s | 0.32 | 4 |
+| `walkey` | Keys of the player | keycap, hollow plastic shell, spring | player | transport | 0.10 s | 0.21 | 5 |
+| `mute` | Mute | relay, keycap | player | transport | 0.07 s | 0.12 | 2 |
+| `unmute` | Sound on again | keycap, relay | player | transport | 0.07 s | 0.13 | 2 |
+| `spot` | The position slider is let go | friction, keycap, steel catch | player | transport | 0.12 s | 0.13 | 3 |
+| `stow` | The player is put aside | keycap, hollow plastic shell, friction | player | hardware | 0.28 s | 0.12 | 2 |
+| `fetch` | The player comes back | friction, hollow plastic shell, cabinet | player | hardware | 0.42 s | 0.10 | 2 |
+| `latch` | The door opens, the old cassette leaves | steel catch, spring, hollow plastic shell, friction | player | hardware | 0.26 s | 0.25 | 3 |
+| `glide` | Tape deck: a cassette flies in | friction | work | work | 0.36 s | 0.05 | 3 |
+| `seat` | Tape deck: the cassette lands | hollow plastic shell, friction, spring | work | work | 0.16 s | 0.30 | 4 |
+| `door` | The door shuts, player and tape deck | hollow plastic shell, cabinet, steel catch | player | hardware | 0.16 s | 0.32 | 3 |
+| `roll` | Play goes down | hollow plastic shell, cabinet, steel catch, motor | player | hardware | 0.42 s | 0.34 | 2 |
+| `pause` | Pause | keycap, steel catch, motor | player | transport | 0.16 s | 0.22 | 3 |
+| `resume` | Play again | keycap, steel catch, motor | player | transport | 0.26 s | 0.24 | 3 |
+| `wind` | Forward 10 seconds | keycap, motor, friction, hollow plastic shell | player | transport | 0.34 s | 0.22 | 2 |
+| `rewind` | Back 10 seconds | keycap, motor, friction, hollow plastic shell | player | transport | 0.36 s | 0.22 | 2 |
+| `change` | Next or previous video | keycap, spring, motor, steel catch, hollow plastic shell | recorder | transport | 0.34 s | 0.26 | 2 |
+| `stop` | The player is closed | hollow plastic shell, cabinet, steel catch, spring, keycap | player | transport | 0.20 s | 0.28 | 3 |
+| `autostop` | The last song ends | motor, spring, hollow plastic shell, cabinet, steel catch, keycap | player | hardware | 0.36 s | 0.32 | 2 |
+| `take` | A cassette on the rack is pressed | hollow plastic shell, friction | rack | hardware | 0.13 s | 0.17 | 4 |
+| `load` | Sample of a new volume in the settings | hollow plastic shell, steel catch | player | hardware | 0.20 s | 0.30 | 3 |
 
 ### Video recorder
 
-| Sound | Heard when | Made of | Family | Length | Peak | Takes |
-|---|---|---|---|---|---|---|
-| `vhsOut` | The tape is taken up while the password is checked | video tape, friction | hardware | 0.27 s | 0.24 | 2 |
-| `vhsIn` | The tape goes in | friction, video tape, hollow plastic shell, steel catch, motor, cabinet | hardware | 0.95 s | 0.42 | 2 |
-| `thread` | The flight to the screen begins | relay, motor, steel catch, friction, cabinet | hardware | 0.86 s | 0.24 | 1 |
-| `vhsBack` | Wrong password | relay, motor, friction, video tape | hardware | 0.42 s | 0.28 | 2 |
-| `setAway` | The key that changes the television: the old set slides off the rack | keycap, steel catch, cabinet, friction | hardware | 0.36 s | 0.30 | 2 |
-| `setDown` | The other television stands on the rack | cabinet, hollow plastic shell, steel catch, friction | hardware | 0.34 s | 0.34 | 2 |
-| `lookup` | Find on the search machine | keycap, cabinet, steel catch, relay, friction | hardware | 0.34 s | 0.27 | 4 |
-| `awake` | The search display wakes up | relay, steel catch, mains hum | controls | 0.09 s | 0.15 | 3 |
-| `letter` | A letter typed into the search | keycap, relay | controls | 0.06 s | 0.12 | 7 |
-| `wipe` | The search is cleared | friction, keycap, relay | controls | 0.13 s | 0.16 | 3 |
-| `scan` | The search reads files while the owner types | relay, friction | hardware | 0.26 s | 0.10 | 4 |
-| `missing` | The search found nothing | relay, cabinet, hollow plastic shell | hardware | 0.20 s | 0.17 | 3 |
-| `found` | The search found something | relay, steel catch, hollow plastic shell | hardware | 0.15 s | 0.20 | 3 |
-| `vhsEject` | A film is over: the television gives the tape back | relay, steel catch, motor, hollow plastic shell, friction, video tape | hardware | 0.90 s | 0.34 | 2 |
+| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|---|
+| `vhsOut` | The tape is taken up while the password is checked | video tape, friction | recorder | hardware | 0.27 s | 0.24 | 2 |
+| `vhsIn` | The tape goes in | friction, video tape, hollow plastic shell, steel catch, motor, cabinet | recorder | hardware | 0.95 s | 0.42 | 2 |
+| `thread` | The flight to the screen begins | relay, motor, steel catch, friction, cabinet | recorder | hardware | 0.86 s | 0.24 | 1 |
+| `vhsBack` | Wrong password | relay, motor, friction, video tape | recorder | hardware | 0.42 s | 0.28 | 2 |
+| `setAway` | The key that changes the television: the old set slides off the rack | keycap, steel catch, cabinet, friction | tv | hardware | 0.36 s | 0.30 | 2 |
+| `setDown` | The other television stands on the rack | cabinet, hollow plastic shell, steel catch, friction | tv | hardware | 0.34 s | 0.34 | 2 |
+| `lookup` | Find on the search machine | keycap, cabinet, steel catch, relay, friction | search | hardware | 0.34 s | 0.27 | 4 |
+| `awake` | The search display wakes up | relay, steel catch, mains hum | search | controls | 0.09 s | 0.15 | 3 |
+| `letter` | A letter typed into the search | keycap, relay | search | controls | 0.06 s | 0.12 | 7 |
+| `wipe` | The search is cleared | friction, keycap, relay | search | controls | 0.13 s | 0.16 | 3 |
+| `scan` | The search reads files while the owner types | relay, friction | search | hardware | 0.26 s | 0.10 | 4 |
+| `missing` | The search found nothing | relay, cabinet, hollow plastic shell | search | hardware | 0.20 s | 0.17 | 3 |
+| `found` | The search found something | relay, steel catch, hollow plastic shell | search | hardware | 0.15 s | 0.20 | 3 |
+| `vhsEject` | A film is over: the television gives the tape back | relay, steel catch, motor, hollow plastic shell, friction, video tape | recorder | hardware | 0.90 s | 0.34 | 2 |
 
 ### Television
 
-| Sound | Heard when | Made of | Family | Length | Peak | Takes |
-|---|---|---|---|---|---|---|
-| `dive` | Into the screen, and the tube switches on | charge, friction, coil, relay, static, tearing static, mains hum | static | 1.60 s | 0.36 | 1 |
-| `dark` | Signing out: the tube switches off | relay, coil, tearing static, static, charge | static | 0.80 s | 0.34 | 1 |
-| `warm` | The television is switched on in the settings | relay, coil, mains hum, charge, tearing static, static | static | 1.10 s | 0.34 | 1 |
-| `cool` | The television is switched off in the settings | relay, coil, tearing static, charge | static | 0.32 s | 0.26 | 1 |
-| `mode` | Another kind of television picture in the settings | relay, mains hum, tearing static | static | 0.14 s | 0.08 | 2 |
-| `micro` | The picture follows the pointer or the arrow keys | tearing static | static | 0.12 s | 0.04 | 8 |
-| `preview` | Another kind of picture: from a folder to a photo, from a song to a text | tearing static, mains hum | static | 0.20 s | 0.08 | 6 |
-| `unsupported` | A kind of file the set has no picture for | tearing static, relay | static | 0.19 s | 0.05 | 4 |
-| `channel` | The two item keys of the television | relay, tearing static, mains hum | static | 0.18 s | 0.13 | 7 |
-| `signal` | A picture that took a while is found | tearing static, mains hum, relay | static | 0.20 s | 0.12 | 5 |
-| `seekRun` | A picture is on its way, after 0.35 seconds | static, mains hum, tearing static | static | runs on | 0.04 | 1 |
-| `broken` | A damaged file | mains hum, tearing static, relay | static | 0.40 s | 0.13 | 5 |
-| `ask` | Sign-in: the set asks for a passkey or a code | tearing static, charge, relay | static | 0.30 s | 0.08 | 3 |
-| `denied` | Sign-in: the red card after a wrong password | relay, tearing static, mains hum | static | 0.42 s | 0.12 | 3 |
-| `glitch` | The item is out of reach, the old picture stays | mains hum, static | static | 0.24 s | 0.10 | 3 |
-| `panel` | Raised buttons of the television | keycap, cabinet, steel catch | controls | 0.12 s | 0.25 | 5 |
-| `tune` | The volume knob | steel catch, hollow plastic shell | controls | 0.16 s | 0.24 | 4 |
-| `static` | No signal yet, on the sign-in page | static, mains hum | ambience | runs on | 0.05 | 1 |
+| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|---|
+| `dive` | Into the screen, and the tube switches on | charge, friction, coil, relay, static, tearing static, mains hum | tv | static | 1.60 s | 0.36 | 1 |
+| `dark` | Signing out: the tube switches off | relay, coil, tearing static, static, charge | tv | static | 0.80 s | 0.34 | 1 |
+| `warm` | The television is switched on in the settings | relay, coil, mains hum, charge, tearing static, static | tv | static | 1.10 s | 0.34 | 1 |
+| `cool` | The television is switched off in the settings | relay, coil, tearing static, charge | tv | static | 0.32 s | 0.26 | 1 |
+| `mode` | Another kind of television picture in the settings | relay, mains hum, tearing static | tv | static | 0.14 s | 0.08 | 2 |
+| `micro` | The picture follows the pointer or the arrow keys | tearing static | tv | static | 0.12 s | 0.04 | 8 |
+| `preview` | Another kind of picture: from a folder to a photo, from a song to a text | tearing static, mains hum | tv | static | 0.20 s | 0.08 | 6 |
+| `unsupported` | A kind of file the set has no picture for | tearing static, relay | tv | static | 0.19 s | 0.05 | 4 |
+| `channel` | The two item keys of the television | relay, tearing static, mains hum | tv | static | 0.18 s | 0.13 | 7 |
+| `signal` | A picture that took a while is found | tearing static, mains hum, relay | tv | static | 0.20 s | 0.12 | 5 |
+| `seekRun` | A picture is on its way, after 0.35 seconds | static, mains hum, tearing static | tv | static | runs on | 0.04 | 1 |
+| `broken` | A damaged file | mains hum, tearing static, relay | tv | static | 0.40 s | 0.13 | 5 |
+| `ask` | Sign-in: the set asks for a passkey or a code | tearing static, charge, relay | tv | static | 0.30 s | 0.08 | 3 |
+| `denied` | Sign-in: the red card after a wrong password | relay, tearing static, mains hum | tv | static | 0.42 s | 0.12 | 3 |
+| `glitch` | The item is out of reach, the old picture stays | mains hum, static | tv | static | 0.24 s | 0.10 | 3 |
+| `panel` | Raised buttons of the television | keycap, cabinet, steel catch | tv | controls | 0.12 s | 0.25 | 5 |
+| `tune` | The volume knob | steel catch, hollow plastic shell | tv | controls | 0.16 s | 0.24 | 4 |
+| `static` | No signal yet, on the sign-in page | static, mains hum | tv | ambience | runs on | 0.05 | 1 |
 
 ### Work on files
 
-| Sound | Heard when | Made of | Family | Length | Peak | Takes |
-|---|---|---|---|---|---|---|
-| `copyStart` | Copying: starts | hollow plastic shell, cabinet, steel catch | work | 0.26 s | 0.32 | 2 |
-| `copyRun` | Copying: under way | motor | work | runs on | 0.16 | 1 |
-| `copyEnd` | Copying: done | spring, hollow plastic shell, cabinet, steel catch, keycap | work | 0.24 s | 0.32 | 2 |
-| `moveStart` | Moving: starts | friction, hollow plastic shell, cabinet, steel catch, spring | work | 0.24 s | 0.32 | 2 |
-| `moveRun` | Moving: under way | motor | work | runs on | 0.16 | 1 |
-| `moveEnd` | Moving: done | hollow plastic shell, cabinet, steel catch | work | 0.24 s | 0.36 | 2 |
-| `uploadStart` | Uploading: starts | keycap, steel catch, hollow plastic shell, cabinet | work | 0.24 s | 0.32 | 2 |
-| `uploadRun` | Uploading: under way | motor, static | work | runs on | 0.16 | 1 |
-| `uploadEnd` | Uploading: done | steel catch, spring, hollow plastic shell, cabinet | work | 0.22 s | 0.30 | 2 |
-| `downloadStart` | Packing and downloading: starts | hollow plastic shell, cabinet, steel catch, motor | work | 0.30 s | 0.30 | 2 |
-| `downloadRun` | Packing and downloading: under way | motor | work | runs on | 0.16 | 1 |
-| `downloadEnd` | Packing and downloading: done | motor, hollow plastic shell, cabinet, steel catch | work | 0.42 s | 0.28 | 2 |
-| `compressStart` | Compressing: starts | cabinet, steel catch | work | 0.24 s | 0.32 | 2 |
-| `compressRun` | Compressing: under way | motor, cabinet, friction | work | runs on | 0.16 | 1 |
-| `compressEnd` | Compressing: done | cabinet, steel catch, hollow plastic shell | work | 0.20 s | 0.34 | 2 |
-| `extractStart` | Extracting: starts | steel catch, spring, friction | work | 0.24 s | 0.28 | 2 |
-| `extractRun` | Extracting: under way | motor, hollow plastic shell | work | runs on | 0.16 | 1 |
-| `extractEnd` | Extracting: done | hollow plastic shell, cabinet, spring | work | 0.20 s | 0.30 | 2 |
+| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|---|
+| `copyStart` | Copying: starts | hollow plastic shell, cabinet, steel catch | work | work | 0.26 s | 0.32 | 2 |
+| `copyRun` | Copying: under way | motor | work | work | runs on | 0.16 | 1 |
+| `copyEnd` | Copying: done | spring, hollow plastic shell, cabinet, steel catch, keycap | work | work | 0.24 s | 0.32 | 2 |
+| `moveStart` | Moving: starts | friction, hollow plastic shell, cabinet, steel catch, spring | work | work | 0.24 s | 0.32 | 2 |
+| `moveRun` | Moving: under way | motor | work | work | runs on | 0.16 | 1 |
+| `moveEnd` | Moving: done | hollow plastic shell, cabinet, steel catch | work | work | 0.24 s | 0.36 | 2 |
+| `uploadStart` | Uploading: starts | keycap, steel catch, hollow plastic shell, cabinet | work | work | 0.24 s | 0.32 | 2 |
+| `uploadRun` | Uploading: under way | motor, static | work | work | runs on | 0.16 | 1 |
+| `uploadEnd` | Uploading: done | steel catch, spring, hollow plastic shell, cabinet | work | work | 0.22 s | 0.30 | 2 |
+| `downloadStart` | Packing and downloading: starts | hollow plastic shell, cabinet, steel catch, motor | work | work | 0.30 s | 0.30 | 2 |
+| `downloadRun` | Packing and downloading: under way | motor | work | work | runs on | 0.16 | 1 |
+| `downloadEnd` | Packing and downloading: done | motor, hollow plastic shell, cabinet, steel catch | work | work | 0.42 s | 0.28 | 2 |
+| `compressStart` | Compressing: starts | cabinet, steel catch | work | work | 0.24 s | 0.32 | 2 |
+| `compressRun` | Compressing: under way | motor, cabinet, friction | work | work | runs on | 0.16 | 1 |
+| `compressEnd` | Compressing: done | cabinet, steel catch, hollow plastic shell | work | work | 0.20 s | 0.34 | 2 |
+| `extractStart` | Extracting: starts | steel catch, spring, friction | work | work | 0.24 s | 0.28 | 2 |
+| `extractRun` | Extracting: under way | motor, hollow plastic shell | work | work | runs on | 0.16 | 1 |
+| `extractEnd` | Extracting: done | hollow plastic shell, cabinet, spring | work | work | 0.20 s | 0.30 | 2 |
 
 ### Slide viewer
 
-| Sound | Heard when | Made of | Family | Length | Peak | Takes |
-|---|---|---|---|---|---|---|
-| `slideOut` | A picture becomes a slide | hollow plastic shell, friction, keycap | hardware | 0.42 s | 0.17 | 3 |
-| `viewerIn` | The viewer is pushed in | friction, cabinet, hollow plastic shell | hardware | 0.58 s | 0.24 | 2 |
-| `slideIn` | The slide goes into the slot | hollow plastic shell, friction, spring, steel catch, cabinet | hardware | 0.34 s | 0.36 | 3 |
-| `lampOn` | The lamp comes on | relay, steel catch, mains hum | hardware | 0.12 s | 0.20 | 3 |
-| `lampOff` | The lamp goes off | relay, hollow plastic shell | hardware | 0.10 s | 0.12 | 2 |
-| `slideNext` | Next picture |  | hardware | 0.44 s | 0.27 | 4 |
-| `slidePrevious` | Previous picture |  | hardware | 0.44 s | 0.27 | 4 |
-| `slideEject` | The slide comes out | steel catch, spring, friction, hollow plastic shell | hardware | 0.30 s | 0.28 | 2 |
-| `viewerOut` | The viewer leaves | cabinet, friction | hardware | 0.42 s | 0.13 | 2 |
+| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|---|
+| `slideOut` | A picture becomes a slide | hollow plastic shell, friction, keycap | slides | hardware | 0.42 s | 0.17 | 3 |
+| `viewerIn` | The viewer is pushed in | friction, cabinet, hollow plastic shell | slides | hardware | 0.58 s | 0.24 | 2 |
+| `slideIn` | The slide goes into the slot | hollow plastic shell, friction, spring, steel catch, cabinet | slides | hardware | 0.34 s | 0.36 | 3 |
+| `lampOn` | The lamp comes on | relay, steel catch, mains hum | slides | hardware | 0.12 s | 0.20 | 3 |
+| `lampOff` | The lamp goes off | relay, hollow plastic shell | slides | hardware | 0.10 s | 0.12 | 2 |
+| `slideNext` | Next picture |  | slides | hardware | 0.44 s | 0.27 | 4 |
+| `slidePrevious` | Previous picture |  | slides | hardware | 0.44 s | 0.27 | 4 |
+| `slideEject` | The slide comes out | steel catch, spring, friction, hollow plastic shell | slides | hardware | 0.30 s | 0.28 | 2 |
+| `viewerOut` | The viewer leaves | cabinet, friction | slides | hardware | 0.42 s | 0.13 | 2 |
 
 ### Trash and stopping
 
-| Sound | Heard when | Made of | Family | Length | Peak | Takes |
-|---|---|---|---|---|---|---|
-| `trash` | Moved to the trash, deleted | steel catch, spring, friction, hollow plastic shell | alerts | 0.24 s | 0.27 | 3 |
-| `restore` | Undo | hollow plastic shell, steel catch | alerts | 0.20 s | 0.27 | 2 |
-| `cancel` | Stop work | hollow plastic shell, cabinet, steel catch, motor, spring | work | 0.24 s | 0.30 | 2 |
+| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|---|
+| `trash` | Moved to the trash, deleted | steel catch, spring, friction, hollow plastic shell | alerts | alerts | 0.24 s | 0.27 | 3 |
+| `restore` | Undo | hollow plastic shell, steel catch | alerts | alerts | 0.20 s | 0.27 | 2 |
+| `cancel` | Stop work | hollow plastic shell, cabinet, steel catch, motor, spring | work | work | 0.24 s | 0.30 | 2 |
 
 ## Names of the specification
 

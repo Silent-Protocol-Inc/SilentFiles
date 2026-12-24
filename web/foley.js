@@ -666,7 +666,7 @@ function reel({ speed, second, teeth, level, rough = 1, tone = 1, hiss = 0, flap
   };
 }
 
-/** Sounds that share a switch in the settings and a level under music. sound.js has both. */
+/** Sounds that step back equally far under music. sound.js knows how far. */
 const FAMILIES = {
   controls: "over key confirm back on off tick detent turn pick open menu shut grab panel tune awake letter wipe",
   hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread slideOut viewerIn slideIn lampOn lampOff slideNext slidePrevious slideEject viewerOut setAway setDown lookup scan found missing",
@@ -679,6 +679,18 @@ const FAMILIES = {
 };
 const families = new Map(Object.entries(FAMILIES).flatMap(([family, all]) => all.split(" ").map((name) => [name, family])));
 export const familyOf = (name) => families.get(name);
+
+/** What is heard: each object has a switch and a volume in the settings. The rest goes by its family. */
+const OBJECTS = {
+  tv: "panel tune setAway setDown",
+  recorder: "vhsOut vhsBack vhsIn vhsEject thread change",
+  rack: "pull push slot take rackSeat",
+  slides: "slideOut viewerIn slideIn lampOn lampOff slideNext slidePrevious slideEject viewerOut",
+  search: "lookup awake letter wipe scan found missing",
+};
+const objects = new Map(Object.entries(OBJECTS).flatMap(([object, all]) => all.split(" ").map((name) => [name, object])));
+const HOME = { controls: "controls", hardware: "player", transport: "player", accessory: "player", work: "work", alerts: "alerts", static: "tv", ambience: "tv" };
+export const objectOf = (name) => objects.get(name) ?? HOME[familyOf(name)];
 
 export const names = Object.keys(SOUNDS);
 export const takesOf = (name) => SOUNDS[name].takes ?? 1;

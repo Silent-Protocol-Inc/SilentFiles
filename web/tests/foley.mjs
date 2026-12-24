@@ -1,6 +1,6 @@
 // Measures every sound without a browser: levels, harshness, seams, and that takes differ.
 import assert from "node:assert/strict";
-import { RATE, familyOf, loops, names, render, takesOf } from "../foley.js";
+import { RATE, familyOf, loops, names, objectOf, render, takesOf } from "../foley.js";
 
 /** Seconds a sound may last, from the specification in docs/sounds.md */
 const LONG = {
@@ -66,7 +66,7 @@ if (import.meta.main) {
     const m = measure(samples);
     if (Deno.args.includes("-v")) console.log(name.padEnd(14), `${m.seconds.toFixed(2)} s  peak ${m.peak.toFixed(2)}  rms ${m.rms.toFixed(3)}  centre ${m.centre.toFixed(0)} Hz  >6k ${(m.harsh * 100).toFixed(1)}%  <60 ${(m.rumble * 100).toFixed(1)}%  phone ${(m.phone * 100).toFixed(0)}%  single ${(m.single * 100).toFixed(0)}%  ${took.toFixed(1)} ms`);
     assert.ok(samples.every(Number.isFinite), `${name} has broken samples`);
-    assert.ok(familyOf(name), `${name} belongs to no family`);
+    assert.ok(familyOf(name) && objectOf(name), `${name} belongs to no family or object`);
     const [least, most] = LONG[name] ?? [0, 9];
     assert.ok(m.seconds > least - 0.001 && m.seconds < most + 0.001, `${name} lasts ${m.seconds} s`);
     assert.ok(m.peak <= 0.45, `${name} is too loud`);

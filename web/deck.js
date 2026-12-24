@@ -106,7 +106,7 @@ export function createDeck({ kind = "copy", title, item, from, to, leaves, batch
       cue(seated, () => play("seat"));
     });
     move(node, give(2), { delay: CLAP, duration: 110, easing: "ease-out", fill: "none" });
-    cue(CLAP, () => play("door"));
+    cue(CLAP, () => play("door", 0, 1, "work"));
   }
 
   /** The item has left its old place: its cassette is taken out there. */
@@ -116,7 +116,7 @@ export function createDeck({ kind = "copy", title, item, from, to, leaves, batch
     move(source.hatch, { transform: [SHUT, OPEN, OPEN, SHUT], offset: [0, 0.22, 0.72, 1], easing: [OUT, "linear", FALL] }, { duration: 680 });
     move(source.node, departure(), { delay: 110, duration: 360, fill: "both" }).finished.then(away, away);
     cue(110, () => play("glide"));
-    cue(680, () => play("door"));
+    cue(680, () => play("door", 0, 1, "work"));
   }
 
   function paint(now) {
@@ -196,7 +196,7 @@ export function createDeck({ kind = "copy", title, item, from, to, leaves, batch
       await ready;
       if (!node.isConnected || node.inert || isCalm() || document.hidden) return;
       move(target.hatch, { transform: [SHUT, OPEN, OPEN, SHUT], offset: [0, 0.24, 0.7, 1], easing: [OUT, "linear", FALL] }, { duration: 640 });
-      cue(640, () => play("door"));
+      cue(640, () => play("door", 0, 1, "work"));
       const clear = ({ left, right, top, bottom }) => {
         const own = node.getBoundingClientRect();
         if (own.left < right && own.right > left && own.top < bottom && own.bottom > top) gone(node, SINK);

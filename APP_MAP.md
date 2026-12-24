@@ -76,7 +76,8 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | File types, icons | `web/files.js`, `web/pictures.js`, `web/icons.svg` |
 | Choices of the owner, themes | `web/settings.js`, theme values at the top of `web/style.css` |
 | When a sound plays, how loud, the static, the motors | `web/sound.js` |
-| The sounds themselves, computed as samples | `web/foley.js`, prepared by `web/foley-worker.js` |
+| The sounds themselves, computed as samples, and the object each belongs to | `web/foley.js#objectOf`, prepared by `web/foley-worker.js` |
+| Switch and volume of all sounds and of each object | `web/settings.js#mixer`, `web/sound.js#busOf`, knob in `web/app.js`; test part `mixer` |
 | Sound measurements; before and after on one page | `web/tests/foley.mjs`; `web/tests/sounds/page.mjs` |
 | Rules and table of all sounds, written by `web/tests/sounds/manifest.mjs` | `docs/sounds.md` |
 | Ties a sound to the clock of an animation | `web/dom.js` `cue` |

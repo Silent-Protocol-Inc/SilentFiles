@@ -1,5 +1,5 @@
 // Writes the table of all sounds into docs/sounds.md, from foley.js itself. With --check it only says whether it is up to date.
-import { RATE, familyOf, loops, names, render, takesOf } from "../../foley.js";
+import { RATE, familyOf, loops, names, objectOf, render, takesOf } from "../../foley.js";
 import { EVENTS, GROUPS } from "./about.js";
 
 const MADE = { cap: "keycap", shell: "hollow plastic shell", cartridge: "video tape", case: "cabinet", steel: "steel catch", relay: "relay", spring: "spring", chain: "chain", magnet: "coil", rub: "friction", motor: "motor", mains: "mains hum", snow: "static", burst: "tearing static", charge: "charge" };
@@ -13,11 +13,11 @@ function madeOf(name) {
 }
 let table = "";
 for (const [group, sounds] of Object.entries(GROUPS)) {
-  table += `\n### ${group}\n\n| Sound | Heard when | Made of | Family | Length | Peak | Takes |\n|---|---|---|---|---|---|---|\n`;
+  table += `\n### ${group}\n\n| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |\n|---|---|---|---|---|---|---|---|\n`;
   for (const [name, [, use]] of Object.entries(sounds)) {
     const samples = render(name);
     const peak = samples.reduce((most, s) => Math.max(most, Math.abs(s)), 0);
-    table += `| \`${name}\` | ${use.replace(/\. Runs on$/, "")} | ${madeOf(name)} | ${familyOf(name)} | ${loops(name) ? "runs on" : `${(samples.length / RATE).toFixed(2)} s`} | ${peak.toFixed(2)} | ${takesOf(name)} |\n`;
+    table += `| \`${name}\` | ${use.replace(/\. Runs on$/, "")} | ${madeOf(name)} | ${objectOf(name)} | ${familyOf(name)} | ${loops(name) ? "runs on" : `${(samples.length / RATE).toFixed(2)} s`} | ${peak.toFixed(2)} | ${takesOf(name)} |\n`;
   }
 }
 table += "\n## Names of the specification\n\n| Name | Sound | Event, or why there is none |\n|---|---|---|\n";

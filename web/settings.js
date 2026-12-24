@@ -34,19 +34,28 @@ const EDITOR_THEMES = {
   "github-light": ["GitHub Light", "#ffffff #1f2328 #656d76 #f6f8fa #b6d7ff #cf222e #0a3069 #0550ae #8250df"],
 };
 const VARIABLES = ["sheet", "text", "muted", "hover", "select", "code-keyword", "code-string", "code-value", "code-name"];
+/** Everything with sounds of its own. foley.js knows which. */
+const OBJECTS = [
+  ["controls", "Buttons and menus"],
+  ["tv", "Television"],
+  ["recorder", "Video recorder"],
+  ["player", "Cassette player and keychain"],
+  ["rack", "Cassettes and rack"],
+  ["slides", "Slide viewer"],
+  ["search", "File search"],
+  ["work", "Copying, moving and other work"],
+  ["alerts", "Results and warnings"],
+];
 const DEFAULTS = {
   theme: "afterhours",
   model: "classic",
   signal: "full",
   viewer: "turn",
   motion: "system",
-  sound: "normal",
+  sound: true,
+  volume: 50,
+  ...Object.fromEntries(OBJECTS.flatMap(([name]) => [[name, true], [`${name}Volume`, 50]])),
   pointing: false,
-  controls: true,
-  hardware: true,
-  work: true,
-  alerts: true,
-  static: true,
   hiss: false,
   hidden: true,
   remove: "ask",
@@ -71,15 +80,6 @@ const DEFAULTS = {
   live: true,
   markdown: true,
 };
-const SOUND_SWITCHES = [
-  ["controls", "Buttons and menus"],
-  ["hardware", "Recorder, player, cassettes and keychain"],
-  ["work", "Copying, moving and other work"],
-  ["alerts", "Results and warnings"],
-  ["static", "Television static"],
-  ["hiss", "Hiss while the television has no signal"],
-  ["pointing", "Tick while pointing at things"],
-];
 const EDITOR_SWITCHES = [
   ["wrap", "Wrap long lines"],
   ["syntax", "Color the code"],
@@ -109,6 +109,7 @@ try {
 }
 const systemCalm = matchMedia("(prefers-reduced-motion: reduce)");
 const listeners = [];
+let showMixer; // Of the settings page that is open
 
 export const setting = (name) => chosen[name];
 export const editorSettings = () => ({ ...chosen });
@@ -121,6 +122,7 @@ function apply() {
   root.dataset.motion = systemCalm.matches || chosen.motion === "reduce" ? "reduce" : "full";
   const color = getComputedStyle(root).getPropertyValue("--bg").trim();
   document.querySelector("meta[name=theme-color]").content = color;
+  showMixer?.(); // The knob of the television and other tabs change the volume too.
   for (const listener of [...listeners]) listener();
 }
 systemCalm.addEventListener("change", apply);
@@ -164,6 +166,33 @@ const toggle = (name, label) =>
     h("input", { type: "checkbox", role: "switch", checked: chosen[name], onchange: (event) => choose({ [name]: event.target.checked }) }),
     h("span", {}, label),
   );
+
+/** The main switch and volume, and below them those of each object */
+function mixer() {
+  const strips = [["sound", "All sounds", "volume"], ...OBJECTS.map(([name, label]) => [name, label, `${name}Volume`])].map(([name, label, volume]) => {
+    const on = h("input", { type: "checkbox", role: "switch", "data-sounds": name, onchange: () => choose({ [name]: on.checked }) });
+    const slider = h("input", { type: "range", min: "5", max: "100", step: "5", "aria-label": `Volume: ${label}`, "data-sounds": name, oninput: () => choose({ [volume]: Number(slider.value) }) });
+    const level = h("span", { class: "percent", "aria-hidden": "true" });
+    return { name, volume, on, slider, level, node: h("div", { class: "strip" }, h("label", { class: "switch" }, on, h("span", {}, label)), slider, level) };
+  });
+  const hiss = toggle("hiss", "Hiss while the television has no signal");
+  const pointing = toggle("pointing", "Tick while pointing at things");
+  showMixer = () => {
+    for (const { name, volume, on, slider, level } of strips) {
+      on.checked = chosen[name];
+      on.disabled = name !== "sound" && !chosen.sound;
+      slider.disabled = !chosen.sound || !chosen[name];
+      slider.value = chosen[volume];
+      slider.style.setProperty("--part", `${((chosen[volume] - 5) / 95) * 100}%`);
+      slider.setAttribute("aria-valuetext", `${chosen[volume]}%`);
+      level.textContent = slider.disabled ? "Off" : `${chosen[volume]}%`;
+    }
+    hiss.firstChild.disabled = !chosen.sound || !chosen.tv;
+    pointing.firstChild.disabled = !chosen.sound || !chosen.controls;
+  };
+  showMixer();
+  return h("fieldset", { class: "mixer" }, h("legend", {}, "Sounds"), strips.map(({ node }) => node), h("div", { class: "switches" }, hiss, pointing));
+}
 
 function choices(name, legend, options, className = "segments") {
   return h(
@@ -262,8 +291,7 @@ export function settingsSheet({ version, signOut }) {
       choices("signal", "Television picture", [["full", "Moving signal"], ["static", "Still lines"], ["off", "Clean"], ["standby", "Switched off"]]),
       isPhone() && choices("viewer", "Slide viewer", [["turn", "Turn for wide pictures"], ["upright", "Keep upright"]]),
       choices("motion", "Animation", [["system", "Follow my device"], ["reduce", "Reduced"]]),
-      choices("sound", "Sounds", [["off", "Off"], ["quiet", "Quiet"], ["normal", "Normal"], ["loud", "Loud"]]),
-      h("div", { class: "switches" }, SOUND_SWITCHES.map(([name, label]) => toggle(name, label))),
+      mixer(),
     ),
     h(
       "section",
