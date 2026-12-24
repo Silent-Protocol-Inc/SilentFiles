@@ -266,7 +266,7 @@ async function walk(name, part) {
       await deck.getByText(/ of 600 MB$/).waitFor();
       await deck.getByText(/MB\/s|GB\/s/).waitFor();
       await deck.getByTitle(old).first().waitFor();
-      if (name === "phone") assert.equal(await deck.locator(".ticker[data-runs]").count(), 2);
+      if (name === "phone") assert.equal(await deck.locator(".route .ticker[data-runs]").count(), 2);
       await fits("deck");
       assert.ok((await sounds()) > quiet, "the tape deck makes no sound");
       await deck.getByText(/^Copied large/).waitFor({ timeout: 30000 });

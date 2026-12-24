@@ -10,7 +10,9 @@ src/web.rs ── routes, sign-in check, headers
   ├── web/account.rs   sign-in, two-step, passkeys, devices
   ├── web/git.rs       Git and GitHub
   ├── web/live.rs      preview of HTML files
-  └── web/servers.rs   other servers
+  ├── web/servers.rs   other servers
+  ├── web/shares.rs    share links, for the owner and for visitors
+  └── web/uploads.rs   large files in pieces
         │
         ├── auth.rs      the account, one JSON file
         ├── activity.rs  long work, its progress and the log
@@ -19,7 +21,7 @@ src/web.rs ── routes, sign-in check, headers
         │     │     └── archive.rs
         │     └── remote.rs   SFTP, FTP, FTPS
         ├── git.rs       runs the git program
-        └── labels.rs, visitor.rs, github.rs, problem.rs
+        └── labels.rs, shares.rs, visitor.rs, github.rs, problem.rs
 ```
 
 ## Rules that hold everywhere
@@ -34,6 +36,9 @@ another one by now.
 
 **Long work does not hold a request.** It starts a job, and the page asks `/api/activity` how it goes.
 
+**An upload in pieces is one hidden file.** `uploads.rs` knows how much has arrived and takes a piece only at that place, so a repeated
+or lost piece can't damage the file. It gets its name when it is complete.
+
 **Every private route is behind one layer.** `web/tests/attack.mjs` reads the routes from the source and tries each of them
 without a session.
 
@@ -42,8 +47,10 @@ without a session.
 ## The page
 
 Plain JavaScript modules without a framework. `dom.js` builds elements, `server.js` talks to the program, `app.js` holds the file
-views. Only the editor is bundled: `deno task build` packs CodeMirror into `web/dist/editor.js`, which is committed, so building
+views. Only the editor and the Markdown reader are bundled: `deno task build` packs CodeMirror and Lezer into `web/dist/editor.js`, which is committed, so building
 the program needs no JavaScript tools.
+
+`markdown.js` builds every element itself and never passes text to the browser as HTML, so nothing in a file can run.
 
 Files are served as `/assets/<version>/<name>`, so a new version has new addresses.
 

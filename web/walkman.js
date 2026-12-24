@@ -9,10 +9,42 @@ import { typeOf } from "./files.js";
 import { play } from "./sound.js";
 import { ticker } from "./ui.js";
 
-const OUT = "cubic-bezier(.16, .84, .3, 1)"; // Arrives: fast, then soft.
-const FALL = "cubic-bezier(.5, 0, .85, .6)"; // Has weight: slow, then fast.
-const OPEN = "perspective(56rem) rotateX(-76deg)";
-const SHUT = "perspective(56rem) rotateX(0deg)";
+export const OUT = "cubic-bezier(.16, .84, .3, 1)"; // Arrives: fast, then soft.
+export const FALL = "cubic-bezier(.5, 0, .85, .6)"; // Has weight: slow, then fast.
+export const OPEN = "perspective(56rem) rotateX(-76deg)";
+export const SHUT = "perspective(56rem) rotateX(0deg)";
+
+/**
+ * How a cassette arrives: in from the right, a moment above the machine, whose upper edge is at `top`, then down into its
+ * place. `at` has the times in milliseconds. Returns [frames, options] for the cassette and for its shadow.
+ */
+export function arrival(cassette, top, at) {
+  const seat = cassette.getBoundingClientRect();
+  const away = Math.ceil(innerWidth - seat.left + 48);
+  // Above the machine when there is room, else as high as the screen allows.
+  const above = -Math.round(Math.max(Math.min(seat.bottom - top + 20, seat.top - 12), 24));
+  const whole = at.seated - at.in;
+  const options = { delay: at.in, duration: whole };
+  return [
+    [
+      [
+        { offset: 0, transform: `translate(${away}px, ${above + 14}px) rotate(9deg) scale(1.07)`, easing: OUT },
+        { offset: (at.hover - at.in) / whole, transform: `translate(0, ${above}px) rotate(-2.5deg) scale(1.07)`, easing: "ease-in-out" },
+        { offset: (at.drop - at.in) / whole, transform: `translate(0, ${above - 5}px) rotate(-1deg) scale(1.07)`, easing: FALL },
+        { offset: 1, transform: "translate(0, 0) rotate(0deg) scale(1)" },
+      ],
+      options,
+    ],
+    [{ opacity: [1, 1, 0], offset: [0, 0.7, 1] }, { ...options, pseudoElement: "::after" }],
+  ];
+}
+
+/** How a cassette leaves: up and away to the left. */
+export const departure = (from = "translate(0, 0)") => [
+  { transform: from, opacity: 1, easing: OUT },
+  { offset: 0.6, opacity: 1 },
+  { transform: "translate(-5rem, -13rem) rotate(-11deg) scale(1.07)", opacity: 0 },
+];
 
 /** A cassette with two packs of tape that wind and two hubs that turn. */
 export function createCassette() {
@@ -41,6 +73,7 @@ export function createCassette() {
       node.style.setProperty("--round", look.round / 400);
       title.write(name.replace(/(.)\.[^.]+$/, "$1"));
       kind.textContent = typeOf(name).label;
+      kind.hidden = !/\w/.test(kind.textContent);
     },
     /** `part` of the tape has gone from the left hub to the right one. What stays the same is the area of both packs. */
     wind(part) {
@@ -111,35 +144,16 @@ export function createWalkman() {
         bay.insertBefore(leaving, door);
         move(
           leaving,
-          [
-            { transform: from === "none" ? "translate(0, 0)" : from, opacity: 1, easing: OUT },
-            { offset: 0.6, opacity: 1 },
-            { transform: "translate(-5rem, -13rem) rotate(-11deg) scale(1.07)", opacity: 0 },
-          ],
+          departure(from === "none" ? undefined : from),
           { delay: 90, duration: 320 },
         );
       }
       write();
 
-      // The cassette waits above the player when there is room, else as high as the screen allows.
-      const seat = cassette.getBoundingClientRect();
-      const top = player.getBoundingClientRect().top;
-      const away = Math.ceil(innerWidth - seat.left + 48);
-      const above = -Math.round(Math.max(Math.min(seat.bottom - top + 20, seat.top - 12), 24));
+      const { top } = player.getBoundingClientRect();
       const at = first ? { in: 90, hover: 530, drop: 640, seated: 850 } : { in: 190, hover: 570, drop: 640, seated: 840 };
       const [shut, down] = [at.seated + 170, at.seated + 270];
-      const whole = at.seated - at.in;
-      move(
-        cassette,
-        [
-          { offset: 0, transform: `translate(${away}px, ${above + 14}px) rotate(9deg) scale(1.07)`, easing: OUT },
-          { offset: (at.hover - at.in) / whole, transform: `translate(0, ${above}px) rotate(-2.5deg) scale(1.07)`, easing: "ease-in-out" },
-          { offset: (at.drop - at.in) / whole, transform: `translate(0, ${above - 5}px) rotate(-1deg) scale(1.07)`, easing: FALL },
-          { offset: 1, transform: "translate(0, 0) rotate(0deg) scale(1)" },
-        ],
-        { delay: at.in, duration: whole },
-      );
-      move(cassette, { opacity: [1, 1, 0], offset: [0, 0.7, 1] }, { delay: at.in, duration: whole, pseudoElement: "::after" });
+      for (const [frames, options] of arrival(cassette, top, at)) move(cassette, frames, options);
 
       if (first) {
         move(player, { transform: ["translateY(calc(100% + 3rem))", "none"] }, { duration: 460, easing: OUT });

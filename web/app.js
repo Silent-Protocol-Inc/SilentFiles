@@ -13,7 +13,7 @@ import * as programs from "./programs.js";
 import { choose, dressEditor, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
 import { isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
 import {
-  Problem, SERVERS, TRASH, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, titleOf, urlOf,
+  Problem, SERVERS, TRASH, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, putNew, titleOf, urlOf,
 } from "./server.js";
 import { play, television } from "./sound.js";
 import { connect, serversSheet } from "./servers.js";

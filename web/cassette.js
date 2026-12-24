@@ -185,6 +185,12 @@ export function layersOf(look) {
   };
 }
 
+/** The label before anything is printed on it. It lies over the printed one, so fading it out prints the label. */
+export const blankOf = ({ clear, round }) => [
+  { d: clear ? box(25.5, 17.5, 349, 43, 6) : box(25.5, 17.5, 349, 168, 6) + box(...PANE, round), fill: PAPER },
+  line(clear ? "M36 44H364" : "M36 44H364M36 60H364", "rgba(16, 17, 20, .28)", 1.5),
+];
+
 /** The pack of tape on a hub, `FULL` around the middle. Its fine rings are the turns of the tape. */
 export const PACK = [
   { d: dot(0, 0, FULL - 1), fill: "#64371f", stroke: "#2c170c", width: 2 },

@@ -11,6 +11,29 @@ both.
 - **A right-click** on an item, or its ⋮, opens everything you can do with it.
 - **`?`** shows every shortcut.
 
+## Upload
+
+**Upload** takes files or a whole folder, and you can drop both onto the page. A name that is taken gets a number, so nothing is
+overwritten.
+
+If the connection breaks, the tape deck waits and goes on from where it was. Files over 8 MB continue in the middle. After you
+close the page, choose the same file for the same folder within 24 hours and it goes on too, as long as SilentFiles was not
+restarted in between.
+
+## Search
+
+The search looks at names first, then inside text files. A result shows the line, and opens there. It leaves out files over 4 MB,
+`.git`, the trash and other servers, and stops after 200 files or eight seconds.
+
+## Share links
+
+**Share link** in the menu of a file or folder makes an address for people without an account. You choose how long it works, from
+one hour to one year. They can look and download, and can't change anything. Hidden files stay hidden.
+
+Settings, **Shared links** lists every link, shows how often it was opened and ends it. A link follows its item to a new name, and
+ends when the item goes to the trash. It starts with the address you use yourself, so open SilentFiles under its public address
+before you make one for others.
+
 ## Copy, move, delete
 
 Copy and move ask for a folder and show the whole old and new path. While a long copy runs, a tape deck shows how far it is.
@@ -32,6 +55,9 @@ size.
 
 Text files open in the editor. Ctrl+S saves. If the file changed on the disk in the meantime, SilentFiles says so and overwrites
 nothing by itself.
+
+A Markdown file opens formatted. **Edit text** turns to the editor and back, and Settings can make the text come first. Scripts in it
+never run, and pictures from other websites are shown as links.
 
 An HTML file opens with its preview and a console next to it. The preview runs apart from SilentFiles and can't reach your other
 files or your sign-in. It has no internet until you press the globe above it.
@@ -74,8 +100,8 @@ an address then happens on your own computer.
 
 ## Sounds and motion
 
-The television hisses softly wherever it is in view, and stops for music and films. Settings can switch that off. Browsers allow sound only after the first press, so a
-page that has just opened is silent.
+The television hisses softly wherever it is in view, and stops for music and films. Settings can switch that off. Browsers allow
+sound only after the first press, so a page that has just opened is silent.
 
 Settings has the volume, a switch for the ticks while pointing, and a calm mode with less movement. SilentFiles also follows the
 system setting for reduced motion.

@@ -50,9 +50,11 @@ another device, put it [behind a reverse proxy with HTTPS](docs/install.md#open-
 
 | | |
 |---|---|
-| **Files** | Upload, download, copy, move, rename, duplicate, trash with undo. List, compact and two icon views, sorting, grouping and filters. Tabs, colors, flags and tags. |
+| **Files** | Upload files and whole folders, which goes on after a broken connection. Download, copy, move, rename, duplicate, trash with undo. List, compact and two icon views, sorting, grouping and filters. Tabs, colors, flags and tags. |
+| **Search** | Names, and the text inside files. A result opens at its line. |
+| **Share links** | A file or folder for someone without an account, until the date you choose. |
 | **Archives** | Makes ZIP, 7Z, RAR and TAR (GZ, BZ2, XZ, ZST, LZ4) and opens them. Folders download as any of ten kinds. |
-| **Code** | An editor with ten themes. HTML files open with a live preview and a console beside them. |
+| **Code** | An editor with ten themes. Markdown opens formatted. HTML files open with a live preview and a console beside them. |
 | **Git** | Changes, differences, commits, branches, pull, push and clone, with a GitHub account if you connect one. |
 | **Split screen** | Up to four panes that you drag, resize and drop files between. |
 | **Pictures, music, video** | A viewer with zoom, a cassette player that goes on while you browse, and a video player. |

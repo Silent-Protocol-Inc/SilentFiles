@@ -9,10 +9,13 @@ Fixes go into the latest version.
 
 ## What SilentFiles protects against
 
-- **Strangers.** Every address except the pages themselves, sign-in, previews with their secret id and `/health` needs a session.
+- **Strangers.** Every address except the pages themselves, sign-in, previews and share links with
+  their secret ids, and `/health` needs a session.
   Ten wrong passwords in a minute stop an address, a hundred stop everyone. Fifty wrong two-step codes stop codes for a day.
 - **Other websites.** Changes need a header that other sites can't send, and the cookie is `SameSite=Strict`.
 - **Paths that lead out.** The served folder is an open handle ([ADR-002](docs/decisions/ADR-002-capability-folder.md)).
+- **Visitors with a share link.** They can only read, only the shared item, without hidden names, and only until the link ends
+  ([ADR-009](docs/decisions/ADR-009-share-links.md)).
 - **Files as weapons.** Stored web pages come back as downloads. Previews run apart from SilentFiles
   ([ADR-006](docs/decisions/ADR-006-panes-are-frames.md)). Archives and repositories are checked before they are used.
 - **A lost data folder, in part.** The password is an Argon2id hash, and sessions are stored as hashes. Tokens and passwords of
@@ -24,6 +27,7 @@ Fixes go into the latest version.
 
 - **Someone with your session or your computer.** The owner may do everything with the files, so whoever becomes the owner may too.
   Serve only the folder you need.
+- **A share link that is passed on.** Whoever has the address can use it. Choose a short time.
 - **A network without HTTPS.** SilentFiles speaks plain HTTP. Use it on the same computer, through a tunnel, or behind a proxy with
   HTTPS.
 - **A hostile page in the live preview** that tells its own folder's content to someone over WebRTC.

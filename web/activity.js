@@ -1,5 +1,5 @@
 // Work that takes a while, and the list of everything that was done.
-import { SINK, gone, h, icon, iconButton, key, plain } from "./dom.js";
+import { SINK, gone, h, iconButton, key } from "./dom.js";
 import { createDeck } from "./deck.js";
 import { play } from "./sound.js";
 import { Problem, announce, call, listings, nameOf, parentOf, placeOf, postJson, inTrash } from "./server.js";
@@ -49,10 +49,11 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 function deckFor({ action, item, to }, batch, stop) {
   const running = wordsFor({ action, item, to, state: "running" });
-  const deck = createDeck({ title: `${running} ${nameOf(item) || item}`, name: nameOf(item), from: placeOf(item), to: to && placeOf(to), batch, stop });
+  const goal = action === "download" ? "This device" : to && placeOf(to);
+  const deck = createDeck({ title: `${running} ${nameOf(item) || item}`, item, from: placeOf(item), to: goal, leaves: action === "move", batch, stop });
   return deck;
 }
-const put = (deck) => (area.append(deck.node), deck.start());
+const put = (deck, scene) => (area.append(deck.node), deck.start(scene));
 
 /** Waits for the end of long work and shows it on the tape deck. Returns the finished record, or throws the reason. */
 export async function follow(id, batch) {
@@ -64,7 +65,9 @@ export async function follow(id, batch) {
       if (!now) throw new Problem(404);
       if (now.state === "failed") throw new Problem(422, now.error);
       const show = turn > 2 || (now.state === "done" && (now.action === "copy" || now.action === "move"));
-      if (show && !deck) put((deck = deckFor(now, batch, () => call("DELETE", `/api/activity?id=${id}`))));
+      // In a row of small items the scene would only be cut off again and again.
+      const scene = !batch || (batch.at === 1 && (now.state !== "done" || batch.of === 1));
+      if (show && !deck) put((deck = deckFor(now, batch, () => call("DELETE", `/api/activity?id=${id}`))), scene);
       if (now.state === "done") {
         deck?.finish(`${wordsFor(now)} ${nameOf(now.item)}`, { total: now.total, files: now.files, took: now.took, to: now.to && placeOf(now.to) });
         return now;
@@ -93,16 +96,16 @@ export async function move(from, to) {
 export function showMoved(items, to) {
   const [{ path, size }] = items;
   const one = items.length === 1;
-  const deck = createDeck({ title: "", name: nameOf(path), from: placeOf(one ? path : parentOf(path)), to: placeOf(one ? (to ? `${to}/${nameOf(path)}` : nameOf(path)) : to), batch: { at: items.length, of: items.length } });
-  put(deck);
+  const deck = createDeck({ title: "", item: path, leaves: true, from: placeOf(one ? path : parentOf(path)), to: placeOf(one ? (to ? `${to}/${nameOf(path)}` : nameOf(path)) : to), batch: { at: items.length, of: items.length } });
+  put(deck, true);
   const total = items.some((item) => item.dir) ? 0 : items.reduce((sum, item) => sum + (item.size ?? 0), 0);
   deck.finish(`Moved ${one ? nameOf(path) : `${items.length} items`}`, { total: size === undefined ? 0 : total });
 }
 
 export function uploadDeck({ what, name, to, total, stop }) {
-  const deck = createDeck({ title: `Uploading ${what}`, name: nameOf(name), from: "This device", to: placeOf(to), stop });
+  const deck = createDeck({ title: `Uploading ${what}`, item: to || name, from: "This device", to: placeOf(to), stop });
   deck.update({ total });
-  put(deck);
+  put(deck, true);
   return deck;
 }
 

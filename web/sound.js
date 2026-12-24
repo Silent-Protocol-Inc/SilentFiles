@@ -265,9 +265,9 @@ export function play(name) {
 }
 
 /** The motor of the tape deck. Returns what stops it. After a few seconds it steps back, so long work does not drone. */
-export function motor() {
+export function motor(loaded) {
   if (!ready()) return () => {};
-  play("load");
+  if (!loaded) play("load");
   const at = context.currentTime + 0.1;
   const gain = context.createGain();
   gain.gain.setValueAtTime(0.0001, at);
