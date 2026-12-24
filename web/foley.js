@@ -405,6 +405,43 @@ const SOUNDS = {
       t.strike(0.825, "shell", 0.1, { size: 1.1, hard: 0.6 });
     },
   },
+  /** Find: a heavy key, and the head runs along the tape in short, uneven steps */
+  lookup: {
+    length: 0.34, peak: 0.27, takes: 4,
+    make(t) {
+      t.strike(0, "cap", 0.7, { size: 1.3 });
+      t.strike(0.005, "case", 0.5, { size: 0.7 });
+      t.strike(0.012, "steel", 0.16, { size: 1.6, hard: 0.7 });
+      let at = 0.075;
+      for (const level of [0.3, 0.24, 0.28, 0.18, 0.14]) {
+        t.strike(at, "relay", level, { size: 1.35 + t.random() * 0.3, hard: 0.8 });
+        t.rub(at + 0.004, 0.02, { from: 1100, to: 1700, level: 0.1, grip: 70 });
+        at += 0.03 + t.random() * 0.024;
+      }
+    },
+  },
+  /** The display wakes: a relay, and the coil behind it takes the current */
+  awake: { length: 0.09, peak: 0.15, takes: 3, make: (t) => (t.strike(0, "relay", 0.55, { size: 1.25 }), t.strike(0.006, "steel", 0.16, { size: 1.9, hard: 0.6 }), t.mains(0.008, 0.075, { level: 0.07, bright: 1 })) },
+  /** A letter on the display: a small stiff key, never twice the same */
+  letter: { length: 0.055, peak: 0.12, takes: 7, make: (t) => (t.strike(0, "cap", 0.5, { size: 0.68 + t.random() * 0.16, hard: 0.8 }), t.strike(0.003, "relay", 0.14, { size: 1.5 }), t.strike(0.03, "cap", 0.1, { size: 0.6, hard: 0.6 })) },
+  /** The display is cleared: a lever wipes it, and it falls back */
+  wipe: { length: 0.13, peak: 0.16, takes: 3, make: (t) => (t.rub(0, 0.07, { from: 1700, to: 800, level: 0.2, grip: 80 }), t.strike(0.07, "cap", 0.5, { size: 1.1, hard: 0.7 }), t.strike(0.075, "relay", 0.2, { size: 1.6 })) },
+  /** The head runs along the tape by itself, while the words are still being typed */
+  scan: {
+    length: 0.26, peak: 0.1, takes: 4,
+    make(t) {
+      let at = 0;
+      for (const level of [0.22, 0.3, 0.26, 0.3, 0.2, 0.14]) {
+        t.strike(at, "relay", level, { size: 1.35 + t.random() * 0.3, hard: 0.8 });
+        t.rub(at + 0.004, 0.018, { from: 1100, to: 1700, level: 0.1, grip: 70 });
+        at += 0.026 + t.random() * 0.02;
+      }
+    },
+  },
+  /** Nothing was found: the head runs to its stop and drops back */
+  missing: { length: 0.2, peak: 0.17, takes: 3, make: (t) => (t.strike(0, "relay", 0.3, { size: 1.2 }), t.strike(0.03, "case", 0.4, { size: 0.9, hard: 0.6 }), t.strike(0.09, "shell", 0.35, { size: 1.3, hard: 0.6 })) },
+  /** Something was found: the head stops, and a latch holds it */
+  found: { length: 0.15, peak: 0.2, takes: 3, make: (t) => (t.strike(0, "relay", 0.4, { size: 1.3 }), t.strike(0.03, "steel", 0.34, { size: 1.4, hard: 0.8 }), t.strike(0.034, "shell", 0.4, { size: 0.9 })) },
   /** The size of the television is changed: a key, then the old set slides off its rack to the left */
   setAway: {
     length: 0.36, peak: 0.3, takes: 2,
@@ -577,8 +614,8 @@ function reel({ speed, second, teeth, level, rough = 1, tone = 1, hiss = 0, flap
 
 /** Sounds that share a switch in the settings and a level under music. sound.js has both. */
 const FAMILIES = {
-  controls: "over key confirm back on off tick detent turn pick open menu shut grab panel tune",
-  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread setAway setDown",
+  controls: "over key confirm back on off tick detent turn pick open menu shut grab panel tune awake letter wipe",
+  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread setAway setDown lookup scan found missing",
   transport: "walkey pause resume stop wind rewind change mute unmute spot",
   accessory: "charmIn charmSwing charm",
   work: "glide seat copyStart copyRun copyEnd moveStart moveRun moveEnd uploadStart uploadRun uploadEnd downloadStart downloadRun downloadEnd compressStart compressRun compressEnd extractStart extractRun extractEnd cancel",

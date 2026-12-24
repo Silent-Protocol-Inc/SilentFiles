@@ -32,6 +32,9 @@ When an upload is done, its cassette leaves the deck and slides into its place i
 
 ## Search
 
+The machine above the list searches **All files**, or only **This folder** and the folders in it. Press `/` to type, and Enter or
+**Find** to search at once. Its lamp says what it does and how many it found.
+
 The search looks at names first, then inside text files. A result shows the line, and opens there. It leaves out files over 4 MB,
 `.git`, the trash and other servers, and stops after 200 files or eight seconds.
 

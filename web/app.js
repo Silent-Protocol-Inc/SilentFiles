@@ -19,6 +19,7 @@ import {
 } from "./server.js";
 import { arriving, letShow } from "./shelve.js";
 import { burst, play, searching, television } from "./sound.js";
+import { createFinder, sift } from "./finder.js";
 import { connect, serversSheet } from "./servers.js";
 import { createTube } from "./tube.js";
 import { turnable } from "./knob.js";
@@ -109,7 +110,7 @@ async function show(path, direction) {
     if (seen && listing.dir) {
       const fresh = await load(path, { again: true });
       const changed = JSON.stringify(fresh) !== JSON.stringify(listing);
-      if (here === now && changed && !app.querySelector("tr:has(input:checked), .search:focus")) {
+      if (here === now && changed && !app.querySelector("tr:has(input:checked), .search:is(:focus, :not(:placeholder-shown))")) {
         setSheet(path, folderSheet(path, fresh.entries));
       }
     }
@@ -233,7 +234,7 @@ function open(direction) {
 function shortcutsSheet() {
   const main = isMac ? "⌘" : "Ctrl";
   const groups = [
-    ["Moving around", [["Open the item", ["Enter"]], ["Go through the items", ["↑", "↓", "←", "→"]], ["Search this folder", ["/"]], ["New tab", [isMac ? "⌥" : "Alt", "T"]], ["Split the screen", [main, "\\"]], ["Show this page", ["?"]]]],
+    ["Moving around", [["Open the item", ["Enter"]], ["Go through the items", ["↑", "↓", "←", "→"]], ["Search", ["/"]], ["New tab", [isMac ? "⌥" : "Alt", "T"]], ["Split the screen", [main, "\\"]], ["Show this page", ["?"]]]],
     [
       "Files and folders",
       [
@@ -635,8 +636,9 @@ function folderSheet(path, entries, back) {
   tuned = undefined;
   /** What a search found, while there is one. */
   let found;
-  /** What the search inside files is doing, in words. */
-  let inside = "";
+  /** Whether the search still reads files, and what it left out, in words. */
+  let reading = false;
+  let more = "";
 
   const list = () => {
     const all = found ?? items;
@@ -648,14 +650,18 @@ function folderSheet(path, entries, back) {
     const empty = () => {
       if (visible.length) return "Nothing here matches these filters.";
       if (all.length) return ["Everything here is hidden.", key("Show hidden files", () => choose({ hidden: true }))];
-      if (found) return inside ? "No name here matches so far." : `“${search.value.trim()}” is in no name and in no text file here.`;
+      if (found) return reading ? "No name matches so far." : `“${search.value.trim()}” is in no name and in no text file here.`;
       return trashed ? "The trash is empty." : "Nothing here yet. Drop files on this page, or press Upload.";
     };
     body.replaceChildren(
       ...(active.length ? [activeFilters(active, shown.length, visible.length)] : []),
-      ...(found && inside ? [h("p", { class: "looking", role: "status" }, inside)] : []),
+      ...(found && more ? [h("p", { class: "looking", role: "status" }, more)] : []),
       sorted.length ? table(sorted, back) : h("div", { class: "note" }, [empty()].flat()),
     );
+    body.classList.toggle("hits", Boolean(found));
+    if (!found) finder.show("ready", "Ready");
+    else if (reading) finder.show("busy", "Reading files");
+    else finder.show(shown.length ? "found" : "none", shown.length ? `${shown.length.toLocaleString()} found` : "Nothing found");
   };
   const filter = (name, value) => {
     filters[name] = value;
@@ -675,49 +681,52 @@ function folderSheet(path, entries, back) {
   here.redraw = list;
 
   let turn = 0;
-  const search = h("input", {
-    type: "search",
-    class: "search",
-    placeholder: "Search this folder",
-    "aria-label": "Search this folder and the folders in it",
-    async oninput() {
-      const mine = ++turn;
-      const query = search.value.trim();
-      if (!query) {
-        found = undefined;
-        inside = "";
-        return list();
-      }
-      await new Promise((done) => setTimeout(done, 120));
+  const look = async (now) => {
+    const mine = ++turn;
+    const query = search.value.trim();
+    reading = false;
+    more = "";
+    if (!query) {
+      found = undefined;
+      return sift(body, undefined, list);
+    }
+    if (!now) await new Promise((done) => setTimeout(done, 120));
+    if (mine !== turn) return;
+    finder.show("busy", "Searching names");
+    const from = finder.from();
+    const ask = async (what) => (await call("GET", `/api/search${what}?path=${encodeURIComponent(from)}&q=${encodeURIComponent(query)}`)).json();
+    const itemOf = (entry) => ({ ...entry, label: from ? entry.name.slice(from.length + 1) : entry.name, path: entry.name });
+    try {
+      const names = await ask("");
       if (mine !== turn) return;
-      const ask = async (what) => (await call("GET", `/api/search${what}?path=${encodeURIComponent(path)}&q=${encodeURIComponent(query)}`)).json();
-      const itemOf = (entry) => ({ ...entry, label: path ? entry.name.slice(path.length + 1) : entry.name, path: entry.name });
-      try {
-        const names = await ask("");
+      // Reading files takes longer, so the names are shown first. One letter is in almost every file.
+      reading = query.length > 1 && !onServer(from) && from !== SERVERS;
+      const all = names.map(itemOf);
+      await sift(body, new Set(all.map((item) => item.path)), () => ((found = all), list()), () => mine === turn);
+      if (mine !== turn) return;
+      if (reading) {
+        if (!now) await new Promise((done) => setTimeout(done, 250));
         if (mine !== turn) return;
-        // Reading files takes longer, so the names are shown first. One letter is in almost every file.
-        const read = query.length > 1 && !onServer(path) && path !== SERVERS;
-        inside = read ? "Looking inside files" : "";
-        found = names.map(itemOf);
-        list();
-        if (!read) return;
-        await new Promise((done) => setTimeout(done, 250));
-        if (mine !== turn) return;
-        const { found: hits, all } = await ask("/inside");
+        if (!now) play("scan");
+        const { found: hits, all: whole } = await ask("/inside");
         if (mine !== turn) return;
         const known = new Map(found.map((item) => [item.path, item]));
         for (const { line, text, ...entry } of hits) known.set(entry.name, { ...itemOf(entry), hit: { line, text } });
         found = [...known.values()];
-        inside = all ? "" : "There may be more. Search in a smaller folder to see everything.";
-        list();
-      } catch (problem) {
-        if (mine !== turn) return;
-        inside = "";
-        list();
-        toast(problem.message, undefined, "error");
+        reading = false;
+        more = whole ? "" : "There may be more. Search in a smaller folder to see everything.";
+        sift(body, undefined, list);
       }
-    },
-  });
+      play(found.length ? "found" : "missing", 0, now ? 1 : 0.6);
+    } catch (problem) {
+      if (mine !== turn) return;
+      reading = false;
+      list();
+      toast(problem.message, undefined, "error");
+    }
+  };
+  const finder = createFinder(look, { choice: path && !trashed && !onServer(path) && path !== SERVERS, place: path, hint: onServer(path) || path === SERVERS ? "Name" : "Name or text" });
+  const search = finder.input;
   list();
   // Coming back, the item that was open is still selected.
   queueMicrotask(() => tune(items.find((item) => back && (back === item.path || back.startsWith(`${item.path}/`))) ?? folder));
@@ -778,7 +787,7 @@ function folderSheet(path, entries, back) {
         ),
         key([icon("upload"), "Upload"], (event) => openMenu(event.currentTarget, uploads), { class: "primary" }),
       ];
-  return [h("header", {}, heading(path), h("div", { class: "actions" }, search, actions)), body];
+  return [h("header", {}, heading(path), h("div", { class: "actions" }, finder.node, h("div", { class: "tools" }, actions))), body];
 }
 
 function table(sorted, back) {
@@ -1667,7 +1676,7 @@ async function renew() {
   const now = here;
   if (here.page || here.file || app.querySelector(".door")) return;
   const fresh = await load(here.path).catch(() => {});
-  if (fresh?.dir && here === now && !app.querySelector("tr:has(input:checked), .search:focus")) setSheet(here.path, folderSheet(here.path, fresh.entries));
+  if (fresh?.dir && here === now && !app.querySelector("tr:has(input:checked), .search:is(:focus, :not(:placeholder-shown))")) setSheet(here.path, folderSheet(here.path, fresh.entries));
 }
 
 addEventListener("keydown", (event) => {

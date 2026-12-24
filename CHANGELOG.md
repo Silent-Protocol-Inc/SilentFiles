@@ -10,7 +10,7 @@ The first version.
   files, tabs, colors, flags and tags. Select mode, right-click menus and shortcuts.
 - **Uploads** of files and whole folders, which go on after a broken connection. The finished cassette is put into its
   place in the list.
-- **Search** in names and inside text files.
+- **Search** in names and inside text files, in all files or one folder.
 - **Share links** to a file or folder, with an end date.
 - **Archives**: extract ZIP, 7Z, RAR and TAR; make ten kinds; download folders as any of them.
 - **Editor**: ten themes. Markdown formatted. Live preview and console for HTML files.

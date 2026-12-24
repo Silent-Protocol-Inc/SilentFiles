@@ -154,8 +154,15 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `vhsIn` | The tape goes in | friction, video tape, hollow plastic shell, steel catch, motor, cabinet | hardware | 0.95 s | 0.42 | 2 |
 | `thread` | The flight to the screen begins | relay, motor, steel catch, friction, cabinet | hardware | 0.86 s | 0.24 | 1 |
 | `vhsBack` | Wrong password | relay, motor, friction, video tape | hardware | 0.42 s | 0.28 | 2 |
-| `setAway` | The key that changes the size of the television: the old set slides off the rack | keycap, steel catch, cabinet, friction | hardware | 0.36 s | 0.30 | 2 |
+| `setAway` | The key that changes the television: the old set slides off the rack | keycap, steel catch, cabinet, friction | hardware | 0.36 s | 0.30 | 2 |
 | `setDown` | The other television stands on the rack | cabinet, hollow plastic shell, steel catch, friction | hardware | 0.34 s | 0.34 | 2 |
+| `lookup` | Find on the search machine | keycap, cabinet, steel catch, relay, friction | hardware | 0.34 s | 0.27 | 4 |
+| `awake` | The search display wakes up | relay, steel catch, mains hum | controls | 0.09 s | 0.15 | 3 |
+| `letter` | A letter typed into the search | keycap, relay | controls | 0.06 s | 0.12 | 7 |
+| `wipe` | The search is cleared | friction, keycap, relay | controls | 0.13 s | 0.16 | 3 |
+| `scan` | The search reads files while the owner types | relay, friction | hardware | 0.26 s | 0.10 | 4 |
+| `missing` | The search found nothing | relay, cabinet, hollow plastic shell | hardware | 0.20 s | 0.17 | 3 |
+| `found` | The search found something | relay, steel catch, hollow plastic shell | hardware | 0.15 s | 0.20 | 3 |
 | `vhsEject` | A film is over: the television gives the tape back | relay, steel catch, motor, hollow plastic shell, friction, video tape | hardware | 0.90 s | 0.34 | 2 |
 
 ### Television

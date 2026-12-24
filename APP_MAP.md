@@ -41,7 +41,8 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | Model of the television: classic, walnut, studio, space age, see-through | `web/settings.js#MODELS`, `data-model` in `web/style.css`, `web/walnut.svg`, `web/board.svg` | none |
 | Cassette rack: pinned, opened lately, free space | `web/rack.js` | `/api/space` |
 | Tabs, their menu, names and colors | `web/tabs.js` | none |
-| Search, Select, View, New, Upload | `web/app.js#folderSheet`, `web/settings.js#viewControls`, `web/app.js#create` | `/api/search`, `/api/folder`, `/api/file` |
+| Search machine: display, lamp, Find, all files or this folder | `web/finder.js`; the search itself is `look` in `web/app.js#folderSheet` | `/api/search`, `/api/search/inside` |
+| Select, View, New, Upload | `web/app.js#folderSheet`, `web/settings.js#viewControls`, `web/app.js#create` | `/api/search`, `/api/folder`, `/api/file` |
 | Upload files or a folder, go on after a broken connection | `web/upload.js#upload`, `#fromPicker`, `#fromDrop` | `/api/upload` |
 | Search inside files | `web/app.js#folderSheet` | `/api/search/inside` |
 | Share links: make, list, end | `web/shares.js`; the page of a guest is `web/share.js` | `/api/shares`, `/s/{id}`, `/api/shared/{id}` |

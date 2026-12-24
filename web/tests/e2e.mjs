@@ -897,6 +897,27 @@ async function walk(name, part) {
       await page.goto("/");
       await page.getByRole("searchbox").fill("submarine");
       await page.getByText("“submarine” is in no name and in no text file here.").waitFor();
+
+      // The machine that searches: all files, or only the open folder
+      const finder = page.locator(".finder");
+      const says = finder.getByRole("status");
+      assert.equal(await says.innerText(), "Nothing found");
+      assert.equal(await finder.getByRole("radio").count(), 0, "at the top there is no choice");
+      await writeFile(`${server.folder}/lighthouse map.txt`, "north\n");
+      await page.goto("/browse/docs");
+      await page.getByRole("searchbox").fill("lighthouse map");
+      await page.getByRole("searchbox").press("Enter");
+      await link("lighthouse map.txt").waitFor();
+      await says.getByText("1 found").waitFor();
+      await fits("search-all");
+      await finder.locator("label", { hasText: "This folder" }).click();
+      await says.getByText("Nothing found").waitFor();
+      await finder.locator("label", { hasText: "All files" }).click();
+      await says.getByText("1 found").waitFor();
+      await page.getByRole("searchbox").fill("");
+      await says.getByText("Ready").waitFor();
+      await press("Find", finder);
+      assert.ok(await page.getByRole("searchbox").evaluate((input) => input === document.activeElement), "Find without words asks for them");
     },
 
     async share() {

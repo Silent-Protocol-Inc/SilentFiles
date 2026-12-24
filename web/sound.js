@@ -16,9 +16,9 @@ const FAMILIES = {
   ambience: ["hiss", 0.25],
 };
 const MOST = 8; // Sounds at the same time
-const FAINT = new Set(["over", "turn", "slot", "pick", "channel", "pull", "push", "charmSwing", "micro"]); // Left out first when it gets crowded
+const FAINT = new Set(["over", "turn", "slot", "pick", "channel", "pull", "push", "charmSwing", "micro", "letter"]); // Left out first when it gets crowded
 /** The same sound again within this many seconds is left out. */
-const PAUSES = { error: 0.4, turn: 0.045, glitch: 0.6, pull: 0.07, push: 0.07, spot: 0.15 };
+const PAUSES = { error: 0.4, turn: 0.045, glitch: 0.6, pull: 0.07, push: 0.07, spot: 0.15, letter: 0.03, awake: 0.3, scan: 0.5, found: 0.4, missing: 0.4 };
 
 let context;
 let out;

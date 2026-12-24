@@ -77,6 +77,11 @@ async function pass() {
         await link("shop").waitFor();
         await switched();
       },
+      "searching": async () => {
+        await page.getByRole("searchbox").pressSequentially("aa", { delay: 90 });
+        await page.locator(".finder[data-state=found]").waitFor();
+      },
+      "ending a search": async () => page.getByRole("searchbox").fill(""),
       "opening a folder": async () => (await link("shop").click(), await link("main.rs").waitFor()),
       "sorting": async () => {
         for (let turn = 0; turn < 2; turn++) await page.getByRole("button", { name: /^Size/ }).first().click();

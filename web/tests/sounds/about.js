@@ -61,6 +61,13 @@ export const GROUPS = {
     vhsBack: [one("push"), "Wrong password", "New. A short run of the motor backwards."],
     setAway: [undefined, "The key that changes the television: the old set slides off the rack", "New. A key, the case, and feet that rub over the shelf."],
     setDown: [undefined, "The other television stands on the rack", "New. Two feet, the case and the metal of the shelf."],
+    lookup: [undefined, "Find on the search machine", "New. A heavy key, then the head runs along the tape in short steps."],
+    awake: [undefined, "The search display wakes up", "New. A relay and the coil behind it."],
+    letter: [undefined, "A letter typed into the search", "New. A small stiff key. Seven takes."],
+    wipe: [undefined, "The search is cleared", "New. A lever wipes the display."],
+    scan: [undefined, "The search reads files while the owner types", "New. The head runs along the tape."],
+    missing: [undefined, "The search found nothing", "New. The head runs to its stop."],
+    found: [undefined, "The search found something", "New. The head stops and a latch holds it."],
     vhsEject: ["vhsBack", "A film is over: the television gives the tape back", "Round 5. Latch, flap, carriage, stop, and the flap again."],
   },
   Television: {

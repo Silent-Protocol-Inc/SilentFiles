@@ -51,7 +51,7 @@ another device, put it [behind a reverse proxy with HTTPS](docs/install.md#open-
 | | |
 |---|---|
 | **Files** | Upload files and whole folders, which goes on after a broken connection. Download, copy, move, rename, duplicate, trash with undo. List, compact and two icon views, sorting, grouping and filters. Tabs, colors, flags and tags. |
-| **Search** | Names, and the text inside files. A result opens at its line. |
+| **Search** | All files or one folder: names, and the text inside files. A result opens at its line. |
 | **Share links** | A file or folder for someone without an account, until the date you choose. |
 | **Archives** | Makes ZIP, 7Z, RAR and TAR (GZ, BZ2, XZ, ZST, LZ4) and opens them. Folders download as any of ten kinds. |
 | **Code** | An editor with ten themes. Markdown opens formatted. HTML files open with a live preview and a console beside them. |
