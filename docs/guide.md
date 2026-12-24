@@ -19,6 +19,10 @@ See-through. Both choices are kept in this browser.
 - **A right-click** on an item, or its ⋮, opens everything you can do with it.
 - **`?`** shows every shortcut.
 
+The files lie in a machine with the shell of the television. The lamp at the top says whether the server can be reached.
+The display at the bottom counts the records, how many of them are selected, and the size of the files. On a phone the
+machine makes room for the files, and the display of the television counts them.
+
 ## Upload
 
 **Upload** takes files or a whole folder, and you can drop both onto the page. A name that is taken gets a number, so nothing is

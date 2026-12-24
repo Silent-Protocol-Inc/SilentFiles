@@ -22,5 +22,7 @@ The first version.
 - **Security**: two-step sign-in, passkeys, signed-in devices, access log, activity log.
 - **Television** in five sizes, chosen by the screen or by you, and five models: Classic, Walnut, Studio, Space age and
   See-through.
+- **Archive machine** around the files, in the shell of the television: a display with the connection, tabs as index
+  dividers, a slot for every record, and a display that counts records, selection and size.
 - **Looks**: five themes, sounds computed in the browser without recordings, and a calm mode with less movement.
 - **Runs on** Linux, macOS, Windows, Termux and Docker, with a one-line install.

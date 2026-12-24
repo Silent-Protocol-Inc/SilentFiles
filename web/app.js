@@ -13,7 +13,8 @@ import { pauseAudio, playAudio, stopAudio } from "./player.js";
 import * as programs from "./programs.js";
 import { setKey } from "./set.js";
 import { choose, dressEditor, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
-import { isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
+import { gauge, isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
+import { bay, tell, terminal } from "./terminal.js";
 import {
   Problem, SERVERS, TRASH, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, putNew, titleOf, urlOf,
 } from "./server.js";
@@ -44,7 +45,10 @@ const shell = parent !== window && parent.silentfiles;
 app.toggleAttribute("data-pane", Boolean(shell));
 if (shell) {
   // A pane is smaller than the screen, but its letters are as large as those around it.
-  const follow = () => (document.documentElement.style.fontSize = parent.getComputedStyle(parent.document.documentElement).fontSize);
+  const follow = () => {
+    document.documentElement.style.fontSize = parent.getComputedStyle(parent.document.documentElement).fontSize;
+    app.toggleAttribute("data-phone", parent.matchMedia("(max-width: 45rem)").matches);
+  };
   follow();
   addEventListener("resize", follow);
 }
@@ -52,7 +56,7 @@ if (shell) {
 /** The first sheet needs the furniture around it. */
 function furnish() {
   if (app.querySelector(".desk")) return;
-  const desk = h("div", { class: "desk" });
+  const desk = terminal(shell ? undefined : gauge);
   app.replaceChildren(...(shell ? [desk] : [station(), panes.furnish(desk)]));
 }
 
@@ -137,7 +141,10 @@ async function setSheet(path, children, direction, back) {
     shown = here.live;
     const old = app.querySelector(".sheet");
     const sheet = h("main", { class: "sheet", "data-of": here.page ? "page" : path }, crumbs(path), children);
-    const place = () => app.querySelector(".desk").replaceChildren(tabs.tabStrip({ go: visit, add: addMenu }), sheet);
+    const place = () => {
+      bay.replaceChildren(tabs.tabStrip({ go: visit, add: addMenu }), sheet);
+      if (!sheet.querySelector(".rows")) tell(here.file ? "1 record open" : sheet.querySelector("h1")?.textContent);
+    };
     if (!direction && !here.page && old?.dataset.of === path && old.querySelector(".rows, .fresh") && sheet.querySelector(".fresh")) {
       // The same folder again after a change: it stays where it was scrolled to, and only what changed moves.
       const { scrollTop } = old;
@@ -659,6 +666,7 @@ function folderSheet(path, entries, back) {
       sorted.length ? table(sorted, back) : h("div", { class: "note" }, [empty()].flat()),
     );
     body.classList.toggle("hits", Boolean(found));
+    if (!sorted.length) tell("No records");
     if (!found) finder.show("ready", "Ready");
     else if (reading) finder.show("busy", "Reading files");
     else finder.show(shown.length ? "found" : "none", shown.length ? `${shown.length.toLocaleString()} found` : "Nothing found");
@@ -827,6 +835,8 @@ function table(sorted, back) {
   function update() {
     const items = chosen();
     bar.hidden = !selecting && !items.length;
+    const files = (items.length ? items : sorted).filter((item) => !item.dir);
+    tell(`${sorted.length.toLocaleString()} ${sorted.length === 1 ? "record" : "records"}`, items.length && `${items.length.toLocaleString()} selected`, files.length && size(files.reduce((sum, item) => sum + item.size, 0)));
     rows.forEach((row) => row.toggleAttribute("data-chosen", box(row).checked));
     const rest = items.length < sorted.length;
     bar.replaceChildren(

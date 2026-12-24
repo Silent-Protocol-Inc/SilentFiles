@@ -61,8 +61,10 @@ export async function call(method, url, { body, headers } = {}) {
   try {
     response = await fetch(url, { method, body, headers: { "X-SilentFiles": "1", ...headers } });
   } catch {
+    dispatchEvent(new CustomEvent("reached", { detail: false }));
     throw new Problem(0);
   }
+  dispatchEvent(new CustomEvent("reached", { detail: true }));
   if (response.ok) {
     if (method !== "GET" && CHANGES.test(url)) announce();
     return response;

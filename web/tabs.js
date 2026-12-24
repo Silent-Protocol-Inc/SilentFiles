@@ -98,7 +98,12 @@ function pointOf(link) {
   return { x: left, y: bottom + 4 };
 }
 
+/** The tab that stood up last, so that it rises once and not each time the strip is drawn. */
+let raised = at;
+
 function draw() {
+  const rises = raised !== at;
+  raised = at;
   // The panel of a tab hangs on it, so drawing must not move the focus out of that panel.
   strip.replaceChildren(
     ...tabs.map((tab, index) => {
@@ -123,7 +128,7 @@ function draw() {
       );
       return h(
         "div",
-        { class: "tab", "data-open": index === at, style: color && `--swatch: ${color}` },
+        { class: "tab", "data-open": index === at, "data-rises": rises && index === at, style: color && `--swatch: ${color}` },
         link,
         tabs.length > 1 && iconButton("close", `Close tab ${nameOfTab(tab)}`, () => close(index)),
       );

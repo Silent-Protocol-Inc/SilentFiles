@@ -621,7 +621,8 @@ async function walk(name, part) {
       await press("Select");
       await link("backup.sh").click();
       await link("photo.png").click();
-      await page.getByText("2 selected").waitFor();
+      await page.locator(".chosen").getByText("2 selected").waitFor();
+      assert.equal(await page.locator(".tally .picked").textContent(), "2 selected", "The machine does not count the selection");
       await fits("selecting");
       await press("Copy", page.locator(".chosen"));
       await press("Copy here", dialog);
@@ -691,7 +692,7 @@ async function walk(name, part) {
       await page.getByLabel("Select photo (2).png").focus();
       await page.keyboard.press("Space");
       await link("old.log").click();
-      await page.getByText("2 selected").waitFor();
+      await page.locator(".chosen").getByText("2 selected").waitFor();
       const pulled = (label) => page.locator(`tr[data-path$="/${label}"]`).evaluate((row) => new DOMMatrix(getComputedStyle(row.querySelector(".size")).transform).e + new DOMMatrix(getComputedStyle(row).transform).f);
       for (let tries = 0; Math.abs(await pulled("old.log")) <= 6; tries++) {
         assert.ok(tries < 30, `a selected item is not pulled out: ${await pulled("old.log")}`);
@@ -978,6 +979,19 @@ async function walk(name, part) {
       await stranger.close();
     },
 
+    async machine() {
+      // The lamp tells the truth: it goes out with the connection and comes back with it.
+      const lamp = page.locator(".contact");
+      assert.equal(await lamp.textContent(), "Connected");
+      await page.context().setOffline(true);
+      await page.locator('.contact[data-state="off"]').waitFor({ state: "attached" });
+      await page.context().setOffline(false);
+      await page.locator('.contact[data-state="on"]').waitFor({ state: "attached" });
+      // What is counted is what is listed.
+      const rows = await page.locator("tr[data-path]").count();
+      assert.equal(await page.locator(".tally .records").textContent(), `${rows} ${rows === 1 ? "record" : "records"}`);
+      await fits("the machine");
+    },
     async split() {
       const files = {
         "site/index.html": `<!doctype html><title>Site</title><link rel="stylesheet" href="look.css"><h1>Hello</h1><script src="code.js"></script>`,
@@ -1259,7 +1273,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "bring", "read", "share"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "read", "share"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

@@ -65,6 +65,8 @@ function tape({ path, dir }, pinned) {
 
 const lists = h("div", { class: "tapes" });
 const space = h("p", { class: "space", hidden: true });
+/** The same reading for the machine with the files, where the screen has no room for the rack. */
+export const gauge = h("p", { class: "space", hidden: true });
 const rack = h("nav", { class: "rack", "aria-label": "Tape rack" }, lists, space);
 
 function draw() {
@@ -93,10 +95,12 @@ const amount = (bytes) => {
 async function measure() {
   try {
     const { free, total } = await (await call("GET", "/api/space")).json();
-    space.replaceChildren(h("span", {}, `${amount(free)} free`), h("span", {}, `of ${amount(total)}`), h("meter", { min: "0", max: total, high: total * 0.9, value: total - free, "aria-label": "Used space" }));
-    space.hidden = !total;
+    for (const node of [space, gauge]) {
+      node.replaceChildren(h("span", {}, `${amount(free)} free`), h("span", {}, `of ${amount(total)}`), h("meter", { min: "0", max: total, high: total * 0.9, value: total - free, "aria-label": "Used space" }));
+      node.hidden = !total;
+    }
   } catch {
-    space.hidden = true;
+    space.hidden = gauge.hidden = true;
   }
 }
 
