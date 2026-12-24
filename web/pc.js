@@ -120,7 +120,11 @@ new ResizeObserver(([{ contentRect }]) => {
   showTree();
   editor?.measure();
 }).observe(vdu);
-const showTree = () => vdu.toggleAttribute("data-tree", tight ? treeOpen : setting("tree"));
+function showTree() {
+  const was = vdu.hasAttribute("data-tree");
+  vdu.toggleAttribute("data-tree", tight ? treeOpen : setting("tree"));
+  if (!was && active) showList(wanted);
+}
 const switchTree = () => (tight ? (treeOpen = !treeOpen) : choose({ tree: !setting("tree") }), showTree());
 onSettings(() => {
   showTree();
@@ -436,20 +440,38 @@ function study() {
 
 // The files around the document
 
-let listed;
+let wanted; // The folder that belongs in the list
+let inList; // What stands in it: folder and names
 async function showList(folder) {
-  listed = folder;
+  wanted = folder;
+  if (!vdu.hasAttribute("data-tree")) return; // It is drawn when somebody opens it.
   const { entries } = await load(folder).catch(() => ({ entries: [] }));
-  if (listed !== folder || !active) return;
+  if (wanted !== folder || !active) return;
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
   const shown = entries.filter((entry) => setting("hidden") || !entry.name.startsWith(".")).sort((a, b) => b.dir - a.dir || collator.compare(a.name, b.name));
+  const now = [folder, ...shown.map((entry) => entry.name)].join("/");
+  if (now === inList) return markCurrent();
+  inList = now;
   const line = (entry) => {
     const at = join(folder, entry.name);
-    return h("li", {}, h("a", { href: urlOf(at), "aria-current": at === active.path && "true", title: entry.name, onclick: (event) => choosePath(event, { ...entry, label: entry.name, path: at }) }, fileIcon(entry.name, entry.dir), h("span", {}, entry.name)));
+    return h("li", {}, h("a", { href: urlOf(at), title: entry.name, onclick: (event) => choosePath(event, { ...entry, label: entry.name, path: at }) }, fileIcon(entry.name, entry.dir), h("span", {}, entry.name)));
   };
   const up = folder && h("li", {}, h("a", { href: urlOf(parentOf(folder)), onclick: (event) => choosePath(event, { dir: true, path: parentOf(folder) }) }, icon("up"), h("span", {}, "Folder above")));
-  tree.replaceChildren(h("h2", {}, titleOf(folder)), h("ul", {}, up, shown.map(line)));
-  bringIn(tree, tree.querySelector("[aria-current]"));
+  const list = h("ul", {}, up);
+  tree.replaceChildren(h("h2", {}, titleOf(folder)), list);
+  // A large folder comes in portions, so that nothing stands still meanwhile.
+  for (let at = 0; at < shown.length; at += 40) {
+    await breath();
+    if (!list.isConnected) return;
+    list.append(...shown.slice(at, at + 40).map(line));
+  }
+  markCurrent();
+}
+function markCurrent() {
+  tree.querySelector("[aria-current]")?.removeAttribute("aria-current");
+  const link = active && [...tree.querySelectorAll("a")].find((link) => link.getAttribute("href") === urlOf(active.path));
+  link?.setAttribute("aria-current", "true");
+  bringIn(tree, link);
 }
 function choosePath(event, item) {
   if (event.ctrlKey || event.metaKey || event.shiftKey || event.button) return;
