@@ -362,6 +362,49 @@ const SOUNDS = {
   autostop: { length: 0.36, peak: 0.32, takes: 2, make: (t) => (t.motor(0, 0.2, { speed: [24, 7], level: 0.09, edge: 0.03 }), t.strike(0.15, "spring", 0.22), clunk(t, 0.162, 1), t.strike(0.24, "cap", 0.18)) },
 
   // The video recorder. Large, heavy, slow.
+  // The slide viewer: dry plastic, card and a small spring. Nothing here has a tube or a tape.
+  slideOut: {
+    length: 0.42, peak: 0.17, takes: 3,
+    make(t) {
+      t.strike(0, "shell", 0.4, { size: 0.55, hard: 1.3 }); // It comes loose.
+      t.rub(0.006, 0.13, { from: 2300, to: 3300, level: 0.2, grip: 190, peak: 0.3 });
+      t.rub(0.2, 0.2, { from: 1500, to: 2500, level: 0.1, grip: 240, peak: 0.5, width: 1.4 }); // Card and film between two halves
+      t.strike(0.39, "cap", 0.12, { size: 0.6 });
+    },
+  },
+  viewerIn: {
+    length: 0.58, peak: 0.24, takes: 2,
+    make(t) {
+      t.rub(0, 0.4, { from: 520, to: 210, level: 0.3, grip: 34, peak: 0.25, width: 0.8 }); // Rubber feet on the bench
+      t.strike(0.382, "case", 0.75, { size: 1.15, hard: 0.5 });
+      t.strike(0.392, "shell", 0.26, { size: 1.5, hard: 0.6 });
+      t.strike(0.47, "case", 0.2, { size: 1.05, hard: 0.4 });
+    },
+  },
+  slideIn: {
+    length: 0.34, peak: 0.36, takes: 3,
+    make(t) {
+      t.strike(0.018, "shell", 0.24, { size: 0.55, hard: 1.1 }); // The edge finds the slot
+      t.rub(0.03, 0.17, { from: 1400, to: 760, level: 0.26, grip: 120, peak: 0.7 });
+      t.strike(0.2, "spring", 0.3, { size: 0.9 });
+      t.strike(0.206, "steel", 0.42, { size: 1.3 });
+      t.strike(0.212, "case", 0.5, { size: 0.8 });
+    },
+  },
+  lampOn: { length: 0.12, peak: 0.2, takes: 3, make: (t) => (t.strike(0, "relay", 0.7, { size: 1.15 }), t.strike(0.007, "steel", 0.16, { size: 1.9, hard: 0.7 }), t.mains(0.01, 0.1, { level: [0.07, 0], bright: 0.4 })) },
+  lampOff: { length: 0.1, peak: 0.12, takes: 2, make: (t) => (t.strike(0, "relay", 0.4, { size: 1.7, hard: 0.5 }), t.strike(0.012, "shell", 0.2, { hard: 0.5 })) },
+  slideNext: { length: 0.44, peak: 0.27, takes: 4, make: (t) => carriage(t, 1) },
+  slidePrevious: { length: 0.44, peak: 0.27, takes: 4, make: (t) => carriage(t, 1.18) },
+  slideEject: {
+    length: 0.3, peak: 0.28, takes: 2,
+    make(t) {
+      t.strike(0, "steel", 0.4, { size: 1.2 });
+      t.strike(0.008, "spring", 0.55, { size: 0.85 });
+      t.rub(0.02, 0.15, { from: 800, to: 1700, level: 0.28, grip: 120, peak: 0.25 });
+      t.strike(0.176, "shell", 0.22, { size: 0.6 });
+    },
+  },
+  viewerOut: { length: 0.42, peak: 0.13, takes: 2, make: (t) => (t.strike(0, "case", 0.2, { size: 0.9, hard: 0.5 }), t.rub(0.01, 0.38, { from: 230, to: 540, level: 0.3, grip: 34, peak: 0.6, width: 0.8 })) },
   vhsOut: { length: 0.27, peak: 0.24, takes: 2, make: (t) => (t.strike(0, "cartridge", 0.3, { hard: 0.7 }), t.rub(0.005, 0.19, { from: 420, to: 1050, level: 0.36, grip: 48, peak: 0.55, width: 0.8 }), t.strike(0.185, "cartridge", 0.4, { size: 0.9, hard: 0.7 })) },
   vhsBack: {
     length: 0.42, peak: 0.28, takes: 2,
@@ -599,6 +642,17 @@ function clunk(t, at, weight) {
   t.strike(at + 0.013, "steel", 0.17 * weight, { size: 1.5, hard: 0.8 });
 }
 
+/** The carriage of the slide viewer: the lever, one slide out, the next one in, and the catch. `size` is the side it runs to. */
+function carriage(t, size) {
+  t.strike(0, "cap", 0.6, { size: 1.3 * size });
+  t.strike(0.05, "spring", 0.2, { size });
+  t.rub(0.052, 0.16, { from: 900 / size, to: 1500 / size, level: 0.24, grip: 110, peak: 0.6 });
+  t.strike(0.215, "shell", 0.2, { size: 0.7 * size });
+  t.rub(0.22, 0.12, { from: 1500 / size, to: 850 / size, level: 0.2, grip: 110, peak: 0.3 });
+  t.strike(0.345, "steel", 0.34, { size: 1.3 * size });
+  t.strike(0.35, "case", 0.42, { size: 0.75 * size });
+}
+
 /** Two reels under way. `second` turns at its own speed, `hiss` is tape on the head, `flap` a loose end that slaps by. */
 function reel({ speed, second, teeth, level, rough = 1, tone = 1, hiss = 0, flap = 0 }) {
   return {
@@ -615,7 +669,7 @@ function reel({ speed, second, teeth, level, rough = 1, tone = 1, hiss = 0, flap
 /** Sounds that share a switch in the settings and a level under music. sound.js has both. */
 const FAMILIES = {
   controls: "over key confirm back on off tick detent turn pick open menu shut grab panel tune awake letter wipe",
-  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread setAway setDown lookup scan found missing",
+  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread slideOut viewerIn slideIn lampOn lampOff slideNext slidePrevious slideEject viewerOut setAway setDown lookup scan found missing",
   transport: "walkey pause resume stop wind rewind change mute unmute spot",
   accessory: "charmIn charmSwing charm",
   work: "glide seat copyStart copyRun copyEnd moveStart moveRun moveEnd uploadStart uploadRun uploadEnd downloadStart downloadRun downloadEnd compressStart compressRun compressEnd extractStart extractRun extractEnd cancel",

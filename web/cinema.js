@@ -50,10 +50,10 @@ const glide = (time) => {
   const t = 1 - (1 - time) ** 1.3;
   return t ** 3 * (t * (t * 6 - 15) + 10);
 };
-const zoom = (from, to) => Array.from({ length: 41 }, (_, i) => from * (to / from) ** glide(i / 40));
+export const zoom = (from, to) => Array.from({ length: 41 }, (_, i) => from * (to / from) ** glide(i / 40));
 
 /** The point that stays where it is when `from` grows into `to`, and how much it grows */
-function lens(from, to) {
+export function lens(from, to) {
   const factor = to.width / from.width;
   const still = (a, b) => (b - factor * a) / (1 - factor || 1e-6);
   return { factor, x: still(from.left, to.left), y: still(from.top, to.top) };

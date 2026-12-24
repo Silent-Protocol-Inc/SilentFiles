@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { mkdir, open, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { crc32, deflateSync } from "node:zlib";
 import * as engines from "playwright";
 import { startServer } from "./server.mjs";
 import { codeNow } from "./codes.mjs";
@@ -191,11 +192,11 @@ async function walk(name, part) {
       await press("Fit to screen", dialog);
       await page.keyboard.press("ArrowRight");
       await dialog.getByText("Picture 1 of 2").waitFor();
-      await press("Close", dialog);
+      await press("Eject", dialog);
       await dialog.waitFor({ state: "detached" });
       await page.goto(`/browse/${encodeURIComponent(folder)}/photo.png`);
       await press("Zoom photo.png");
-      await press("Close", dialog);
+      await press("Eject", dialog);
       await page.goBack();
       await link("server.log").click();
       await page.getByText("can't be shown here").waitFor();
@@ -616,6 +617,122 @@ async function walk(name, part) {
       await link("backup.sh").waitFor();
     },
 
+    async slides() {
+      /** A grey PNG of this size */
+      const plain = (wide, high) => {
+        const part = (type, data) => {
+          const body = Buffer.concat([Buffer.from(type), data]);
+          const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+          length.writeUInt32BE(data.length);
+          sum.writeUInt32BE(crc32(body));
+          return Buffer.concat([length, body, sum]);
+        };
+        const head = Buffer.alloc(13);
+        head.writeUInt32BE(wide);
+        head.writeUInt32BE(high, 4);
+        head[8] = 8; // Bits of grey for each pixel
+        const rows = deflateSync(Buffer.concat(Array.from({ length: high }, () => Buffer.concat([Buffer.alloc(1), Buffer.alloc(wide, 160)]))));
+        return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), part("IHDR", head), part("IDAT", rows), part("IEND", Buffer.alloc(0))]);
+      };
+      for (const [file, content] of [["a wide.png", plain(2400, 500)], ["b tall.png", plain(500, 2400)], ["c broken.png", "no picture"], ["d small.png", plain(60, 40)]]) await writeFile(`${server.folder}/${folder}/${file}`, content);
+      await page.reload();
+      const settled = () => page.waitForFunction(() => document.querySelector(".darkroom") && !document.querySelector(".darkroom[data-scene]"));
+      const lit = (label) => page.waitForFunction((label) => document.querySelector(".darkroom[data-lamp=on] h2")?.textContent === label && Number(getComputedStyle(document.querySelector(".shade")).opacity) === 0, label);
+      const gone = async () => {
+        await dialog.waitFor({ state: "detached" });
+        await page.locator(".darkroom").waitFor({ state: "detached" });
+        assert.equal(await page.locator("[data-out], .slide").count(), 0, "nothing of the scene stays behind");
+      };
+      /** The whole picture is on the glass, in its own shape. */
+      const whole = async (shape) => {
+        const [inner, outer] = [await dialog.locator(".plate img").boundingBox(), await dialog.locator(".stage").boundingBox()];
+        assert.ok(inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1, "the picture is cut off");
+        assert.ok(Math.abs(inner.width / inner.height / shape - 1) < 0.02, "the picture is stretched");
+      };
+
+      // In, and through all pictures. Broken ones say so.
+      await page.locator("h1").click(); // The first press wakes the sound of the browser, which takes a moment.
+      await page.waitForTimeout(400);
+      const before = await sounds();
+      await link("a wide.png").click();
+      await lit("a wide.png");
+      await settled();
+      await whole(4.8);
+      if (!options.reducedMotion) assert.ok((await sounds()) - before >= 4, "slide, viewer, slot and lamp are heard");
+      await fits("slides");
+      await control("Next picture");
+      await lit("b tall.png");
+      await page.waitForFunction(() => document.querySelectorAll(".plate").length === 1);
+      await whole(500 / 2400);
+      await page.keyboard.press("ArrowRight");
+      await dialog.getByText("can't be shown").waitFor();
+
+      // Pressed faster than slides can move: the last one counts.
+      for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+      await dialog.getByText("Picture 2 of 6").waitFor();
+      await lit("b tall.png");
+      await page.waitForFunction(() => document.querySelectorAll(".plate").length === 1);
+
+      // Nothing but the picture, and back. Another size of the window fits it again.
+      /** Presses F and follows the height of the picture until `after` holds. It only ever changes in one direction. */
+      const pass = async (after, way) => {
+        const heights = await page.evaluateHandle(() => {
+          const all = [];
+          const look = () => {
+            const picture = document.querySelector(".plate img");
+            if (picture) all.push(picture.getBoundingClientRect().height), requestAnimationFrame(look);
+          };
+          look();
+          return all;
+        });
+        await page.keyboard.press("f");
+        await page.waitForFunction((after) => document.querySelector(after), after);
+        await page.waitForTimeout(100);
+        const steps = await heights.jsonValue();
+        steps.forEach((height, i) => i && assert.ok((height - steps[i - 1]) * way > -1, `the picture jumps from ${steps[i - 1]} to ${height}`));
+        assert.ok((steps.at(-1) - steps[0]) * way > 0, "it changes at all");
+      };
+      await pass(".darkroom[data-full]:not([data-passing])", 1);
+      await whole(500 / 2400);
+      assert.equal(await dialog.locator(".plate").evaluate((node) => getComputedStyle(node, "::before").display), "none", "no mount around the picture");
+      await control("Next picture");
+      await page.keyboard.press("ArrowLeft");
+      await lit("b tall.png");
+      await pass(".darkroom:not([data-full], [data-passing])", -1);
+      await page.setViewportSize({ width: options.viewport.width, height: options.viewport.height - 90 });
+      await page.waitForTimeout(150);
+      await whole(500 / 2400);
+      await page.setViewportSize(options.viewport);
+      await control("Eject");
+      await gone();
+      await page.waitForFunction(() => document.activeElement?.dataset.path?.endsWith("b tall.png"));
+
+      // Closed on its way in, at several moments
+      for (const wait of [80, 450, 800, 1100]) {
+        await link("a wide.png").click();
+        await page.waitForTimeout(wait);
+        await page.keyboard.press("Escape");
+        await gone();
+      }
+      // A press ends the scene.
+      await link("d small.png").click();
+      await page.keyboard.press("0");
+      await settled();
+      await lit("d small.png");
+      assert.equal(await dialog.locator("output").textContent(), "100%");
+      await page.keyboard.press("Escape");
+      await gone();
+      if (name !== "desktop") return;
+
+      // From the rack, also when the picture is in another folder
+      await page.goto("/");
+      await page.getByRole("navigation", { name: "Tape rack" }).getByRole("link", { name: /^a wide.png/ }).click();
+      await lit("a wide.png");
+      assert.equal(await dialog.getByRole("button", { name: "Next picture" }).count(), 0);
+      await control("Eject");
+      await gone();
+      assert.equal(new URL(page.url()).pathname, "/");
+    },
     async act() {
       // Select by pressing rows, copy, pack, unpack, delete from the keyboard
       await press("Select");
@@ -1355,7 +1472,7 @@ async function walk(name, part) {
     await page.getByLabel("Password").fill(password);
     await press("Sign in");
     await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
-    if (["look", "act", "labels", "deck", "music", "video"].includes(part)) {
+    if (["look", "act", "labels", "deck", "music", "video", "slides"].includes(part)) {
       await fillFolder();
       await page.goto(`/browse/${encodeURIComponent(folder)}`);
       await link("backup.sh").waitFor();
@@ -1405,7 +1522,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

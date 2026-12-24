@@ -636,6 +636,7 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("icons.svg", "image/svg+xml", include_bytes!("../web/icons.svg")),
     ("mark.svg", "image/svg+xml", include_bytes!("../web/mark.svg")),
     ("files.js", "text/javascript", include_bytes!("../web/files.js")),
+    ("optic.js", "text/javascript", include_bytes!("../web/optic.js")),
     ("viewer.js", "text/javascript", include_bytes!("../web/viewer.js")),
     ("git.js", "text/javascript", include_bytes!("../web/git.js")),
     ("account.js", "text/javascript", include_bytes!("../web/account.js")),

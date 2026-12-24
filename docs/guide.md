@@ -90,6 +90,19 @@ files or your sign-in. It has no internet until you press the globe above it.
 Ctrl+\\ or the key with two panes splits the screen, up to four times. Drag a pane by its title to put it elsewhere, drag the line
 between panes to resize them, and drag files from one pane to another. On a phone, one pane shows at a time.
 
+## Pictures
+
+A picture becomes a mounted slide. It comes out of its row, or out of the rack, goes into the slot of a slide viewer that is
+pushed in from the right, and the lamp comes on. The colors are those of the file; the glass only adds a faint reflection at its
+edge. The display shows the name, the place in the folder, the size and the zoom.
+
+- **←** and **→**, the two keys on the viewer or a swipe change the slide.
+- **+**, **-**, the wheel, a pinch or a double-click zoom. Drag to move. **0** fits the picture to the glass.
+- **F** goes through the glass: nothing but the picture on the whole screen. The keys come back when you move.
+- **Eject**, or Escape, brings the slide back to its file.
+
+Press anywhere to skip the scene. In calm mode the viewer opens at once.
+
 ## Music and video
 
 A song opens in the cassette player, which stays open while you browse. The next songs of the folder follow. **–** puts it away; a

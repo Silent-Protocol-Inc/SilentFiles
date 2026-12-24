@@ -24,6 +24,7 @@ touched and no signal changes, there is silence.
 | Keychain charm | Strap, ring, links, small cassette | It appears, swings out with a contact at each turn, then hangs in silence. |
 | Tape deck (work on files) | Two bays, a motor for each kind of work | Engages, runs, ends. |
 | Rack ("Opened lately" and pinned items) | Cassettes in slots, lighter and drier than the player | A cassette is pulled by the pointer, pressed, pinned, or passes while scrolling. The history itself changes in silence. |
+| Slide viewer | Dry plastic, card and film, a spring, a relay | The slide comes loose, the viewer brakes on its rubber feet, the slide locks, the lamp clicks on. No static: it has no tube. The move to the glass and through it is silent. |
 | Files | Keycaps, light ticks | Buttons, selections, folders, drag and drop. |
 
 The sign-in scene is the same on phones and computers. Only the distances differ, so its sound is the same too. On phones there is no
@@ -211,6 +212,20 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `extractRun` | Extracting: under way | motor, hollow plastic shell | work | runs on | 0.16 | 1 |
 | `extractEnd` | Extracting: done | hollow plastic shell, cabinet, spring | work | 0.20 s | 0.30 | 2 |
 
+### Slide viewer
+
+| Sound | Heard when | Made of | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|
+| `slideOut` | A picture becomes a slide | hollow plastic shell, friction, keycap | hardware | 0.42 s | 0.17 | 3 |
+| `viewerIn` | The viewer is pushed in | friction, cabinet, hollow plastic shell | hardware | 0.58 s | 0.24 | 2 |
+| `slideIn` | The slide goes into the slot | hollow plastic shell, friction, spring, steel catch, cabinet | hardware | 0.34 s | 0.36 | 3 |
+| `lampOn` | The lamp comes on | relay, steel catch, mains hum | hardware | 0.12 s | 0.20 | 3 |
+| `lampOff` | The lamp goes off | relay, hollow plastic shell | hardware | 0.10 s | 0.12 | 2 |
+| `slideNext` | Next picture |  | hardware | 0.44 s | 0.27 | 4 |
+| `slidePrevious` | Previous picture |  | hardware | 0.44 s | 0.27 | 4 |
+| `slideEject` | The slide comes out | steel catch, spring, friction, hollow plastic shell | hardware | 0.30 s | 0.28 | 2 |
+| `viewerOut` | The viewer leaves | cabinet, friction | hardware | 0.42 s | 0.13 | 2 |
+
 ### Trash and stopping
 
 | Sound | Heard when | Made of | Family | Length | Peak | Takes |
@@ -245,6 +260,20 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `vcr.thread` | `thread` | Signing in, and opening a video. The tape is threaded while the page flies to the screen |
 | `vcr.reject` | `vhsBack` | Wrong password |
 | `vcr.eject` | `vhsEject` | A film is closed and its tape comes out. Signing out has none, because no tape comes out there |
+| `optical.slide_extract` | `slideOut` | A picture is opened and its slide comes out of its row |
+| `optical.slide_materialize` | `slideOut` | Part of it, 0.2 seconds in |
+| `optical.viewer_arrive` | `viewerIn` | The viewer is pushed in from the right |
+| `optical.viewer_settle` | `viewerIn` | Its last part |
+| `optical.slide_align` | `slideIn` | Its first contact |
+| `optical.slide_insert` | `slideIn` | Friction in the slot |
+| `optical.slide_lock` | `slideIn` | The spring and the catch |
+| `optical.backlight_on` | `lampOn` | The picture is there and lit |
+| `optical.backlight_off` | `lampOff` | Eject is pressed |
+| `optical.slide_next` | `slideNext` | Next picture. Has the press in it |
+| `optical.slide_previous` | `slidePrevious` | Previous picture |
+| `optical.slide_eject` | `slideEject` | The slide comes out of the slot |
+| `optical.control_press` | `panel` | The other keys of the viewer. The key of the television fits |
+| `optical.viewer_depart` | `viewerOut` | The viewer leaves to the right |
 | `walkman.control.previous` | `walkey` | The scene that follows has the release and the engagement |
 | `walkman.control.next` | `walkey` | The same |
 | `walkman.control.rewind` | `rewind` | Back 10 seconds |

@@ -20,6 +20,10 @@ await writeFile(`${server.folder}/shop/main.rs`, 'fn main() {\n    println!("ope
 await copyFile(new URL("media/clip.webm", import.meta.url), `${server.folder}/shop/ab.webm`);
 for (const side of ["aa.wav", "ab.wav"]) await copyFile(new URL("media/tone.wav", import.meta.url), `${server.folder}/shop/${side}`);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+const canvas = await browser.newPage({ viewport: { width: 2400, height: 1600 } });
+await canvas.setContent('<body style="background: conic-gradient(teal, tan, navy, teal)">');
+for (const side of ["ac.jpg", "ad.jpg"]) await writeFile(`${server.folder}/shop/${side}`, await canvas.screenshot({ type: "jpeg" }));
+await canvas.close();
 /** Walks through every step and returns those that were not smooth. */
 async function pass() {
   const failed = new Set();
@@ -133,6 +137,11 @@ async function pass() {
       "closing the player": async () => player.getByRole("button", { name: "Close the player" }).click(),
       "inserting a video": async () => (await link("ab.webm").click(), await page.waitForFunction(() => document.querySelector(".cinema video")?.currentTime > 0.2)),
       "ejecting it": async () => (await page.getByRole("button", { name: "Eject" }).click(), await page.locator(".cinema").waitFor({ state: "detached" }), await page.locator(".carried").waitFor({ state: "detached" })),
+      "inserting a slide": async () => (await link("ac.jpg").click(), await page.locator(".darkroom[data-lamp=on]:not([data-scene])").waitFor()),
+      "the next slide": async () => (await page.getByRole("button", { name: "Next picture" }).click(), await page.waitForTimeout(700)),
+      "through the glass": async () => (await page.keyboard.press("f"), await page.waitForTimeout(700)),
+      "back to the viewer": async () => (await page.keyboard.press("f"), await page.waitForTimeout(700)),
+      "ejecting a slide": async () => (await page.getByRole("button", { name: "Eject" }).click(), await page.locator(".darkroom").waitFor({ state: "detached" })),
       "opening settings": async () => page.getByRole("link", { name: "Settings", exact: true }).click(),
       "changing the theme": async () => page.getByRole("radio", { name: "Daylight" }).check(),
       "going home": async () => (await page.locator(".home:visible, .brand:visible").first().click(), await link("shop").waitFor()),
@@ -150,8 +159,9 @@ async function pass() {
       const { frames, blocked, jump, from, props } = await stop.evaluate((end) => end());
       const slow = props.filter((prop) => !FREE.test(prop.split(" ").at(-1)) && !KNOWN.some((known) => known.test(prop)));
       const worst = Math.max(...frames.slice(1));
-      const problems = [blocked > (FILM.test(step) ? 250 : BLOCKED) && `blocked for ${Math.round(blocked)} ms`, // Changing the television moves the files on purpose, and a view transition carries them there.
-        jump > JUMP && !/television$/.test(step) && `jumped by ${jump.toFixed(3)} (${from})`, slow.length && `paints ${slow.join(", ")}`].filter(Boolean);
+      const problems = [blocked > (FILM.test(step) ? 250 : BLOCKED) && `blocked for ${Math.round(blocked)} ms`, // Changing the television moves the files on purpose, and a view transition carries them there. The way through the
+        // glass ends in another layout with the picture in the same place, which the part `slides` of e2e.mjs measures.
+        jump > JUMP && !/television$|^through the glass|^back to the viewer/.test(step) && `jumped by ${jump.toFixed(3)} (${from})`, slow.length && `paints ${slow.join(", ")}`].filter(Boolean);
       if (problems.length) failed.add(`${name} ${step}`);
       console.log(`${name.padEnd(8)}${step.padEnd(20)}${String(frames.length).padStart(4)} frames, slowest ${String(Math.round(worst)).padStart(3)} ms  ${problems.join("; ") || "ok"}`);
     }

@@ -205,7 +205,7 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
   jump = shelf.find((item) => item.path === link.dataset.path && item.hit);
   if (link.dataset.page) goPage(link.dataset.page, link.getAttribute("href"));
-  else if (isPicture(shelf.find((item) => item.path === link.dataset.path))) look(link.dataset.path);
+  else if (isPicture(shelf.find((item) => item.path === link.dataset.path)) || (link.matches(".tape") && isPicture(link.dataset))) look(link.dataset.path, link);
   else if (isAudio(link.dataset.path) && !link.closest(".above")) listen(link.dataset.path);
   else if (isVideo(shelf.find((item) => item.path === link.dataset.path))) watch(link.dataset.path, link);
   else go(link.dataset.path);
@@ -272,6 +272,7 @@ function shortcutsSheet() {
       ],
     ],
     ["Open file", [["Previous or next file", ["←", "→"]], ["Save", [main, "S"]], ["Find in the file", [main, "F"]], ["Undo", [main, "Z"]], ["Turn lines into a comment", [main, "/"]]]],
+    ["Pictures", [["Previous or next picture", ["←", "→"]], ["Larger or smaller", ["+", "-"]], ["Fit to screen", ["0"]], ["Only the picture", ["F"]], ["Close", ["Esc"]]]],
     [
       "Video",
       [
@@ -1072,13 +1073,18 @@ async function watch(path, link) {
   rowOf(last)?.querySelector("a")?.focus();
 }
 
-async function look(path) {
-  const last = await openViewer(shelf.filter(isPicture), shelf.filter(isPicture).findIndex((item) => item.path === path), {
+async function look(path, link) {
+  const around = shelf.filter(isPicture);
+  const at = around.findIndex((item) => item.path === path);
+  // A picture from the rack may lie in another folder.
+  const last = await openViewer(at < 0 ? [{ path, label: nameOf(path) }] : around, Math.max(at, 0), {
     download: (item) => download([item]),
+    home: (other) => (other === path && link?.isConnected ? link : (rowOf(other)?.querySelector("a") ?? app.querySelector(here.file ? ".picture" : `.tape[data-path="${CSS.escape(other)}"]`))),
   });
   if (here.file) return last.path === path || turnTo(last.path);
-  tune(last);
-  rowOf(last.path)?.querySelector("a")?.focus();
+  opened(last.path);
+  if (at >= 0) tune(last);
+  (rowOf(last.path)?.querySelector("a") ?? app.querySelector(`.tape[data-path="${CSS.escape(last.path)}"]`))?.focus({ preventScroll: true });
 }
 
 function fileSheet(path, entry) {

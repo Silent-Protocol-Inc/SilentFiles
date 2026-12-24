@@ -295,7 +295,7 @@ function soundOf(node) {
   if (node.matches(".knob")) return "tune";
   if (node.matches(".glass")) return "pick";
   if (node.matches("label, select")) return; // Sounds when its value changes.
-  if (node.closest(".front")) return "panel"; // The buttons of the television
+  if (node.closest(".front, .optic")) return "panel"; // The buttons of the television and of the slide viewer
   if (node.closest(".player")) return "walkey";
   if (node.matches(".primary, .danger")) return "confirm";
   if (BACK.test(nameFor(node))) return "back";
@@ -330,7 +330,7 @@ addEventListener("input", ({ target }) => {
 addEventListener("dragstart", () => play("grab"));
 addEventListener("set-swap", () => play("setDown", 0.65)); // When the other television stands on the rack
 addEventListener("dragend", ({ dataTransfer }) => play(dataTransfer.dropEffect === "none" ? "reject" : "drop"));
-addEventListener("keydown", (event) => event.key === "Escape" && !event.repeat && document.querySelector("dialog[open]:not(.cinema), :popover-open") && play("back"), true);
+addEventListener("keydown", (event) => event.key === "Escape" && !event.repeat && document.querySelector("dialog[open]:not(.cinema, .viewer), :popover-open") && play("back"), true);
 
 /** Whether the hand moved, and not the page under a pointer that rests */
 const seenAt = [];

@@ -57,7 +57,7 @@ another device, put it [behind a reverse proxy with HTTPS](docs/install.md#open-
 | **Code** | An editor with ten themes. Markdown opens formatted. HTML files open with a live preview and a console beside them. |
 | **Git** | Changes, differences, commits, branches, pull, push and clone, with a GitHub account if you connect one. |
 | **Split screen** | Up to four panes that you drag, resize and drop files between. |
-| **Pictures, music, video** | A viewer with zoom, a cassette player that goes on while you browse, and a video player. |
+| **Pictures, music, video** | A slide viewer with zoom and full screen, a cassette player that goes on while you browse, and a video player. |
 | **Other servers** | SFTP, FTP and FTPS servers appear as folders. Copy between them and here. |
 | **Security** | Two-step sign-in, passkeys, signed-in devices, a log of every sign-in and every change. |
 
