@@ -39,7 +39,7 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | Television: display, previous, next, split, trash, activity, settings, sign out | `web/app.js#station`, `#step`, `#tune`; picture in `web/tube.js`, `web/programs.js` | none |
 | Standby picture after a minute without an action: logo, then a retro desktop with time and date | `web/idle.js#createIdle`; drawn by `web/programs.js#logo`, `#desktop` | none |
 | Size of the television: micro, compact, medium, big, large, automatic; its key and its settings | `web/set.js`; layouts under `data-set` in `web/style.css` | none |
-| Model of the television: classic, walnut, studio, space age, see-through | `web/settings.js#MODELS`, `data-model` in `web/style.css`, `web/walnut.svg`, `web/board.svg` | none |
+| Model of the television: classic, walnut, studio, space age, see-through | `web/settings.js#MODELS`, `data-model` in `web/style.css`, `web/walnut.svg`, `web/board.svg`; screws in every corner `web/screws.svg`, `web/screws-brass.svg` (`--screws`) | none |
 | Cassette rack: pinned, opened lately, free space | `web/rack.js` | `/api/space` |
 | Tabs, their menu, names and colors | `web/tabs.js` | none |
 | Archive machine: name, connection lamp, tabs, sheet, counts | `web/terminal.js` (`terminal`, `bay`, `tell`), filled by `web/app.js#setSheet` and `#table`; styles `.desk`, `.drawer`, `.nameplate`, `.counts`, `--slot` | `reached` events from `web/server.js#call`; `HEAD /shortcuts` every 30 s, without a session |

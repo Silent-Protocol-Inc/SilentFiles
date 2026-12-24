@@ -624,6 +624,8 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("set.js", "text/javascript", include_bytes!("../web/set.js")),
     ("finder.js", "text/javascript", include_bytes!("../web/finder.js")),
     ("terminal.js", "text/javascript", include_bytes!("../web/terminal.js")),
+    ("screws.svg", "image/svg+xml", include_bytes!("../web/screws.svg")),
+    ("screws-brass.svg", "image/svg+xml", include_bytes!("../web/screws-brass.svg")),
     ("walnut.svg", "image/svg+xml", include_bytes!("../web/walnut.svg")),
     ("board.svg", "image/svg+xml", include_bytes!("../web/board.svg")),
     ("labels.js", "text/javascript", include_bytes!("../web/labels.js")),
