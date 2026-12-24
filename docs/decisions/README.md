@@ -12,3 +12,4 @@ Why SilentFiles is built the way it is. A decision that changes gets a new recor
 | [ADR-006](ADR-006-panes-are-frames.md) | Panes are frames, previews are strangers |
 | [ADR-007](ADR-007-other-servers-as-folders.md) | Other servers as folders |
 | [ADR-008](ADR-008-games-on-the-television.md) | Pixel games on the television (proposed) |
+| [ADR-009](ADR-009-share-links.md) | Share links |

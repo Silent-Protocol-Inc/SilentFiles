@@ -39,17 +39,21 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | Television: display, previous, next, split, trash, activity, settings, sign out | `web/app.js#station`, `#step`, `#tune`; picture in `web/tube.js`, `web/programs.js` | none |
 | Cassette rack: pinned, opened lately, free space | `web/rack.js` | `/api/space` |
 | Tabs, their menu, names and colors | `web/tabs.js` | none |
-| Search, Select, View, New, Upload | `web/app.js#folderSheet`, `web/settings.js#viewControls`, `web/app.js#create`, `#upload` | `/api/search`, `/api/folder`, `/api/file` |
+| Search, Select, View, New, Upload | `web/app.js#folderSheet`, `web/settings.js#viewControls`, `web/app.js#create` | `/api/search`, `/api/folder`, `/api/file` |
+| Upload files or a folder, go on after a broken connection | `web/upload.js#upload`, `#fromPicker`, `#fromDrop` | `/api/upload` |
+| Search inside files | `web/app.js#folderSheet` | `/api/search/inside` |
+| Share links: make, list, end | `web/shares.js`; the page of a guest is `web/share.js` | `/api/shares`, `/s/{id}`, `/api/shared/{id}` |
 | Sort, group, filter | `web/app.js#arrange`, `#table` | none |
 | Item menu (right-click, ⋮) | `web/app.js#itemMenu` | below |
 | Download, one item or an archive | `web/app.js#download`, `#archiveChoice` | `/api/file`, `/api/download` |
-| Copy, move, duplicate | `web/app.js#place`, `#copyAll`; progress in `web/deck.js`, `web/activity.js#run` | `/api/copy`, `/api/move` |
+| Copy, move, duplicate | `web/app.js#place`, `#copyAll`; the tape deck in `web/deck.js#createDeck`, `web/activity.js#run` | `/api/copy`, `/api/move` |
 | Rename | `web/app.js#rename` | `/api/move` |
 | Extract, compress | `web/app.js#extract`, `#compress` | `/api/extract`, `/api/compress` |
 | Trash, delete for good, undo | `web/app.js#remove`, `#trash`, `#eraseNow` | `/api/trash`, `/api/item`, `/api/move` |
 | Color, flag, tags | `web/labels.js#labelPanel` | `/api/labels` |
 | Pin to the rack | `web/rack.js#pin` | none |
 | Editor and saving | `web/app.js#edit`, `web/editor.js`, `web/settings.js#dressEditor` | `/api/file` with `If-Match` |
+| Formatted Markdown | `web/markdown.js#formatted` | none |
 | Split screen, drag between panes | `web/panes.js`, `web/app.js#folderUnder` | none |
 | Live preview and console | `web/panes.js#openLive`, `web/bridge.js` | `/api/live`, `/live/{id}/…` |
 | Picture viewer | `web/viewer.js#openViewer` | `/api/file` |
@@ -66,7 +70,8 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | Requests, paths, news between panes | `web/server.js` |
 | File types, icons | `web/files.js`, `web/pictures.js`, `web/icons.svg` |
 | Choices of the owner, themes | `web/settings.js`, theme values at the top of `web/style.css` |
-| Sounds | `web/sound.js` |
+| Sounds, and the static of the television | `web/sound.js` |
+| The cassette: drawing, look by name, flight into a machine | `web/cassette.js`, `web/walkman.js#createCassette`, `#arrival` |
 | Flight into the screen, switching off | `web/door.js#dive`, `#switchOff` |
 
 ## The program
@@ -82,6 +87,8 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | SFTP, FTP, FTPS | `src/remote.rs` | `servers.json`; `crypto()` is the one TLS provider |
 | Git, GitHub | `src/git.rs`, `src/github.rs`, routes in `src/web/git.rs` | `github.json`; settings of a repository and its submodules are checked first (`check`) |
 | Live previews | `src/web/live.rs` | |
+| Uploads in pieces | `src/web/uploads.rs` | one hidden file per upload, kept for 24 hours |
+| Share links | `src/shares.rs`, `src/web/shares.rs` | `shares.json`; follows moves |
 | Labels | `src/labels.rs` | `labels.json`; follows moves |
 | Words for errors | `src/problem.rs` | |
 
@@ -103,4 +110,5 @@ Path of a change, for example a move: `web/app.js#place` → `web/activity.js#ru
 - Pushing to GitHub with a real token.
 - Real phones, and Safari itself. WebKit stands in for it.
 - The Termux build on a real device.
+- Games on the television are a plan only: `docs/decisions/ADR-008-games-on-the-television.md`.
 - `motion.mjs` runs by hand: its timing depends on the machine.

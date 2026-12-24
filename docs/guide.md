@@ -36,7 +36,9 @@ before you make one for others.
 
 ## Copy, move, delete
 
-Copy and move ask for a folder and show the whole old and new path. While a long copy runs, a tape deck shows how far it is.
+Copy and move ask for a folder and show the whole old and new path. While the work runs, a tape deck shows it: the item is the
+cassette on the left, the copy is the one on the right, and its label is printed as the bytes arrive. Stop ends the work. After a
+move, the left cassette comes out.
 
 Delete asks whether to use the trash or delete for good. Settings can turn that question off. Ctrl+Shift+Delete deletes for good
 at once. The trash lies in `.trash` inside your folder.
