@@ -197,9 +197,6 @@ function tape(length, seed) {
   };
 }
 
-/** How the charm of the keychain swings out: keychain.js swings it in this time, and its sound has a contact wherever it turns around. */
-export const SWING = { seconds: 1.5, angles: [0, 13, -10, 7, -4.5, 2.5, -1, 0] };
-
 // The sounds. `peak` is how loud the largest sample is, `takes` how many versions there are, `loop` marks what runs on.
 // Times inside the scenes match the pictures in door.js, walkman.js and deck.js.
 const SOUNDS = {
@@ -299,19 +296,14 @@ const SOUNDS = {
       t.strike(0.31, "chain", 0.08);
     },
   },
-  /** Contacts where the charm turns around, weaker with every swing. In between it hangs free and is silent. */
+  /** The charm turns around at the end of a swing: cloth, a link that falls over, the small cassette. keychain.js plays it at each turn. */
   charmSwing: {
-    length: SWING.seconds, peak: 0.055, takes: 3,
+    length: 0.16, peak: 0.055, takes: 5,
     make(t) {
-      SWING.angles.forEach((angle, i) => {
-        const force = Math.abs(angle) / 13;
-        if (force < 0.1) return;
-        const at = (i / (SWING.angles.length - 1)) * SWING.seconds;
-        t.rub(at - 0.07, 0.09, { from: 700, to: 460, level: 0.05 * force, grip: 30, width: 0.6 });
-        t.strike(at, "chain", 0.4 * force, { size: 1.1 + t.random() * 0.4, hard: 0.8 });
-        if (force > 0.25) t.strike(at + 0.014 + t.random() * 0.03, "chain", 0.24 * force, { size: 0.9 + t.random() * 0.3 });
-        if (force > 0.5) t.strike(at + 0.03, "shell", 0.26 * force, { size: 0.6, hard: 0.6 });
-      });
+      t.rub(0, 0.07, { from: 700, to: 460, level: 0.05, grip: 30, width: 0.6 });
+      t.strike(0.02, "chain", 0.4, { size: 1.1 + t.random() * 0.4, hard: 0.8 });
+      t.strike(0.034 + t.random() * 0.03, "chain", 0.24, { size: 0.9 + t.random() * 0.3 });
+      t.strike(0.05, "shell", 0.2, { size: 0.6, hard: 0.6 });
     },
   },
   charm: { length: 0.2, peak: 0.11, takes: 4, make: (t) => (t.strike(0, "shell", 0.4, { size: 0.6, hard: 0.8 }), t.rub(0.004, 0.06, { from: 800, to: 500, level: 0.08, grip: 34, width: 0.6 }), t.strike(0.022, "chain", 0.3, { size: 1.3 }), t.strike(0.05 + t.random() * 0.02, "chain", 0.14), t.strike(0.09 + t.random() * 0.03, "chain", 0.07)) },

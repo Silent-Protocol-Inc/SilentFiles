@@ -117,7 +117,7 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `slot` | Scrolling the rack | hollow plastic shell | hardware | 0.05 s | 0.12 | 6 |
 | `rackSeat` | An item is pinned and reaches its slot | hollow plastic shell | hardware | 0.11 s | 0.16 | 3 |
 | `charmIn` | The charm appears | friction, chain, hollow plastic shell | accessory | 0.50 s | 0.09 | 3 |
-| `charmSwing` | It swings out | friction, chain, hollow plastic shell | accessory | 1.50 s | 0.05 | 3 |
+| `charmSwing` | It turns around at the end of a swing, louder the further it swung | friction, chain, hollow plastic shell | accessory | 0.16 s | 0.05 | 5 |
 | `charm` | The charm is pressed | hollow plastic shell, friction, chain | accessory | 0.20 s | 0.11 | 4 |
 
 ### Cassette player and tape deck
@@ -279,6 +279,6 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `charm.drag` | `fetch` | Pulled far enough, or thrown: the player comes in |
 | `charm.settle` | `charmSwing` | Weaker each time, then silence |
 | `charm.press` | `charm` | Pressed |
-| `charm.pull` | `charm` | The strap gives under the press |
+| `charm.pull` | `charm` | The strap is pulled tight |
 | `charm.retract` | none | It is gone at once |
 | `charm.disappear` | none | The same |

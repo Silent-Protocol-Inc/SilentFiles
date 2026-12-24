@@ -345,9 +345,15 @@ async function walk(name, part) {
       await fits("keychain");
       await page.getByRole("button", { name: /^Show the player: Second side/ }).waitFor();
       const charm = page.getByRole("button", { name: /^Show the player/ });
-      const angle = () => charm.locator(".swinging").evaluate((node) => Math.abs(parseFloat(node.style.rotate) || 0));
+      const angle = () => charm.locator(".cassette").evaluate((node) => (({ a, b }) => Math.abs((Math.atan2(b, a) * 180) / Math.PI))(new DOMMatrix(getComputedStyle(node).transform)));
+      const until = async (right, words) => {
+        for (let tries = 0; !right(await angle()); tries++) {
+          assert.ok(tries < 150, words);
+          await page.waitForTimeout(40);
+        }
+      };
       await page.waitForTimeout(700); // It slides out of the edge first, and swings.
-      await page.waitForFunction(() => !parseFloat(document.querySelector(".swinging").style.rotate));
+      await until((turned) => turned < 0.1, "the charm does not come to rest");
       const { x, y, width } = await charm.boundingBox();
       const pull = async (far) => {
         await page.mouse.move(x + width / 2, y + 95);
@@ -357,13 +363,16 @@ async function walk(name, part) {
       };
       // A pointer that brushes against the charm sets it swinging, and it comes to rest again.
       await page.mouse.move(x - 40, y + 95);
-      await page.mouse.move(x + width / 2, y + 95, { steps: 3 });
+      await page.mouse.move(x + width / 2, y + 95, { steps: 8 });
       if (name === "small") {
         await page.waitForTimeout(150);
         assert.equal(await angle(), 0);
-      } else await page.waitForFunction(() => Math.abs(parseFloat(document.querySelector(".swinging").style.rotate)) > 2);
+      } else await until((turned) => turned > 2, "the charm hangs still under the pointer");
       // Pulled a little and let go, it slips back. Pulled far, it brings the player.
-      await pull(60);
+      await pull(50);
+      assert.equal(await page.evaluate(() => document.querySelector(".player").style.visibility), "", "the strap gets straight first");
+      await page.mouse.up();
+      await pull(120);
       await page.waitForFunction(() => document.querySelector(".player").style.visibility === "visible");
       await shot("keychain-pulled");
       await page.mouse.up();
@@ -375,6 +384,36 @@ async function walk(name, part) {
       await player.waitFor();
       await charm.waitFor({ state: "detached" });
       await player.getByRole("button", { name: "Put the player aside" }).click();
+      if (name === "phone" && engine === "chromium") {
+        // With a finger: a tap that is not quite still, a drag that is let go early, and one that goes all the way.
+        const finger = await page.context().newCDPSession(page);
+        const touch = (type, ...points) => finger.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y]) => ({ x, y })) });
+        const drag = async (far, down = 0) => {
+          await charm.waitFor();
+          await page.waitForTimeout(600);
+          const box = await charm.boundingBox();
+          const from = [box.x + box.width * 0.47, box.y + 95];
+          await touch("touchStart", from);
+          for (let i = 1; i <= 10; i++) {
+            await touch("touchMove", [from[0] - (far * i) / 10, from[1] + (down * i) / 10]);
+            await page.waitForTimeout(16);
+          }
+          await page.waitForTimeout(120);
+          await touch("touchEnd");
+        };
+        const aside = () => player.getByRole("button", { name: "Put the player aside" }).click();
+        await drag(6, 3);
+        await player.waitFor();
+        await charm.waitFor({ state: "detached" });
+        await aside();
+        await drag(110);
+        await page.waitForTimeout(700);
+        await player.waitFor({ state: "hidden" });
+        await drag(220, -20);
+        await player.waitFor();
+        await charm.waitFor({ state: "detached" });
+        await aside();
+      }
       await charm.click();
       await player.getByText("Second side.wav").waitFor();
       await keychain.waitFor({ state: "detached" });

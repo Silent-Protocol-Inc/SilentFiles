@@ -28,7 +28,7 @@ export const GROUPS = {
     slot: ["slot", "Scrolling the rack", "Kept."],
     rackSeat: [undefined, "An item is pinned and reaches its slot", "Round 4."],
     charmIn: ["jingle", "The charm appears", "Round 2. Strap, ring, links and pendant one after the other, dry, in place of a jingle."],
-    charmSwing: ["jingle", "It swings out", "Round 2. One contact at each turn of the swing, weaker every time, then silence."],
+    charmSwing: ["jingle", "It swings out", "One contact. The page plays it whenever the charm turns around, weaker every time, then silence."],
     charm: ["key", "The charm is pressed", "Round 2. The pendant, the strap, two links, in place of the common key."],
   },
   "Cassette player and tape deck": {

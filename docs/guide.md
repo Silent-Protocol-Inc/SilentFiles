@@ -75,7 +75,7 @@ between panes to resize them, and drag files from one pane to another. On a phon
 ## Music and video
 
 A song opens in the cassette player, which stays open while you browse. The next songs of the folder follow. **–** puts it away; a
-keychain with a small cassette stays at the edge. Press it, or pull it towards you, and the player is back.
+keychain with a small cassette stays at the edge. Press or tap it, or pull it towards you with the mouse or a finger, and the player is back.
 
 A video becomes a tape. It comes out of its row, goes into the recorder of the television, and the view moves up to the screen.
 On a phone the view goes down to a television below the files. Press anywhere to skip the scene. **Eject**, or Escape, brings the

@@ -355,8 +355,8 @@ label { font-weight: 600; }
 /* On its way out it takes no room from the player. */
 .keychain[inert] { position: absolute; right: 0; bottom: 0; }
 .keychain > svg, .keychain .chain { position: absolute; top: 0; left: 0; display: block; width: 6.25rem; height: 4.875rem; overflow: visible; }
-.swinging { position: absolute; inset: 0; transform-origin: 5.6875rem .875rem; will-change: rotate; }
-.keychain .cassette { position: absolute; top: 4.5rem; left: .5625rem; }
+.swinging { position: absolute; inset: 0; }
+.keychain .cassette { position: absolute; top: 0; left: 0; transform-origin: 50% 0; will-change: transform; }
 /* The steel eyelet that the last link goes through */
 .keychain .cassette::before { content: ""; position: absolute; z-index: 1; top: -.1875rem; left: 50%; width: .75rem; height: .5rem; border: 2px solid #101114; border-radius: 4px 4px 2px 2px; background: linear-gradient(#f0f2f4, #8a9098); translate: -50%; }
 /* The last rows can be scrolled out from under it. */
@@ -372,8 +372,6 @@ body:has(.keychain) .sheet { padding-bottom: 9rem; }
 @media (prefers-reduced-motion: no-preference) {
   /* The time comes a few times a second. This makes the tape wind without steps. */
   .player[data-playing] .pack { transition: transform 300ms linear; }
-  .swinging { transition: transform 260ms cubic-bezier(.2, 1.5, .4, 1); }
-  .keychain:active:not([data-held]) .swinging { transform: translateX(-6px); transition-duration: 70ms; }
 }
 @keyframes spin { to { transform: rotate(-1turn); } }
 .ticker { display: flex; gap: 2.5rem; min-width: 0; overflow: hidden; white-space: nowrap; }
