@@ -54,6 +54,7 @@ const DEFAULTS = {
   suggest: true,
   spaces: false,
   live: true,
+  markdown: true,
 };
 const EDITOR_SWITCHES = [
   ["wrap", "Wrap long lines"],
@@ -66,6 +67,7 @@ const EDITOR_SWITCHES = [
   ["spaces", "Show spaces and tabs"],
   ["tabs", "Indent with tabs"],
   ["live", "Show web pages live, with a console"],
+  ["markdown", "Open Markdown files formatted"],
 ];
 const SAMPLE = `// Counts the tapes on a shelf
 fn count(shelf: &[Tape]) -> usize {
@@ -241,7 +243,7 @@ export function settingsSheet({ version, signOut }) {
       h("h2", {}, "Files"),
       viewControls(),
       choices("remove", "When deleting", [["ask", "Ask me"], ["trash", "Move to trash without asking"]]),
-      h("div", { class: "actions" }, h("a", { class: "key", href: "/servers", "data-page": "servers" }, face("Other servers")), h("a", { class: "key", href: "/shortcuts", "data-page": "shortcuts" }, face("Keyboard shortcuts"))),
+      h("div", { class: "actions" }, h("a", { class: "key", href: "/servers", "data-page": "servers" }, face("Other servers")), h("a", { class: "key", href: "/shares", "data-page": "shares" }, face("Shared links")), h("a", { class: "key", href: "/shortcuts", "data-page": "shortcuts" }, face("Keyboard shortcuts"))),
     ),
     h(
       "section",

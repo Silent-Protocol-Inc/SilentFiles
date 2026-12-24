@@ -88,3 +88,11 @@ export function transition(draw) {
   );
   return change;
 }
+
+const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+export function amount(bytes) {
+  const names = ["B", "kB", "MB", "GB", "TB"];
+  let at = 0;
+  for (; bytes >= 1000 && at < 4; at++) bytes /= 1000;
+  return `${number.format(at ? bytes : Math.round(bytes))} ${names[at]}`;
+}

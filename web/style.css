@@ -931,3 +931,59 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 @keyframes near { from { opacity: 0; transform: translateX(44px); } }
 @keyframes away-back { to { opacity: 0; transform: translateX(28px); } }
 @keyframes near-back { from { opacity: 0; transform: translateX(-44px); } }
+
+/* Search results from inside files */
+.looking { margin: 0; padding: .5rem 0; color: var(--muted); font: 500 .875rem/1.5 var(--mono); }
+.name small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--muted); font: 400 .8125rem/1.5 var(--mono); }
+.name small b { margin-right: .75em; color: var(--text); font-weight: 600; }
+.tiles .name small { -webkit-line-clamp: 1; }
+
+/* Formatted Markdown */
+.prose { display: none; height: 100%; overflow: auto; overscroll-behavior: contain; padding: clamp(1rem, 3vw, 2.25rem) clamp(1rem, 4vw, 3rem) 6rem; }
+.prose:focus-visible { outline-offset: -3px; }
+.file[data-reading] > .prose { display: block; }
+.file[data-reading] > .cm-editor { display: none; }
+.prose > * > * { max-width: 72ch; }
+.prose > * > :is(pre, .wide) { max-width: 60rem; }
+.prose :is(p, ul, ol, blockquote, pre, .wide, hr) { margin: 0 0 1.125rem; }
+.prose p, .prose li { line-height: 1.65; overflow-wrap: anywhere; text-wrap: pretty; }
+.prose li > :is(p, ul, ol) { margin-bottom: .375rem; }
+.prose :is(h1, h2, h3, h4, h5, h6) { margin: 2.25rem 0 .75rem; font: 700 1.125rem/1.25 var(--display); overflow-wrap: anywhere; text-wrap: balance; }
+.prose h1 { font-size: 2.25rem; }
+.prose h2 { font-size: 1.75rem; }
+.prose h3 { font-size: 1.375rem; }
+.prose > * > :first-child { margin-top: 0; }
+.prose a { color: inherit; text-decoration: underline 2px var(--control); text-underline-offset: 3px; }
+.prose blockquote { padding: .875rem 1.125rem; border-radius: 6px; background: var(--hover); }
+.prose blockquote > :last-child { margin-bottom: 0; }
+.prose code { padding: .1em .35em; border-radius: 4px; background: var(--hover); font: .9em/1.5 var(--mono); }
+.prose pre { overflow-x: auto; padding: 1rem 1.125rem; border-radius: 6px; background: var(--hover); }
+.prose pre code { padding: 0; background: none; font-size: .875rem; white-space: pre; }
+.prose img { max-width: 100%; height: auto; border-radius: 4px; }
+.prose hr { height: 2px; border: 0; background: var(--line); }
+.prose .task { list-style: none; margin-left: -1.5rem; }
+.prose .task input { width: 1.125rem; height: 1.125rem; margin: 0 .375rem 0 0; vertical-align: -.2em; accent-color: var(--control); }
+.prose .wide { overflow-x: auto; }
+.prose table { border-collapse: collapse; }
+.prose :is(th, td) { padding: .5rem .875rem; border-bottom: 2px solid var(--line); text-align: left; vertical-align: top; }
+.prose .center { text-align: center; }
+.prose .right { text-align: right; }
+
+/* A link that was made */
+.address { display: flex; align-items: center; gap: .625rem; }
+.address input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 1rem; text-overflow: ellipsis; }
+
+/* The page behind a share link: one shelf with the two tapes, one sheet */
+.lent { display: flex; flex-direction: column; height: 100dvh; max-width: 64rem; margin: auto; padding: max(1rem, env(safe-area-inset-top)) clamp(.75rem, 3vw, 2rem) 0; }
+.lent-tapes { display: flex; flex-wrap: wrap; gap: 0 .5em; font: 400 1.5rem/1 "Archivo Black", sans-serif; letter-spacing: -.04em; padding-bottom: .5rem; }
+.lent .sheet { flex: 1; min-height: 0; overflow: auto; }
+.lent h1 { overflow-wrap: anywhere; }
+.lent .trail { margin-bottom: .375rem; overflow-wrap: anywhere; }
+.lent-view { display: grid; justify-items: center; }
+.lent-view :is(img, video) { max-width: 100%; max-height: 70dvh; border-radius: 4px; }
+.lent-view audio { width: min(100%, 36rem); }
+.lent-items { margin: 0; padding: 0 0 2rem; list-style: none; }
+.lent-items li { display: grid; grid-template-columns: minmax(0, 1fr) auto 2.75rem; align-items: center; gap: .875rem; min-height: 3.5rem; border-top: 2px solid var(--line); }
+.lent-items a:not(.key) { display: flex; align-items: center; gap: .875rem; min-height: 3.25rem; text-decoration: none; font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+.lent-items .type { flex: none; width: 2rem; height: 2rem; }
+.lent-items .size { color: var(--muted); font: 500 .875rem/1.5 var(--mono); }

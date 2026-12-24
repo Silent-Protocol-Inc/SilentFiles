@@ -20,7 +20,7 @@ const json = { "Content-Type": "application/json" };
 /** Every private route, read from the source of the program, so that a new one can't be forgotten here. */
 const source = (await readFile(new URL("../../src/web.rs", import.meta.url), "utf8")).split("let private = ")[1].split("let public = ")[0];
 const ROUTES = [...source.matchAll(/\.route\("([^"]+)", ([^\n]+)\)/g)].flatMap(([, path, handlers]) =>
-  [...handlers.matchAll(/\b(get|post|put|delete)\(/g)].map(([, method]) => [method.toUpperCase(), path]),
+  [...handlers.matchAll(/\b(get|post|put|patch|delete)\(/g)].map(([, method]) => [method.toUpperCase(), path]),
 );
 assert.ok(ROUTES.length > 35, `only ${ROUTES.length} routes found`);
 

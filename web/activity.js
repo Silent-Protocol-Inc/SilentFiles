@@ -15,6 +15,8 @@ const WORDS = {
   delete: ["Deleting", "Deleted for good", "Couldn't delete"],
   extract: ["Extracting", "Extracted", "Couldn't extract"],
   compress: ["Compressing", "Compressed", "Couldn't compress"],
+  share: ["Creating a link to", "Created a link to", "Couldn't create a link to"],
+  unshare: ["Ending the link to", "Ended the link to", "Couldn't end the link to"],
   upload: ["Uploading", "Uploaded", "Couldn't upload"],
   download: ["Packing", "Packed for download", "Couldn't pack"],
   save: ["Saving", "Saved", "Couldn't save"],
@@ -97,9 +99,9 @@ export function showMoved(items, to) {
   deck.finish(`Moved ${one ? nameOf(path) : `${items.length} items`}`, { total: size === undefined ? 0 : total });
 }
 
-export function uploadDeck(file, folder, batch) {
-  const deck = createDeck({ title: `Uploading ${file.name}`, name: file.name, from: "This device", to: placeOf(folder ? `${folder}/${file.name}` : file.name), batch });
-  deck.update({ total: file.size });
+export function uploadDeck({ what, name, to, total, stop }) {
+  const deck = createDeck({ title: `Uploading ${what}`, name: nameOf(name), from: "This device", to: placeOf(to), stop });
+  deck.update({ total });
   put(deck);
   return deck;
 }

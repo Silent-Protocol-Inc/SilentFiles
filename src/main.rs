@@ -9,6 +9,7 @@ mod github;
 mod labels;
 mod problem;
 mod remote;
+mod shares;
 mod storage;
 mod visitor;
 mod web;

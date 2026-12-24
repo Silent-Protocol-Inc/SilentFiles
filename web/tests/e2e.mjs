@@ -1,7 +1,7 @@
 // Walks through every feature in a real browser. SHOTS=folder saves screenshots.
 // Arguments pick sizes and parts, such as "phone account"; without any, everything runs.
 import assert from "node:assert/strict";
-import { mkdir, open, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import * as engines from "playwright";
@@ -31,7 +31,7 @@ async function walk(name, part) {
   });
   const folder = `Trip photos & notes ${name}`;
   const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
-  const upload = (name, mimeType, buffer) => page.locator("input[type=file]").setInputFiles({ name, mimeType, buffer });
+  const upload = (name, mimeType, buffer) => page.locator("input[type=file]:not([webkitdirectory])").setInputFiles({ name, mimeType, buffer });
   const shot = (step) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}-${step}.png` });
   const press = (label, scope = page) => scope.getByRole("button", { name: label, exact: true }).click();
   const link = (label) => page.locator("tbody").getByRole("link", { name: label, exact: true });
@@ -647,6 +647,190 @@ async function walk(name, part) {
       await fits("clone");
     },
 
+    async bring() {
+      // A whole folder from the device, twice: the second gets a number
+      const trip = `${server.outside}/device/Trip`;
+      await mkdir(`${trip}/day 1/raw`, { recursive: true });
+      await writeFile(`${trip}/plan.txt`, "plan");
+      await writeFile(`${trip}/day 1/raw/a.txt`, "a");
+      await press("Upload");
+      await fits("upload-menu");
+      await page.keyboard.press("Escape");
+      for (const name of ["Trip", "Trip (2)"]) {
+        await page.locator("input[webkitdirectory]").setInputFiles(trip);
+        await link(name).waitFor();
+        await page.getByText("Uploaded Trip").first().waitFor();
+        assert.equal(await readFile(`${server.folder}/${name}/day 1/raw/a.txt`, "utf8"), "a");
+        assert.equal(await readFile(`${server.folder}/${name}/plan.txt`, "utf8"), "plan");
+        await clear();
+      }
+
+      // Dropped folders, also empty ones. A test can't drop real ones, so these behave like them.
+      const dropped = await page.evaluate(async () => {
+        const { fromDrop } = await import(document.querySelector("script[type=module]").src.replace("app.js", "upload.js"));
+        const file = (name) => ({ isFile: true, name, file: (done) => done(new File(["x"], name)) });
+        const folder = (name, inner) => ({ name, createReader: () => ({ readEntries: (done) => done(inner.splice(0, 100)) }) });
+        const top = folder("Box", [folder("empty", []), ...Array.from({ length: 150 }, (_, i) => file(`${i}.txt`))]);
+        const items = [top, file("alone.txt")].map((entry) => ({ kind: "file", webkitGetAsEntry: () => entry, getAsFile: () => null }));
+        return (await fromDrop(items)).map(({ path, dir }) => (dir ? `${path}/` : path));
+      });
+      assert.equal(dropped.length, 153);
+      for (const path of ["Box/", "Box/empty/", "Box/149.txt", "alone.txt"]) assert.ok(dropped.includes(path), path);
+
+      // The connection breaks twice, once before a piece arrives and once before its answer does
+      const large = Buffer.alloc(20_000_000, "tape after tape ");
+      const asked = [];
+      await page.route("**/api/upload?*", async (route) => {
+        asked.push(new URL(route.request().url()).searchParams.get("at"));
+        if (asked.length === 2) return route.abort("connectionreset");
+        if (asked.length === 4) {
+          await route.fetch();
+          return route.abort("connectionreset");
+        }
+        return route.continue();
+      });
+      await upload("film.bin", "application/octet-stream", large);
+      await page.getByText("Waiting for the connection").waitFor();
+      await fits("upload-waiting");
+      await page.getByText("Uploaded film.bin").waitFor({ timeout: 20_000 });
+      assert.deepEqual(asked, ["0", "8388608", "8388608", "16777216", "16777216"]);
+      assert.ok(large.equals(await readFile(`${server.folder}/film.bin`)), "the file is not the same");
+      await page.unroute("**/api/upload?*");
+      await link("film.bin").waitFor();
+
+      // Stopping leaves nothing behind
+      await clear();
+      await page.route("**/api/upload?*", (route) => (route.request().method() === "PATCH" ? undefined : route.continue()));
+      await upload("stopped.bin", "application/octet-stream", large);
+      await press("Stop", page.locator(".winder"));
+      await page.locator(".winder").waitFor({ state: "detached" });
+      await page.unroute("**/api/upload?*", { behavior: "ignoreErrors" });
+      await page.goto("/activity");
+      await page.getByText("You stopped this before it finished.").first().waitFor();
+      assert.ok(!(await readdir(server.folder)).some((name) => name.includes("stopped") || name.endsWith(".part")));
+    },
+
+    async read() {
+      await mkdir(`${server.folder}/docs/pictures`, { recursive: true });
+      await writeFile(`${server.folder}/docs/pictures/photo.png`, photo);
+      await writeFile(`${server.folder}/docs/other.txt`, "one\ntwo\nthe Lighthouse keeper\n");
+      await writeFile(`${server.folder}/docs/lighthouse.txt`, "nothing");
+      await writeFile(
+        `${server.folder}/docs/guide.md`,
+        [
+          "# Coast *walk*", "", "Go to [the end](#the-end), [notes](other.txt) or [the map](https://example.com/map).", "",
+          "![The bay](pictures/photo.png) ![Far](https://example.com/far.png)", "",
+          "| Day | Miles |", "|---|--:|", "| One | 12 |", "| Two | |", "", "- [x] Boots", "- [ ] Map", "", "3. Three", "4. Four", "",
+          "```js", "const a = '<b>';", "", "run(a);", "```", "",
+          "<script>window.hacked = 1</script><img src=x onerror='window.hacked = 1'> after", "",
+          "[bad](javascript:window.hacked=1) <javascript:window.hacked=1> [up](../../../etc/passwd) &copy; &lt;i&gt;", "",
+          "word ".repeat(900), "", "## The end", "",
+        ].join("\n"),
+      );
+      await page.goto("/browse/docs/guide.md");
+      const text = page.locator(".prose");
+      await text.getByRole("heading", { name: "Coast walk" }).waitFor();
+      await fits("markdown");
+      assert.equal(await text.locator("h1 em").innerText(), "walk");
+      assert.equal(await text.locator("pre").innerText(), "const a = '<b>';\n\nrun(a);");
+      assert.deepEqual(await text.locator("tr").allInnerTexts().then((rows) => rows.map((row) => row.trim().split(/\s+/))), [["Day", "Miles"], ["One", "12"], ["Two"]]);
+      assert.equal(await text.locator("ol").getAttribute("start"), "3");
+      assert.equal(await text.locator("input:checked").count(), 1);
+      assert.equal(await text.locator("img").count(), 1);
+      assert.ok(await text.locator("img").evaluate((node) => node.decode().then(() => node.naturalWidth === 1)));
+      assert.ok((await text.innerText()).includes("© <i>"));
+      const links = await text.locator("a").evaluateAll((all) => all.map((node) => node.getAttribute("href")));
+      assert.deepEqual(links, ["#md-the-end", "/browse/docs/other.txt", "https://example.com/map", "https://example.com/far.png", "/browse/etc/passwd"]);
+      assert.equal(await page.evaluate(() => window.hacked), undefined);
+      await text.getByRole("link", { name: "the end" }).click();
+      await page.waitForFunction(() => document.querySelector(".prose").scrollTop > 100);
+
+      // Changing the text changes the page
+      await press("Edit text");
+      await page.locator(".cm-content").click();
+      await page.keyboard.press("ControlOrMeta+Home");
+      await page.keyboard.type("Fresh start");
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Enter");
+      await fits("markdown-text");
+      await press("Formatted");
+      await text.getByText("Fresh start").waitFor();
+      await press("Save");
+      await page.getByRole("button", { name: "Saved" }).waitFor();
+      assert.ok((await readFile(`${server.folder}/docs/guide.md`, "utf8")).startsWith("Fresh start"));
+
+      // Names and what is inside files. A result opens at its line.
+      await page.goto("/");
+      await page.getByRole("searchbox").fill("lighthouse");
+      await page.locator("tbody small").waitFor();
+      assert.equal(await page.locator("tbody tr[data-path]").count(), 2);
+      assert.equal(await page.locator("tbody small").innerText(), "Line 3the Lighthouse keeper");
+      await fits("search-inside");
+      await page.locator("tbody").getByRole("link", { name: /other\.txt/ }).click();
+      await page.locator(".cm-activeLine", { hasText: "the Lighthouse keeper" }).waitFor();
+      await page.goto("/");
+      await page.getByRole("searchbox").fill("submarine");
+      await page.getByText("“submarine” is in no name and in no text file here.").waitFor();
+    },
+
+    async share() {
+      await mkdir(`${server.folder}/album/day 1`, { recursive: true });
+      await writeFile(`${server.folder}/album/photo.png`, photo);
+      await writeFile(`${server.folder}/album/day 1/notes.txt`, "for you");
+      await writeFile(`${server.folder}/album/.private`, "mine");
+      await writeFile(`${server.folder}/beside.txt`, "not for you");
+      await page.goto("/");
+      await menu("album", "Share link");
+      await dialog.getByLabel("The link works for").selectOption({ label: "1 day" });
+      await fits("share");
+      await press("Create link", dialog);
+      const field = dialog.getByLabel("Link to album");
+      const address = await field.inputValue();
+      await fits("share-ready");
+      await press("Done", dialog);
+
+      // Someone else, without an account
+      const stranger = await browser.newContext({ ...options, baseURL: url });
+      const guest = await stranger.newPage();
+      guest.on("pageerror", (error) => problems.push(`guest: ${error.message}`));
+      await guest.goto(address);
+      await guest.getByRole("heading", { name: "album" }).waitFor();
+      const look = async (step) => {
+        await guest.waitForTimeout(200);
+        assert.ok(await guest.evaluate(() => [document.documentElement, document.querySelector(".sheet")].every((node) => node.scrollWidth <= node.clientWidth)), `${step} scrolls sideways`);
+        if (process.env.SHOTS) await guest.screenshot({ path: `${process.env.SHOTS}/${name}-${step}.png` });
+      };
+      await look("guest-folder");
+      const names = await guest.locator(".lent-items a:not(.key) > span").allInnerTexts();
+      assert.deepEqual(names.map((text) => text.trim()), ["day 1", "photo.png"]);
+      const [zip] = await Promise.all([guest.waitForEvent("download"), guest.getByRole("link", { name: "Download everything" }).click()]);
+      assert.equal(zip.suggestedFilename(), "album.zip");
+      await guest.getByRole("link", { name: "day 1" }).click();
+      await guest.getByRole("link", { name: "notes.txt", exact: true }).click();
+      await guest.getByRole("heading", { name: "notes.txt" }).waitFor();
+      const [file] = await Promise.all([guest.waitForEvent("download"), guest.getByRole("link", { name: "Download" }).click()]);
+      assert.equal(await readFile(await file.path(), "utf8"), "for you");
+      await guest.goto(`${address}/photo.png`);
+      await guest.locator(".lent-view img").waitFor();
+      await look("guest-picture");
+      await guest.goto(`${address}/.private`);
+      await guest.getByRole("heading", { name: "Nothing to see here" }).waitFor();
+      assert.equal((await stranger.request.get("/api/list")).status(), 401);
+
+      // The owner sees that it was opened, and ends it
+      await page.goto("/settings");
+      await page.getByRole("link", { name: "Shared links" }).click();
+      await page.getByText("Opened once").waitFor();
+      await fits("shares");
+      await press("End link");
+      await press("End link", dialog);
+      await page.getByText("Nothing is shared at the moment.").waitFor();
+      await guest.goto(address);
+      await guest.getByRole("heading", { name: "Nothing to see here" }).waitFor();
+      await look("guest-ended");
+      await stranger.close();
+    },
+
     async split() {
       const files = {
         "site/index.html": `<!doctype html><title>Site</title><link rel="stylesheet" href="look.css"><h1>Hello</h1><script src="code.js"></script>`,
@@ -835,8 +1019,8 @@ async function walk(name, part) {
       await link("backup.sh").waitFor();
     }
     await parts[part]();
-    // The previewed page of this part is broken on purpose.
-    const expected = part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : /^$/;
+    // The previewed page and the uploads are broken on purpose.
+    const expected = part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : /^$/;
     assert.deepEqual(problems.filter((text) => !expected.test(text)), []);
   }
 
@@ -879,7 +1063,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "bring", "read", "share"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

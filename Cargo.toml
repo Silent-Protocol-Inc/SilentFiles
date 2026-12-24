@@ -47,6 +47,7 @@ zip = { version = "9.10.1", default-features = false, features = ["aes-crypto", 
 zstd = { version = "0.14.6", default-features = false, features = ["rust-backend"] }
 
 [dev-dependencies]
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 tempfile = "3.27.0"
 tower = { version = "0.5.3", features = ["util"] }
 

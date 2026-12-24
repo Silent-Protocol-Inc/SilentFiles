@@ -1,5 +1,5 @@
 // The tape deck: shows long work as tape that winds from one reel to the other while the file travels along it.
-import { SINK, gone, h, plain } from "./dom.js";
+import { SINK, amount, gone, h, plain } from "./dom.js";
 import { fileIcon } from "./files.js";
 import { nameOf } from "./server.js";
 import { motor } from "./sound.js";
@@ -10,14 +10,6 @@ const EMPTY = 15;
 const FULL = 37;
 const REELS = [48, 272];
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-
-export function amount(bytes) {
-  const names = ["B", "kB", "MB", "GB", "TB"];
-  let at = 0;
-  for (; bytes >= 1000 && at < 4; at++) bytes /= 1000;
-  return `${number.format(at ? bytes : Math.round(bytes))} ${names[at]}`;
-}
 
 function duration(seconds) {
   if (seconds < 1) return "under 1 s";
@@ -138,6 +130,8 @@ export function createDeck({ title, name, from, to, batch, stop }) {
         Items: batch?.of > 1 && `${batch.at} of ${batch.of}`,
       });
     },
+    /** Says something in place of the title for a while. Without words, the title is back. */
+    say: (words = title) => (heading.textContent = words),
     /** Winds to the end, says so, and leaves. */
     finish(words, { total, files, took, to: place = to } = {}) {
       known = true;

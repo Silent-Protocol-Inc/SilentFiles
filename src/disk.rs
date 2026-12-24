@@ -18,7 +18,9 @@ use crate::{
     auth::random_hex,
     problem::{explain, problem, refuse},
     remote::Servers,
-    storage::{Entry, Listing, OpenFile, Pack, Space, Storage, Upload, clean, join, name_of, numbered, parent_of},
+    storage::{
+        Entry, Inside, Listing, OpenFile, Pack, Space, Storage, Upload, clean, join, name_of, numbered, parent_of,
+    },
 };
 
 /// Holds the connected servers. A real folder with this name in the served folder can't be reached.
@@ -584,6 +586,32 @@ impl Disk {
 
     // Archives are read and made here. What belongs to a server is brought over first, and the result taken back.
 
+    pub fn search_inside(&self, path: &str, query: &str) -> io::Result<Inside> {
+        self.storage.search_inside(&self.own(path, "Text on other servers can't be searched.")?, query)
+    }
+
+    /// Fails for what can't have a share link.
+    pub fn can_share(&self, path: &str) -> io::Result<()> {
+        let path = self.own(path, "Only your own files can have a link. Copy this from the server first.")?;
+        self.storage.can_share(&path)
+    }
+
+    /// See `Storage::for_guest`.
+    pub fn for_guest(&self, shared: &str, inside: &str) -> io::Result<String> {
+        self.storage.for_guest(shared, inside)
+    }
+
+    pub fn list_for_guest(&self, shared: &str, inside: &str) -> io::Result<Listing> {
+        self.storage.list_for_guest(shared, inside)
+    }
+
+    fn own(&self, path: &str, otherwise: &str) -> io::Result<String> {
+        match self.find(path)? {
+            Some(Place::Here(_, path)) => Ok(path),
+            _ => Err(refuse(otherwise)),
+        }
+    }
+
     pub fn extract(&self, path: &str, password: Option<&str>, progress: &Arc<Progress>) -> io::Result<String> {
         let place = self.item(path)?;
         if let Place::Here(storage, path) = &place {
@@ -643,7 +671,7 @@ impl Disk {
             paths.push(self.bring(&place, &Place::Here(room.storage.clone(), name), true, progress)?);
         }
         progress.next_stage();
-        Ok(Some(Pack { paths, format: pack.format, subfolders: pack.subfolders }))
+        Ok(Some(Pack { paths, format: pack.format, subfolders: pack.subfolders, guest: None }))
     }
 }
 

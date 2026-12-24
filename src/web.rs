@@ -32,7 +32,8 @@ use crate::{
     github::GitHub,
     labels::{Change, Label, Labels},
     problem::{explain, problem},
-    storage::{Entry, Listing, Pack, Space},
+    shares::Shares,
+    storage::{Entry, Inside, Listing, Pack, Space},
     visitor::{AccessLog, Places, Proxy, VISITOR, Visitor, device},
 };
 
@@ -40,6 +41,8 @@ mod account;
 mod git;
 mod live;
 mod servers;
+mod shares;
+mod uploads;
 
 const PAGE_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
      font-src 'self'; media-src 'self'; connect-src 'self'; manifest-src 'self'; frame-src 'self'; form-action 'none'; \
@@ -60,6 +63,10 @@ struct App {
     github: Arc<GitHub>,
     previews: Arc<live::Previews>,
     labels: Arc<Labels>,
+    shares: Arc<Shares>,
+    /// Held while a shared folder is packed.
+    packing: Arc<tokio::sync::Mutex<()>>,
+    uploads: Arc<uploads::Uploads>,
     /// Where SilentFiles keeps what it remembers, outside the served folder.
     data: Arc<PathBuf>,
 }
@@ -84,16 +91,22 @@ pub fn router(
         github: Arc::new(GitHub::open(data)),
         previews: Arc::default(),
         labels: Arc::new(Labels::open(data)?),
+        shares: Arc::new(Shares::open(data)?),
+        packing: Arc::default(),
+        uploads: Arc::default(),
         data: Arc::new(data.into()),
     };
     let private = Router::new()
         .route("/api/list", get(list))
         .route("/api/search", get(search))
+        .route("/api/search/inside", get(search_inside))
         .route("/api/labels", get(list_labels).post(change_labels))
         .route("/api/space", get(space))
         .route("/api/activity", get(list_activity).delete(forget_activity))
         .layer(CompressionLayer::new())
         .route("/api/file", get(read).put(write))
+        .route("/api/upload", post(uploads::open).patch(uploads::piece).delete(uploads::stop))
+        .route("/api/shares", get(shares::list).post(shares::add).delete(shares::end))
         .route("/api/folder", put(create_folder))
         .route("/api/move", post(rename))
         .route("/api/copy", post(copy))
@@ -130,6 +143,9 @@ pub fn router(
         .route("/shortcuts", get(page))
         .route("/access", get(page))
         .route("/servers", get(page))
+        .route("/shares", get(page))
+        .route("/s/{id}", get(shares::page))
+        .route("/s/{id}/{*path}", get(shares::page))
         .route("/git", get(page))
         .route("/git/{*path}", get(page))
         .route("/browse", get(page))
@@ -141,6 +157,9 @@ pub fn router(
         .route("/api/login/passkey", post(account::passkey_options))
         .route("/api/login/passkey/confirm", post(account::sign_in_passkey))
         .route("/live/{id}/{*path}", get(live::read))
+        .route("/api/shared/{id}", get(shares::look))
+        .route("/api/shared/{id}/file", get(shares::read))
+        .route("/api/shared/{id}/zip", get(shares::pack))
         .route("/health", get(|| async { "ok" }));
     let header = |name, value| SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value));
     let app = private
@@ -231,6 +250,10 @@ async fn search(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Vec
     Ok(Json(blocking(move || app.storage.search(&at.path, &at.q)).await?))
 }
 
+async fn search_inside(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Inside>, Error> {
+    Ok(Json(blocking(move || app.storage.search_inside(&at.path, &at.q)).await?))
+}
+
 async fn create_folder(State(app): State<App>, Query(at): Query<At>) -> Result<StatusCode, Error> {
     let path = at.path.clone();
     app.record("folder", &path, None, move |app| app.storage.create_folder(&at.path)).await?;
@@ -241,7 +264,7 @@ async fn create_folder(State(app): State<App>, Query(at): Query<At>) -> Result<S
 async fn rename(State(app): State<App>, Json(Move { from, to }): Json<Move>) -> Result<Response, Error> {
     let change = app.activity.begin("move", &from, Some(&to));
     let started = blocking(move || {
-        let result = app.storage.rename(&from, &to).and_then(|()| app.labels.follow(&from, Some(&to)));
+        let result = app.storage.rename(&from, &to).and_then(|()| app.follow(&from, Some(&to)));
         if !result.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::CrossesDevices) {
             change.end(&result, None);
             return result.map(|()| None);
@@ -249,7 +272,7 @@ async fn rename(State(app): State<App>, Json(Move { from, to }): Json<Move>) -> 
         let id = change.id;
         tokio::task::spawn_blocking(move || {
             let result = app.storage.carry(&from, &to, &change.progress);
-            let result = result.and_then(|to| app.labels.follow(&from, Some(&to)));
+            let result = result.and_then(|to| app.follow(&from, Some(&to)));
             change.end(&result, None);
         });
         Ok(Some(Started { id }))
@@ -266,6 +289,7 @@ async fn trash(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Tras
     let path = app.record("trash", &path, None, move |app| {
         let place = app.storage.trash(&at.path)?;
         app.labels.follow(&at.path, Some(&place))?;
+        app.shares.follow(&at.path, None)?; // Nobody expects a link to show what is in the trash.
         Ok(place)
     });
     let path = path.await?;
@@ -276,7 +300,7 @@ async fn delete_item(State(app): State<App>, Query(at): Query<At>) -> Result<Sta
     let path = at.path.clone();
     app.record("delete", &path, None, move |app| {
         app.storage.delete(&at.path)?;
-        app.labels.follow(&at.path, None)
+        app.follow(&at.path, None)
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -364,16 +388,7 @@ async fn compress(State(app): State<App>, Json(Compress { pack, to }): Json<Comp
 /// Packs items for a download. The archive waits outside the served folder, where only this program can reach it.
 async fn prepare(State(app): State<App>, Json(pack): Json<Pack>) -> Json<Started> {
     app.start("download", &pack.title(), None, move |app, progress| {
-        let folder = app.data.join("downloads");
-        std::fs::create_dir_all(&folder)?;
-        for old in std::fs::read_dir(&folder)?.flatten() {
-            // Another download may clear away the same file at this moment.
-            let age = old.metadata().and_then(|meta| meta.modified()).ok().and_then(|time| time.elapsed().ok());
-            if age.is_some_and(|age| age > PREPARED) {
-                let _ = std::fs::remove_file(old.path());
-            }
-        }
-        let place = folder.join(progress.id().to_string());
+        let place = forget_old_packs(&app.data)?.join(progress.id().to_string());
         let packed = app.storage.pack(&pack, std::fs::File::create(&place)?, progress);
         if packed.is_err() {
             std::fs::remove_file(&place)?;
@@ -381,6 +396,20 @@ async fn prepare(State(app): State<App>, Json(pack): Json<Pack>) -> Json<Started
         packed?;
         Ok(pack.name() + pack.format.ending())
     })
+}
+
+/// Returns the folder for packed downloads.
+fn forget_old_packs(data: &Path) -> io::Result<PathBuf> {
+    let folder = data.join("downloads");
+    std::fs::create_dir_all(&folder)?;
+    for old in std::fs::read_dir(&folder)?.flatten() {
+        // Another download may clear away the same file at this moment.
+        let age = old.metadata().and_then(|meta| meta.modified()).ok().and_then(|time| time.elapsed().ok());
+        if age.is_some_and(|age| age > PREPARED) {
+            let _ = std::fs::remove_file(old.path());
+        }
+    }
+    Ok(folder)
 }
 
 async fn prepared(
@@ -414,6 +443,12 @@ impl Pack {
 }
 
 impl App {
+    /// What is known about an item goes where the item goes.
+    fn follow(&self, from: &str, to: Option<&str>) -> io::Result<()> {
+        self.labels.follow(from, to)?;
+        self.shares.follow(from, to)
+    }
+
     /// Does a quick change and writes down how it went.
     async fn record<T: Send + 'static>(
         &self,
@@ -573,6 +608,9 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("walkman.js", "text/javascript", include_bytes!("../web/walkman.js")),
     ("player.js", "text/javascript", include_bytes!("../web/player.js")),
     ("sound.js", "text/javascript", include_bytes!("../web/sound.js")),
+    ("share.js", "text/javascript", include_bytes!("../web/share.js")),
+    ("shares.js", "text/javascript", include_bytes!("../web/shares.js")),
+    ("upload.js", "text/javascript", include_bytes!("../web/upload.js")),
     ("rack.js", "text/javascript", include_bytes!("../web/rack.js")),
     ("labels.js", "text/javascript", include_bytes!("../web/labels.js")),
     ("tabs.js", "text/javascript", include_bytes!("../web/tabs.js")),
@@ -607,6 +645,9 @@ static PAGE: LazyLock<String> = LazyLock::new(|| {
         .replace("{version}", &format!("{:x}", hasher.finish()))
         .replace("{release}", env!("CARGO_PKG_VERSION"))
 });
+
+/// The page for people with a share link. It loads its own small script and nothing of the file manager.
+static SHARE_PAGE: LazyLock<String> = LazyLock::new(|| PAGE.replace("/app.js\"", "/share.js\""));
 
 async fn page() -> Html<&'static str> {
     Html(&PAGE)
@@ -737,6 +778,122 @@ mod tests {
         async fn get(&self, uri: &str) -> Answer {
             self.send("GET", uri, &[], "").await
         }
+    }
+
+    #[tokio::test]
+    async fn an_upload_goes_on_after_a_break() {
+        let browser = Browser::new().await;
+        let wanted = json!({ "path": "docs/film.bin", "size": 10, "modified": 5 }).to_string();
+        let start = browser.send("POST", "/api/upload", &[], wanted.clone()).await.json();
+        assert_eq!(start["at"], 0);
+        let id = start["id"].as_str().unwrap();
+        let piece = |at: u64| format!("/api/upload?id={id}&at={at}");
+        assert_eq!(browser.send("PATCH", &piece(0), &[], "0123").await.json(), json!({ "at": 4, "done": false }));
+
+        // The connection breaks in the middle of the next piece.
+        let broken = broken_body(&["45", "break"]);
+        browser.send("PATCH", &piece(4), &[], broken).await;
+        assert!(!browser.path("docs/film.bin").exists());
+        let again = browser.send("POST", "/api/upload", &[], wanted.clone()).await.json();
+        assert_eq!((&again["id"], &again["at"]), (&start["id"], &json!(6)));
+
+        // A piece for the wrong place changes nothing and says where to go on.
+        let wrong = browser.send("PATCH", &piece(4), &[], "xx").await;
+        assert_eq!((wrong.status, wrong.json()["at"].as_u64()), (409, Some(6)));
+        assert_eq!(browser.send("PATCH", &piece(6), &[], "6789").await.json(), json!({ "at": 10, "done": true }));
+        assert_eq!(fs::read_to_string(browser.path("docs/film.bin")).unwrap(), "0123456789");
+        assert_eq!(browser.send("PATCH", &piece(6), &[], "6789").await.json(), json!({ "at": 10, "done": true }));
+        assert_eq!(browser.send("POST", "/api/upload", &[], wanted).await.status, 409);
+
+        // Stopping removes what arrived, and a file that grew is refused.
+        for (name, end) in [("stopped", "DELETE"), ("grown", "PATCH")] {
+            let wanted = json!({ "path": name, "size": 2, "modified": 5 }).to_string();
+            let id = browser.send("POST", "/api/upload", &[], wanted).await.json()["id"].as_str().unwrap().to_owned();
+            browser.send(end, &format!("/api/upload?id={id}&at=0"), &[], "too long").await;
+            assert!(!browser.path(name).exists());
+        }
+        let left = fs::read_dir(browser.path("")).unwrap().flatten();
+        assert!(!left.into_iter().any(|e| e.file_name().to_string_lossy().ends_with(".part")));
+        let activity = browser.get("/api/activity").await.json();
+        assert_eq!(activity.as_array().unwrap().iter().filter(|record| record["state"] == "running").count(), 0);
+    }
+
+    /// A body that ends with an error at "break".
+    fn broken_body(parts: &'static [&'static str]) -> Body {
+        let parts = parts.iter().map(|part| if *part == "break" { Err(io::Error::other("gone")) } else { Ok(*part) });
+        Body::from_stream(futures_util::stream::iter(parts))
+    }
+
+    #[tokio::test]
+    async fn a_share_link_opens_one_folder_and_nothing_else() {
+        let mut browser = Browser::new().await;
+        fs::write(browser.path("docs/.env"), "secret").unwrap();
+        fs::write(browser.path("docs/deep/inner.txt"), "inner").unwrap();
+        fs::write(browser.path("beside.txt"), "beside").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("../beside.txt", browser.path("docs/out.txt")).unwrap();
+        for path in ["", ".trash", "nothing", ".servers/nas", "../secret.txt", "leak.txt"] {
+            let wanted = json!({ "path": path, "hours": 1 }).to_string();
+            assert_ne!(browser.send("POST", "/api/shares", &[], wanted).await.status, 200, "{path}");
+        }
+        let wanted = json!({ "path": "docs", "hours": 24 }).to_string();
+        let share = browser.send("POST", "/api/shares", &[], wanted).await.json();
+        let id = share["id"].as_str().unwrap().to_owned();
+        let owner = std::mem::take(&mut browser.cookie);
+
+        let shown = browser.get(&format!("/api/shared/{id}")).await;
+        assert_eq!(shown.json()["top"], "docs");
+        let names: Vec<String> =
+            shown.json()["entries"].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap().into()).collect();
+        assert!(
+            names.contains(&"deep".into()) && !names.contains(&".env".into()) && !names.contains(&"out.txt".into())
+        );
+        assert!(!shown.body.contains("secret"));
+        let file = |path: &str| format!("/api/shared/{id}/file?path={path}");
+        assert_eq!(browser.get(&file("deep/inner.txt")).await.body, "inner");
+        for path in [".env", "out.txt", "../beside.txt", "..%2Fbeside.txt", "/../beside.txt", "deep/../../beside.txt"] {
+            let answer = browser.get(&file(path)).await;
+            assert!(answer.status == 404 || answer.status == 400, "{path}: {}", answer.status);
+        }
+        let zip = browser.get(&format!("/api/shared/{id}/zip")).await;
+        assert_eq!(zip.status, 200);
+        assert!(zip.body.contains("docs/deep/inner.txt"));
+        assert!(!zip.body.contains(".env") && !zip.body.contains("out.txt"));
+        // A link is not a session.
+        for uri in ["/api/shares", "/api/list", "/api/file?path=docs/deep/inner.txt"] {
+            assert_eq!(browser.get(uri).await.status, 401);
+        }
+        assert_eq!(browser.send("DELETE", &format!("/api/shares?id={id}"), &[], "").await.status, 401);
+
+        // It follows a new name, and ends with the owner, or when the item goes to the trash.
+        browser.cookie = owner;
+        let to = json!({ "from": "docs", "to": "papers" }).to_string();
+        assert_eq!(browser.send("POST", "/api/move", &[], to).await.status, 204);
+        assert_eq!(browser.get(&file("deep/inner.txt")).await.body, "inner");
+        assert_eq!(browser.get("/api/shares").await.json()[0]["opened"], 1);
+        assert_eq!(browser.send("DELETE", &format!("/api/shares?id={id}"), &[], "").await.status, 204);
+        assert_eq!(browser.get(&file("deep/inner.txt")).await.status, 404);
+        let wanted = json!({ "path": "beside.txt", "hours": 1 }).to_string();
+        let id = browser.send("POST", "/api/shares", &[], wanted).await.json()["id"].as_str().unwrap().to_owned();
+        assert_eq!(browser.get(&format!("/api/shared/{id}/file")).await.body, "beside");
+        assert_eq!(browser.send("POST", "/api/trash?path=beside.txt", &[], "").await.status, 200);
+        assert_eq!(browser.get(&format!("/api/shared/{id}")).await.status, 404);
+    }
+
+    #[tokio::test]
+    async fn search_finds_text_inside_files() {
+        let browser = Browser::new().await;
+        fs::write(browser.path("docs/deep/list.txt"), "milk\nTwo Lemons\nlemons again").unwrap();
+        fs::write(browser.path("docs/deep/photo.bin"), b"lemons\0\xff").unwrap();
+        fs::create_dir(browser.path("docs/.git")).unwrap();
+        fs::write(browser.path("docs/.git/log"), "lemons").unwrap();
+        let answer = browser.get("/api/search/inside?path=docs&q=lemons").await.json();
+        assert_eq!(answer["all"], true);
+        assert_eq!(answer["found"].as_array().unwrap().len(), 1, "{answer}");
+        let hit = &answer["found"][0];
+        assert_eq!((&hit["name"], &hit["line"]), (&json!("docs/deep/list.txt"), &json!(2)));
+        assert_eq!(hit["text"], "Two Lemons");
+        assert_eq!(browser.get("/api/search/inside?path=docs&q=secret").await.json()["found"], json!([]));
     }
 
     #[tokio::test]

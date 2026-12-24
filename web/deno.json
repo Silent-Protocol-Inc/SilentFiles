@@ -17,6 +17,7 @@
     "@codemirror/state": "npm:@codemirror/state@6.7.6",
     "@codemirror/view": "npm:@codemirror/view@6.44.4",
     "@lezer/highlight": "npm:@lezer/highlight@1.2.5",
+    "@lezer/markdown": "npm:@lezer/markdown@1.8.3",
     "codemirror": "npm:codemirror@6.0.2",
     "playwright": "npm:playwright@1.66.1"
   }

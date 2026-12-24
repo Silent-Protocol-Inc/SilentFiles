@@ -54,6 +54,7 @@ export function onChanges(run) {
 
 let signedOut = () => {};
 export const onSignedOut = (run) => (signedOut = run);
+export const signedOutNow = () => signedOut();
 
 export async function call(method, url, { body, headers } = {}) {
   let response;
@@ -68,6 +69,19 @@ export async function call(method, url, { body, headers } = {}) {
   }
   if (response.status === 401 && !url.startsWith("/api/login")) signedOut();
   throw new Problem(response.status, await response.text().catch(() => ""));
+}
+
+/** Creates a file and returns its path. When the name is taken, adds a number to it. */
+export async function putNew(path, body, send = (url) => call("PUT", url, { body })) {
+  for (let number = 1; ; number++) {
+    const target = number === 1 ? path : numbered(path, number);
+    try {
+      await send(fileUrl(target), target);
+      return target;
+    } catch (problem) {
+      if (problem.status !== 409 || number === 99) throw problem;
+    }
+  }
 }
 
 export const postJson = (url, value) =>

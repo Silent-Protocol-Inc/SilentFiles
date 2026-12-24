@@ -2,7 +2,7 @@
 
 ## Report a problem
 
-Please report it privately and not in a public issue: write to security@tabletap.biz.id. Say what you did, what happened
+Please report it privately and not in a public issue: write to security@silentprotocol.top. Say what you did, what happened
 and which version you used.
 
 Fixes go into the latest version.

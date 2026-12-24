@@ -27,6 +27,8 @@ import {
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 
+export { formatted } from "./markdown.js";
+
 const theme = EditorView.theme({
   "&": { height: "100%", fontSize: "var(--editor-size)", color: "var(--text)", backgroundColor: "transparent" },
   "&.cm-focused": { outline: "none" },
@@ -56,8 +58,8 @@ const colors = HighlightStyle.define([
   { tag: tags.emphasis, fontStyle: "italic" },
 ]);
 
-/** Returns a function that gives the current text, with the line endings the file came with. */
-export async function openEditor({ parent, text, name, settings, onChange, onSave }) {
+/** `line` is where it opens. Returns a function that gives the current text, with the line endings the file came with. */
+export async function openEditor({ parent, text, name, settings, line, onChange, onSave }) {
   const language = await LanguageDescription.matchFilename(languages, name)?.load();
   const windowsEndings = text.includes("\r\n") && !/(^|[^\r])\n/.test(text);
   const view = new EditorView({
@@ -94,5 +96,10 @@ export async function openEditor({ parent, text, name, settings, onChange, onSav
   // The first picture is drawn with guessed line heights. It stays hidden for the one frame until they are measured.
   view.dom.style.visibility = "hidden";
   view.requestMeasure({ read() {}, write: () => (view.dom.style.visibility = "") });
+  if (line) {
+    const { from } = view.state.doc.line(Math.min(line, view.state.doc.lines));
+    view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
+    view.focus();
+  }
   return () => view.state.sliceDoc();
 }

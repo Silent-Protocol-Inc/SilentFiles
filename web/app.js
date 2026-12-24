@@ -3,7 +3,7 @@
 import { h, icon, iconButton, iconKey, face, isCalm, canTransition, transition, key, plain } from "./dom.js";
 import { GROUPS, fileIcon, kindOf, typeOf } from "./files.js";
 import { accessSheet, signInWays } from "./account.js";
-import { activitySheet, move, problemCard, run, showMoved, uploadDeck } from "./activity.js";
+import { activitySheet, move, problemCard, run, showMoved } from "./activity.js";
 import { cloneInto, create as createRepository, gitKey, gitSheet, gitUrl } from "./git.js";
 import { COLORS, allTags, labelOf, labelPanel, loadLabels, marks } from "./labels.js";
 import * as tabs from "./tabs.js";
@@ -13,13 +13,15 @@ import * as programs from "./programs.js";
 import { choose, dressEditor, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
 import { isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
 import {
-  Problem, SERVERS, TRASH, announce, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, numbered, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, titleOf, urlOf,
+  Problem, SERVERS, TRASH, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, titleOf, urlOf,
 } from "./server.js";
 import { play, television } from "./sound.js";
 import { connect, serversSheet } from "./servers.js";
 import { createTube } from "./tube.js";
 import { createDoor, dive, switchOff } from "./door.js";
 import { ask, openMenu, popUp, route, toast } from "./ui.js";
+import { share, sharesSheet } from "./shares.js";
+import { fromDrop, fromPicker, isUploading, upload } from "./upload.js";
 import { openViewer } from "./viewer.js";
 
 const EDITABLE = 2_000_000; // bytes
@@ -29,7 +31,8 @@ const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyl
 
 /** What is on screen. A new object for every sheet, so late answers can tell that they are late. */
 let here = { path: "", dirty: false };
-let uploading = 0;
+/** The search result that was pressed. Its file opens at the line that was found. */
+let jump;
 /** The page around this one, when this one is a pane of a split screen. */
 const shell = parent !== window && parent.silentfiles;
 app.toggleAttribute("data-pane", Boolean(shell));
@@ -165,6 +168,7 @@ document.addEventListener("click", (event) => {
   const link = event.target.closest("a[data-path], a[data-page]");
   if (!link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
+  jump = shelf.find((item) => item.path === link.dataset.path && item.hit);
   if (link.dataset.page) goPage(link.dataset.page, link.getAttribute("href"));
   else if (isPicture(shelf.find((item) => item.path === link.dataset.path))) look(link.dataset.path);
   else if (isAudio(link.dataset.path) && !link.closest(".above")) listen(link.dataset.path);
@@ -185,6 +189,7 @@ const PAGES = {
   git: { title: "Git", draw: gitSheet },
   access: { title: "Access log", draw: accessSheet },
   servers: { title: "Servers", draw: () => serversSheet({ go, refresh }) },
+  shares: { title: "Shared links", draw: () => sharesSheet({ refresh }) },
   shortcuts: { title: "Shortcuts", draw: shortcutsSheet },
   activity: {
     title: "Activity",
@@ -289,7 +294,7 @@ addEventListener("popstate", async () => {
   }
   open("out");
 });
-addEventListener("beforeunload", (event) => (here.dirty || uploading || panes.isDirty()) && event.preventDefault());
+addEventListener("beforeunload", (event) => (here.dirty || isUploading() || panes.isDirty()) && event.preventDefault());
 addEventListener("keydown", (event) => {
   if (event.key !== "/" || event.target.closest("input, dialog, [contenteditable]")) return;
   const search = app.querySelector(".search");
@@ -567,6 +572,8 @@ function folderSheet(path, entries, back) {
   tuned = undefined;
   /** What a search found, while there is one. */
   let found;
+  /** What the search inside files is doing, in words. */
+  let inside = "";
 
   const list = () => {
     const all = found ?? items;
@@ -577,11 +584,12 @@ function folderSheet(path, entries, back) {
     const empty = () => {
       if (visible.length) return "Nothing here matches these filters.";
       if (all.length) return ["Everything here is hidden.", key("Show hidden files", () => choose({ hidden: true }))];
-      if (found) return `Nothing here is called “${search.value.trim()}”.`;
+      if (found) return inside ? "No name here matches so far." : `“${search.value.trim()}” is in no name and in no text file here.`;
       return trashed ? "The trash is empty." : "Nothing here yet. Drop files on this page, or press Upload.";
     };
     body.replaceChildren(
       ...(active.length ? [activeFilters(active, shown.length, visible.length)] : []),
+      ...(found && inside ? [h("p", { class: "looking", role: "status" }, inside)] : []),
       sorted.length ? table(sorted, back) : h("div", { class: "note" }, [empty()].flat()),
     );
   };
@@ -613,17 +621,35 @@ function folderSheet(path, entries, back) {
       const query = search.value.trim();
       if (!query) {
         found = undefined;
+        inside = "";
         return list();
       }
       await new Promise((done) => setTimeout(done, 120));
       if (mine !== turn) return;
+      const ask = async (what) => (await call("GET", `/api/search${what}?path=${encodeURIComponent(path)}&q=${encodeURIComponent(query)}`)).json();
+      const itemOf = (entry) => ({ ...entry, label: path ? entry.name.slice(path.length + 1) : entry.name, path: entry.name });
       try {
-        const response = await call("GET", `/api/search?path=${encodeURIComponent(path)}&q=${encodeURIComponent(query)}`);
-        const entries = await response.json();
+        const names = await ask("");
         if (mine !== turn) return;
-        found = entries.map((entry) => ({ ...entry, label: path ? entry.name.slice(path.length + 1) : entry.name, path: entry.name }));
+        // Reading files takes longer, so the names are shown first. One letter is in almost every file.
+        const read = query.length > 1 && !onServer(path) && path !== SERVERS;
+        inside = read ? "Looking inside files" : "";
+        found = names.map(itemOf);
+        list();
+        if (!read) return;
+        await new Promise((done) => setTimeout(done, 250));
+        if (mine !== turn) return;
+        const { found: hits, all } = await ask("/inside");
+        if (mine !== turn) return;
+        const known = new Map(found.map((item) => [item.path, item]));
+        for (const { line, text, ...entry } of hits) known.set(entry.name, { ...itemOf(entry), hit: { line, text } });
+        found = [...known.values()];
+        inside = all ? "" : "There may be more. Search in a smaller folder to see everything.";
         list();
       } catch (problem) {
+        if (mine !== turn) return;
+        inside = "";
+        list();
         toast(problem.message);
       }
     },
@@ -641,12 +667,17 @@ function folderSheet(path, entries, back) {
       h("div", { class: "pickers" }, Object.entries(FILTERS).map(([name, [title, options]]) => picker(title, filters[name] ?? "", options, (value) => filter(name, value)))),
     ),
   );
-  const chooser = h("input", { type: "file", multiple: true, hidden: true, onchange: () => upload(path, [...chooser.files]) });
+  const chooserOf = (props) => {
+    const input = h("input", { type: "file", multiple: true, hidden: true, ...props, onchange: () => (bring(path, fromPicker(input.files)), (input.value = "")) });
+    return input;
+  };
+  const [chooser, folderChooser] = [chooserOf(), chooserOf({ webkitdirectory: true })];
+  const uploads = [["Upload files…", () => chooser.click()], "webkitdirectory" in folderChooser && ["Upload a folder…", () => folderChooser.click()]];
   const select = key([icon("check"), "Select"], () => setSelecting(!selecting), { class: "select", "aria-pressed": selecting });
   body.addEventListener("contextmenu", (event) => {
     if (event.target.closest(".rows tr[data-path]") || trashed || path === SERVERS) return;
     event.preventDefault();
-    openMenu({ x: event.clientX, y: event.clientY }, [...making, ["Upload files", () => chooser.click()], ["Download this folder", () => download([folder])], ["Select everything", selectAll, isMac ? "⌘A" : "Ctrl A"]]);
+    openMenu({ x: event.clientX, y: event.clientY }, [...making, ...uploads, ["Download this folder", () => download([folder])], ["Select everything", selectAll, isMac ? "⌘A" : "Ctrl A"]]);
   });
   const clone = async () => {
     const made = await cloneInto(path);
@@ -667,6 +698,7 @@ function folderSheet(path, entries, back) {
     ? [select, view, path === TRASH && items.length > 0 && key("Empty trash", () => deleteForGood(items), { class: "danger" })]
     : [
         chooser,
+        folderChooser,
         gitKey(path),
         select,
         view,
@@ -680,7 +712,7 @@ function folderSheet(path, entries, back) {
             ["Connect a server…", link],
           ]),
         ),
-        key([icon("upload"), "Upload"], () => chooser.click(), { class: "primary" }),
+        key([icon("upload"), "Upload"], (event) => openMenu(event.currentTarget, uploads), { class: "primary" }),
       ];
   return [h("header", {}, heading(path), h("div", { class: "actions" }, search, actions)), body];
 }
@@ -795,7 +827,7 @@ function row(item, onpick) {
     "tr",
     { role: "row", "data-path": item.path, "data-tuned": item.path === tuned?.path },
     h("td", { role: "cell", class: "pick" }, h("input", { type: "checkbox", "aria-label": `Select ${item.label}`, onchange: onpick })),
-    h("td", { role: "cell", class: "name" }, placeLink(item.path, {}, picture(item), h("span", { title: item.label }, item.label), marks(item.path))),
+    h("td", { role: "cell", class: "name" }, placeLink(item.path, {}, picture(item), h("span", { title: item.label }, item.label, item.hit && h("small", {}, h("b", {}, `Line ${item.hit.line}`), item.hit.text)), marks(item.path))),
     h("td", { role: "cell", class: "modified" }, dates.format(item.modified)),
     h("td", { role: "cell", class: "size" }, item.dir ? "" : size(item.size)),
     h("td", { role: "cell", class: "more" }, iconButton("more", `Actions for ${item.label}`, (event) => itemMenu(event.currentTarget, [item]))),
@@ -827,6 +859,7 @@ function itemMenu(anchor, items) {
     !fixed && ["Download", () => download(items), isMac ? "⌘⇧D" : "Ctrl Shift D"],
     one && !item.dir && kindOf(item.path) === "archive" && ["Extract here", () => extract(item)],
     change && ["Color, flag and tags…", () => labelPanel(anchor, items, () => here.redraw?.())],
+    one && change && !onServer(item.path) && ["Share link…", () => share(item)],
     one && !trashed && [isPinned(item.path) ? "Unpin from the rack" : "Pin to the rack", () => pin(item)],
     one && change && ["Rename", () => rename(item), "F2"],
     !fixed && ["Move to…", () => place(items, "move")],
@@ -988,9 +1021,44 @@ async function tuneFile(item) {
 }
 
 /** Opens the editor in `body`. Returns false when the file is not text. */
+/** Where links and pictures in a Markdown file lead. Nothing is loaded from other sites. */
+function markdownPlaces(path) {
+  const inFiles = (url) => {
+    if (/^[a-z][a-z\d+.-]*:|^\/\//i.test(url)) return;
+    const [address] = url.split(/[?#]/);
+    const steps = [];
+    let part;
+    try {
+      part = decodeURIComponent(address);
+    } catch {
+      part = address;
+    }
+    for (const step of (part.startsWith("/") ? part : `${parentOf(path)}/${part}`).split("/")) {
+      if (step === "..") steps.pop();
+      else if (step && step !== ".") steps.push(step);
+    }
+    return steps.join("/");
+  };
+  return {
+    find(url) {
+      if (url.startsWith("#")) return { href: `#md-${url.slice(1).toLowerCase()}` };
+      if (/^(https?|mailto):/i.test(url)) return { href: url };
+      const target = inFiles(url);
+      return target ? { href: urlOf(target), path: target } : undefined;
+    },
+    picture(url) {
+      if (/^data:image\/(png|jpeg|gif|webp|avif);/i.test(url)) return url;
+      const target = inFiles(url);
+      return target ? fileUrl(target) : undefined;
+    },
+  };
+}
+
 async function edit(path, body, saveButton, onsaved) {
   const now = here;
-  const [response, { openEditor }] = await Promise.all([call("GET", fileUrl(path)), import("./editor.js")]);
+  const line = jump?.path === path ? jump.hit.line : undefined;
+  jump = undefined;
+  const [response, { openEditor, formatted }] = await Promise.all([call("GET", fileUrl(path)), import("./editor.js")]);
   let opened = response.headers.get("ETag");
   let saved;
   try {
@@ -1041,7 +1109,7 @@ async function edit(path, body, saveButton, onsaved) {
   }
   body.replaceChildren();
   dressEditor(body);
-  const text = await openEditor({ parent: body, text: saved, name: nameOf(path), settings: editorSettings(), onChange: changed, onSave: save });
+  const text = await openEditor({ parent: body, text: saved, name: nameOf(path), settings: editorSettings(), line, onChange: changed, onSave: save });
   // A file with mixed line endings is only "changed" once someone edits it.
   saved = text();
   if (/\.html?$/i.test(path)) {
@@ -1059,22 +1127,28 @@ async function edit(path, body, saveButton, onsaved) {
     saveButton.after(button);
     if (!setting("live") || !(shell || panes).isRoomy() || !show()) button.hidden = false;
   }
+  if (/\.(md|markdown)$/i.test(path)) {
+    const page = h("article", { class: "prose", tabindex: "0", "aria-label": `${nameOf(path)}, formatted` });
+    // The page's address must stay, so links inside the text only scroll.
+    page.addEventListener("click", (event) => {
+      const target = event.target.closest('a[href^="#"]')?.getAttribute("href").slice(1);
+      if (target === undefined) return;
+      event.preventDefault();
+      page.querySelector(`[id="${CSS.escape(target)}"]`)?.scrollIntoView({ behavior: isCalm() ? "auto" : "smooth" });
+    });
+    const turn = key("", () => read(body.dataset.reading === undefined));
+    const read = (on) => {
+      if (on) page.replaceChildren(formatted(text(), markdownPlaces(path)));
+      body.toggleAttribute("data-reading", on);
+      turn.firstChild.textContent = on ? "Edit text" : "Formatted";
+    };
+    body.append(page);
+    saveButton.before(turn);
+    read(setting("markdown") && !line);
+  }
   saveButton.addEventListener("click", save);
   saveButton.firstChild.textContent = "Saved";
   return true;
-}
-
-/** Creates a file and returns its path. When the name is taken, adds a number to it. */
-async function putNew(path, body, send = (url) => call("PUT", url, { body })) {
-  for (let number = 1; ; number++) {
-    const target = number === 1 ? path : numbered(path, number);
-    try {
-      await send(fileUrl(target));
-      return target;
-    } catch (problem) {
-      if (problem.status !== 409 || number === 99) throw problem;
-    }
-  }
 }
 
 // Changing things
@@ -1367,39 +1441,9 @@ function leave(row) {
 
 // Uploads
 
-async function upload(folder, list) {
-  const files = [...list];
-  if (!files.length) return;
-  for (const file of files) {
-    const deck = uploadDeck(file, folder, { at: files.indexOf(file) + 1, of: files.length });
-    const begun = performance.now();
-    uploading++;
-    try {
-      await putNew(join(folder, file.name), file, (url) => send(url, file, (done) => deck.update({ done: done * file.size, total: file.size })));
-      announce();
-      deck.finish(`Uploaded ${file.name}`, { total: file.size, took: performance.now() - begun });
-    } catch (problem) {
-      deck.node.remove();
-      problemCard(`Couldn't upload ${file.name}`, problem.message);
-    } finally {
-      uploading--;
-    }
-  }
-  if (here.path === folder) refresh();
-  else listings.clear();
-}
-
-/** `fetch` cannot report upload progress. */
-function send(url, file, onprogress) {
-  return new Promise((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open("PUT", url);
-    request.setRequestHeader("X-SilentFiles", "1");
-    request.upload.onprogress = (event) => onprogress(event.loaded / (event.total || 1));
-    request.onload = () => (request.status < 300 ? resolve() : reject(new Problem(request.status, request.responseText)));
-    request.onerror = () => reject(new Problem(0));
-    request.send(file);
-  });
+async function bring(folder, items) {
+  await upload(folder, items);
+  if (here.path === folder && !here.page) refresh();
 }
 
 const canDrop = () => app.querySelector(".search") && !inTrash(here.path) && here.path !== SERVERS;
@@ -1414,10 +1458,8 @@ addEventListener("drop", (event) => {
   event.preventDefault();
   document.body.classList.remove("dropping");
   if (!canDrop()) return;
-  const items = [...event.dataTransfer.items].filter((item) => item.kind === "file");
-  const files = items.filter((item) => !item.webkitGetAsEntry()?.isDirectory).map((item) => item.getAsFile());
-  if (files.length < items.length) toast("Folders can't be uploaded. Open the folder and drop its files.");
-  upload(here.path, files);
+  const folder = here.path;
+  fromDrop(event.dataTransfer.items).then((items) => bring(folder, items), () => toast("The browser couldn't read what you dropped. Use Upload instead."));
 });
 
 // Rows can be dragged onto folders, also into another pane

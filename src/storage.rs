@@ -6,10 +6,10 @@
 use std::{
     collections::VecDeque,
     fs::File,
-    io::{self, ErrorKind},
+    io::{self, ErrorKind, Read},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
-    time::{Duration, UNIX_EPOCH},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 use cap_std::{
@@ -29,7 +29,14 @@ const TRASH: &str = ".trash";
 const MAX_RESULTS: usize = 200;
 const MAX_VISITED: usize = 100_000;
 /// An unfinished upload that nothing was written to for this long was left by a crash.
-const ABANDONED: Duration = Duration::from_secs(60 * 60);
+const ABANDONED: Duration = Duration::from_secs(25 * 60 * 60);
+/// How long an upload in pieces waits to be continued. Shorter than `ABANDONED`, so the owner never meets a waiting one.
+pub const KEPT_UPLOAD: Duration = Duration::from_secs(24 * 60 * 60);
+
+// Limits for a search inside files
+const MAX_TEXT: u64 = 4_000_000;
+const SEARCH_TIME: Duration = Duration::from_secs(8);
+const LONGEST_LINE: usize = 160;
 
 pub struct Storage {
     root: Dir,
@@ -77,7 +84,7 @@ pub struct Listing {
 /// In bytes.
 #[derive(Serialize)]
 pub struct Space {
-    free: u64,
+    pub free: u64,
     total: u64,
 }
 
@@ -349,7 +356,7 @@ impl Storage {
         let mut packer = archive::Packer::new(file, pack.format, progress.clone())?;
         for path in &paths {
             let name = if path.is_empty() { "Files" } else { name_of(path) };
-            self.pack_item(path, name, true, pack.subfolders, &mut packer)?;
+            self.pack_item(path, name, true, pack, &mut packer)?;
         }
         packer.finish()
     }
@@ -360,17 +367,22 @@ impl Storage {
         path: &str,
         name: &str,
         top: bool,
-        subfolders: bool,
+        pack: &Pack,
         packer: &mut archive::Packer,
     ) -> io::Result<()> {
         let kind = self.root.symlink_metadata(or_root(path))?.file_type();
         if kind.is_dir() {
-            if path == TRASH || !(top || subfolders) {
+            if path == TRASH || !(top || pack.subfolders) {
                 return Ok(());
             }
             packer.add_folder(name)?;
             for inner in self.names(or_root(path))? {
-                self.pack_item(&join(path, &inner), &join(name, &inner), false, subfolders, packer)?;
+                let path = join(path, &inner);
+                let shown = |folder: &String| !inner.starts_with('.') && self.leads_into(folder, &path);
+                if !pack.guest.as_ref().is_none_or(shown) {
+                    continue;
+                }
+                self.pack_item(&path, &join(name, &inner), false, pack, packer)?;
             }
             return Ok(());
         }
@@ -473,6 +485,79 @@ impl Storage {
         Ok(found)
     }
 
+    /// Finds text files with `query` in them below `path`, with the first line that has it. Leaves out links, the trash,
+    /// what Git keeps for itself, and files over 4 MB.
+    pub fn search_inside(&self, path: &str, query: &str) -> io::Result<Inside> {
+        let (query, started) = (query.to_lowercase(), Instant::now());
+        let mut found = Vec::new();
+        if query.is_empty() {
+            return Ok(Inside { found, all: true });
+        }
+        let mut folders = VecDeque::from([self.clean(path)?]);
+        while let Some(folder) = folders.pop_front() {
+            let Ok(names) = self.names(&folder) else { continue };
+            for name in names {
+                if found.len() == MAX_RESULTS || started.elapsed() > SEARCH_TIME {
+                    return Ok(Inside { found, all: false });
+                }
+                let path = join(&folder, &name);
+                let Ok(meta) = self.root.symlink_metadata(&path) else { continue };
+                if meta.is_dir() {
+                    if path != TRASH && name != ".git" {
+                        folders.push_back(path);
+                    }
+                } else if meta.is_file()
+                    && meta.len() <= MAX_TEXT
+                    && let Some((line, text)) = self.root.open(&path).ok().and_then(|file| line_with(file, &query))
+                {
+                    found.push(Hit { entry: Entry::new(path, &meta), line, text });
+                }
+            }
+        }
+        Ok(Inside { found, all: true })
+    }
+
+    // Visitors with a share link
+
+    pub fn can_share(&self, path: &str) -> io::Result<()> {
+        let path = self.clean_to_move(path)?;
+        if path.is_empty() {
+            return Err(refuse("Share a folder in here, not everything."));
+        }
+        if path == TRASH || path.starts_with(&format!("{TRASH}/")) {
+            return Err(refuse("This is in the trash. Restore it first."));
+        }
+        if self.is_link(&path) {
+            return Err(refuse("This is a link to another place. Share that place itself."));
+        }
+        self.root.metadata(path).map(|_| ())
+    }
+
+    /// The path of an item for a visitor who may see only `shared` and what is inside it. Hidden names and links that
+    /// lead out of it do not exist for them.
+    pub fn for_guest(&self, shared: &str, inside: &str) -> io::Result<String> {
+        let inside = clean(inside)?;
+        let path = if inside.is_empty() { shared.to_owned() } else { join(shared, &inside) };
+        if inside.split('/').any(|name| name.starts_with('.')) || !self.leads_into(shared, &path) {
+            return Err(ErrorKind::NotFound.into());
+        }
+        Ok(path)
+    }
+
+    pub fn list_for_guest(&self, shared: &str, inside: &str) -> io::Result<Listing> {
+        let mut listing = self.list(&self.for_guest(shared, inside)?)?;
+        if let Some(entries) = &mut listing.entries {
+            entries.retain(|entry| self.for_guest(shared, &join(inside, &entry.name)).is_ok());
+        }
+        Ok(listing)
+    }
+
+    /// Whether `path` is really inside `folder`, wherever links in it point.
+    fn leads_into(&self, folder: &str, path: &str) -> bool {
+        let real = |path: &str| self.root.canonicalize(path).ok();
+        real(folder).is_some_and(|folder| real(path).is_some_and(|path| path.starts_with(folder)))
+    }
+
     /// Fails when a folder holds something that another server can't take, so that a move never loses it.
     pub fn check_whole(&self, path: &str) -> io::Result<()> {
         self.clean_to_move(path)?;
@@ -547,6 +632,26 @@ pub struct Pack {
     pub paths: Vec<String>,
     pub format: archive::Format,
     pub subfolders: bool,
+    /// For a visitor with a link to this folder: leaves out hidden names and links that lead out of it.
+    #[serde(skip)]
+    pub guest: Option<String>,
+}
+
+/// Files that contain a text.
+#[derive(Serialize)]
+pub struct Inside {
+    pub found: Vec<Hit>,
+    /// False when a limit ended the search early.
+    pub all: bool,
+}
+
+#[derive(Serialize)]
+pub struct Hit {
+    #[serde(flatten)]
+    entry: Entry,
+    /// The first line with the text, counted from 1.
+    line: usize,
+    text: String,
 }
 
 struct Staged<'a> {
@@ -623,6 +728,18 @@ pub fn clean(path: &str) -> io::Result<String> {
         return Err(refuse("Names can't be “.” or “..”, and on Windows can't hold “\\” or “:”."));
     }
     Ok(parts.join("/"))
+}
+
+/// The first line that contains `query`, which is in lower case. `None` also for files that are not text.
+fn line_with(file: cap_std::fs::File, query: &str) -> Option<(usize, String)> {
+    let mut bytes = Vec::new();
+    file.take(MAX_TEXT).read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8(bytes).ok().filter(|text| !text.contains('\0'))?;
+    let (at, line) = text.lines().enumerate().find(|(_, line)| line.to_lowercase().contains(query))?;
+    // Of a long line, the part around the text.
+    let before = line.to_lowercase().find(query).map_or(0, |found| line.to_lowercase()[..found].chars().count());
+    let part: String = line.chars().skip(before.saturating_sub(40)).take(LONGEST_LINE).collect();
+    Some((at + 1, part.trim().into()))
 }
 
 fn or_root(path: &str) -> &str {
