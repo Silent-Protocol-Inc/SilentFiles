@@ -988,8 +988,13 @@ async function walk(name, part) {
       await page.context().setOffline(false);
       await page.locator('.contact[data-state="on"]').waitFor({ state: "attached" });
       // What is counted is what is listed.
-      const rows = await page.locator("tr[data-path]").count();
-      assert.equal(await page.locator(".tally .records").textContent(), `${rows} ${rows === 1 ? "record" : "records"}`);
+      const counted = page.locator(".tally .records");
+      assert.equal(await counted.textContent(), "No records");
+      for (const name of ["one.txt", "two.txt"]) await writeFile(`${server.folder}/${name}`, "12345");
+      await page.reload();
+      await page.locator("tr[data-path]").first().waitFor();
+      assert.equal(await counted.textContent(), "2 records");
+      assert.equal(await page.locator(".tally .bytes").textContent(), "10 B");
       await fits("the machine");
     },
     async split() {
