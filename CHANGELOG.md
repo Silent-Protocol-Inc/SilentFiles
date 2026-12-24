@@ -18,7 +18,8 @@ The first version.
 - **Split screen** with up to four panes.
 - **Git**: changes, differences, commits, branches, pull, push, clone, and a GitHub account.
 - **Slide viewer** for pictures: each one becomes a mounted slide that goes into a lit viewer, with zoom and a full screen
-  that shows nothing but the picture.
+  that shows nothing but the picture. On a phone held upright the
+  viewer lies on its side for a wide picture, so that it fills the screen.
 - **Cassette player** for music, and a television with a recorder that plays videos as tapes.
 - **Other servers** over SFTP, FTP and FTPS.
 - **Security**: two-step sign-in, passkeys, signed-in devices, access log, activity log.

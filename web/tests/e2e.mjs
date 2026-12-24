@@ -648,7 +648,7 @@ async function walk(name, part) {
         await page.waitForFunction(() => document.querySelectorAll(".plate").length === 1);
         const [inner, outer] = [await dialog.locator(".plate img").boundingBox(), await dialog.locator(".stage").boundingBox()];
         assert.ok(inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1, "the picture is cut off");
-        assert.ok(Math.abs(inner.width / inner.height / shape - 1) < 0.02, "the picture is stretched");
+        assert.ok(Math.abs(inner.width / inner.height / shape - 1) < 0.02, `the picture is ${Math.round(inner.width)} by ${Math.round(inner.height)} and not ${shape.toFixed(2)}, ${await page.locator(".darkroom").evaluate((room) => room.outerHTML.slice(0, 160))}, ${new Error().stack.split("\n")[2].trim().slice(-12)}`);
       };
 
       // In, and through all pictures. Broken ones say so.
@@ -658,7 +658,7 @@ async function walk(name, part) {
       await link("a wide.png").click();
       await lit("a wide.png");
       await settled();
-      await whole(4.8);
+      await whole(options.viewport.width < 720 ? 1 / 4.8 : 4.8);
       if (!options.reducedMotion) assert.ok((await sounds()) - before >= 4, "slide, viewer, slot and lamp are heard");
       await fits("slides");
       await control("Next picture");
@@ -689,9 +689,14 @@ async function walk(name, part) {
         await page.keyboard.press("f");
         await page.waitForFunction((after) => document.querySelector(after), after);
         await page.waitForTimeout(100);
+        // WebKit stops drawing for a moment when it goes to full screen.
+        await heights.evaluate(async (all) => {
+          const seen = all.length;
+          while (all.length < seen + 3) await new Promise((later) => setTimeout(later, 20));
+        });
         const steps = await heights.jsonValue();
         steps.forEach((height, i) => i && assert.ok((height - steps[i - 1]) * way > -1, `the picture jumps from ${steps[i - 1]} to ${height}`));
-        assert.ok((steps.at(-1) - steps[0]) * way > 0, "it changes at all");
+        assert.ok((steps.at(-1) - steps[0]) * way > 0, `it changes at all: ${steps.map(Math.round)}`);
       };
       await pass(".darkroom[data-full]:not([data-passing])", 1);
       await whole(500 / 2400);
@@ -708,30 +713,72 @@ async function walk(name, part) {
       await gone();
       await page.waitForFunction(() => document.activeElement?.dataset.path?.endsWith("b tall.png"));
 
-      // On a phone held upright a wide picture turns and fills the screen. A swipe along it changes the picture.
+      // On a phone held upright the whole viewer lies on its side for a wide picture, and stands for a tall one.
+      const isPhone = options.viewport.width < 720;
+      const lies = async (on) => {
+        await page.waitForFunction((on) => document.querySelector(".darkroom").hasAttribute("data-lying") === on && !document.querySelector(".view").getAnimations().length, on).catch(async () => {
+          throw new Error(`the viewer should ${on ? "lie" : "stand"}: ${JSON.stringify(await page.evaluate(async () => {
+            let frames = 0;
+            const count = () => (frames++, requestAnimationFrame(count));
+            count();
+            await new Promise((later) => setTimeout(later, 500));
+            const room = document.querySelector(".darkroom");
+            return { frames, size: [innerWidth, innerHeight], seen: document.visibilityState, room: room?.outerHTML.slice(0, 200), moves: room?.getAnimations({ subtree: true }).map((one) => [one.effect.target?.className, one.playState, one.currentTime]) };
+          }))}`);
+        });
+        const [glass, keys] = [await dialog.locator(".stage").boundingBox(), await dialog.locator(".fascia").boundingBox()];
+        if (on) assert.ok(glass.height > glass.width && keys.y > glass.y + glass.height * 0.6, "glass above, keys at the lower end of the phone");
+        for (const key of await dialog.getByRole("button").all()) {
+          const box = await key.boundingBox();
+          assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= page.viewportSize().width && box.y + box.height <= page.viewportSize().height, "a key is off the screen");
+        }
+      };
       await link("a wide.png").click();
       await lit("a wide.png");
       await settled();
-      await page.keyboard.press("f");
-      await page.waitForFunction(() => document.querySelector(".darkroom[data-full]:not([data-passing])"));
-      if (options.viewport.width < 720) {
-        const upright = await dialog.locator(".plate img").boundingBox();
-        assert.ok(upright.height > upright.width && upright.height > options.viewport.height * 0.95 && upright.width <= options.viewport.width, `it fills the screen: ${JSON.stringify(upright)}`);
-        await shot("slides-turned");
-        const middle = options.viewport.width / 2;
-        await page.mouse.move(middle, 300);
+      await lies(isPhone);
+      await whole(isPhone ? 1 / 4.8 : 4.8);
+      await shot("slides-lying");
+      if (isPhone) {
+        // A swipe along the picture, which is up on the screen, brings the next one, and the viewer stands up for it.
+        const glass = await dialog.locator(".stage").boundingBox();
+        const [middle, low] = [glass.x + glass.width / 2, glass.y + glass.height * 0.7];
+        await page.mouse.move(middle, low);
         await page.mouse.down();
-        await page.mouse.move(middle, 200, { steps: 4 });
+        await page.mouse.move(middle, low - 100, { steps: 4 });
         await page.mouse.up();
         await lit("b tall.png");
+        await lies(false);
         await whole(500 / 2400);
         await page.keyboard.press("ArrowLeft");
         await lit("a wide.png");
-      } else await whole(4.8);
+        await lies(true);
+        // The spot under the finger stays where it is.
+        const spot = { clientX: middle + 20, clientY: low, deltaY: -300, bubbles: true, cancelable: true };
+        const at = () => dialog.locator(".plate img").boundingBox();
+        const before = await at();
+        await dialog.locator(".stage").dispatchEvent("wheel", spot);
+        const after = await at();
+        const part = (box) => (spot.clientY - box.y) / box.height;
+        assert.ok(after.height > before.height * 1.5 && Math.abs(part(after) - part(before)) < 0.02, "it zooms around the finger");
+        await page.keyboard.press("0");
+        await page.waitForTimeout(250);
+      }
+      await page.keyboard.press("f");
+      await page.waitForFunction(() => document.querySelector(".darkroom[data-full]:not([data-passing])"));
+      await whole(isPhone ? 1 / 4.8 : 4.8);
+      if (isPhone) assert.ok((await dialog.locator(".plate img").boundingBox()).height > options.viewport.height * 0.95, "it fills the screen");
+      await shot("slides-lying-full");
       await page.keyboard.press("f");
       await page.waitForFunction(() => document.querySelector(".darkroom:not([data-full], [data-passing])"));
-      await page.waitForTimeout(100);
-      await whole(4.8);
+      if (isPhone) {
+        // The phone itself is turned.
+        await page.setViewportSize({ width: options.viewport.height, height: options.viewport.width });
+        await lies(false);
+        await whole(4.8);
+        await page.setViewportSize(options.viewport);
+        await lies(true);
+      }
       await page.keyboard.press("Escape");
       await gone();
 

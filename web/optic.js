@@ -22,8 +22,8 @@ export function createSlide({ path, label }) {
   return slide;
 }
 
-/** `view` is what the eye moves through, `device` stands in it, `gate` ends in the slot, and `dim` lies over the page. */
-export function createScene({ room, view, device, gate, dim }) {
+/** `view` is what the eye moves through, `device` stands in it, `gate` ends in the slot, and `dim` lies over the page. `lies()` tells whether the viewer lies on its side at the end. */
+export function createScene({ room, view, device, gate, dim, lies }) {
   let sounds = [];
   let events = [];
   let flyer; // The slide on its way
@@ -35,8 +35,13 @@ export function createScene({ room, view, device, gate, dim }) {
   /** Whether they came to their end and were not called off */
   const ended = (animations) => Promise.all(animations.map((one) => one.finished)).then(() => true, () => false);
   /** How small the viewer is while the slide goes in */
-  const bench = () => (matchMedia("(max-aspect-ratio: 4/5)").matches ? 0.82 : 0.62);
-  const outside = () => `translateX(${innerWidth / view.getBoundingClientRect().width * innerWidth}px)`;
+  const bench = () => (lies() ? (innerWidth / innerHeight) * 0.97 : matchMedia("(max-aspect-ratio: 4/5)").matches ? 0.82 : 0.62);
+  const outside = () => `translateX(${innerWidth / bench()}px)`;
+  /** The eye between the bench and the glass. A viewer that ends on its side turns on the way. */
+  const eye = (from, to) => {
+    const near = bench();
+    return zoom(from, to).map((scale) => `rotate(${lies() ? (90 * Math.log(scale / near)) / Math.log(1 / near) : 0}deg) scale(${scale})`);
+  };
 
   /** The same pose at every size: the vanishing point moves along. */
   const lean = (size, angle, turn = 0) => `rotate(${turn}deg) perspective(${size * 4}px) rotateX(${angle}deg)`;
@@ -114,7 +119,7 @@ export function createScene({ room, view, device, gate, dim }) {
     device.animate({ translate: ["0 0", "0 3px", "0 0"] }, { delay: SEATED - 20, duration: 110, easing: "ease-out" });
     move(dim, { opacity: [0, 0.82, 0.82, 1], offset: [0, 0.4, NEARER / NEAR, 1] }, { duration: NEAR });
     then(SEATED, () => ((phase = "seated"), seated()));
-    const nearer = move(view, { transform: zoom(near, 1).map((scale) => `scale(${scale})`) }, { delay: NEARER, duration: NEAR - NEARER });
+    const nearer = move(view, { transform: eye(near, 1) }, { delay: NEARER, duration: NEAR - NEARER });
     if (await ended([nearer])) rest();
   }
   /** In front of the glass, with nothing moving */
@@ -131,11 +136,11 @@ export function createScene({ room, view, device, gate, dim }) {
   async function back() {
     if (phase !== "seated") return;
     forget();
-    const now = new DOMMatrix(getComputedStyle(view).transform).a;
+    const { a, b } = new DOMMatrix(getComputedStyle(view).transform);
     const shade = getComputedStyle(dim).opacity;
     rest();
     const near = bench();
-    const far = move(view, { transform: zoom(now, near).map((scale) => `scale(${scale})`) }, { duration: 340 });
+    const far = move(view, { transform: eye(Math.hypot(a, b), near) }, { duration: 340 });
     move(dim, { opacity: [shade, 0.82] }, { duration: 340 });
     await ended([far]);
     view.style.transform = `scale(${near})`;

@@ -14,7 +14,9 @@ const SECOND = 500; // The second press of a double-click comes within this time
 const RIM = 14; // The mount around the picture, in pixels
 const SEAT = 380; // One slide is taken out and the next has locked, in milliseconds.
 const DARK = 0.78;
-const PHONE = matchMedia("(pointer: coarse) and (max-width: 45rem)");
+const FINGER = matchMedia("(pointer: coarse)");
+const PHONE = 720; // Widest phone held upright. Not a media query: Safari updates those only after it reports the new size.
+const GUESS = 120; // So long the scene waits for the shape of the picture on a phone, in milliseconds.
 const STANDBY = "Optical standby"; // On the display while no slide is in
 
 let clear; // Ends the way home of the slide before
@@ -39,30 +41,56 @@ export function openViewer(items, at, { download, home }) {
     let seated = false; // Whether its slide has locked
     let full = false;
     let leaving = false;
+    let lying = false; // Whether the whole viewer lies on its side
+    let flipping = false;
+    let begun = false; // Whether the scene has started
+    const entered = Promise.withResolvers(); // Until the eye is in front of the glass
+
+    /** On a phone held upright a wide picture has the viewer on its side: it fills the screen, also with the turning of the phone locked. */
+    const isUpright = () => FINGER.matches && innerWidth <= PHONE && innerHeight > innerWidth;
+    const wants = () => isUpright() && image.naturalWidth > image.naturalHeight;
+    const turned = () => (lying ? "rotate(90deg)" : "");
+    /** A point and a box of the screen, as the viewer has them */
+    const point = ({ clientX, clientY }) => (lying ? { x: clientY, y: innerWidth - clientX } : { x: clientX, y: clientY });
+    const boxOf = (node) => {
+      const box = node.getBoundingClientRect();
+      return lying ? { left: box.top, top: innerWidth - box.right, width: box.height, height: box.width } : box;
+    };
+    /** Lays the viewer on its side or puts it upright. It turns away and comes back in the other shape. */
+    async function reshape(on, plainly) {
+      const set = () => ((lying = on), room.toggleAttribute("data-lying", on));
+      if (on === lying) return;
+      if (plainly || isCalm()) return set();
+      flipping = true;
+      const edge = (angle) => (full ? { opacity: angle ? 0 : 1 } : { transform: `perspective(1400px) rotateY(${angle}deg) ${turned()}` });
+      try {
+        const off = view.animate([edge(0), edge(90)], { duration: 150, easing: "ease-in", fill: "forwards" });
+        await off.finished;
+        set();
+        fit(); // Seen from the edge, nobody notices.
+        off.cancel();
+        await view.animate([edge(-90), edge(0)], { duration: 200, easing: "cubic-bezier(.15, .8, .3, 1)" }).finished;
+      } catch {} // The viewer was closed.
+      flipping = false;
+    }
     // Where the picture is: its size compared to the original, and the shift from the middle.
     let zoom = 1;
     let x = 0;
     let y = 0;
-    /** On a phone held upright, a wide picture in full screen lies on its side: it fills the screen, also with the turning of the phone locked. */
-    const isTurned = () => room.hasAttribute("data-full") && PHONE.matches && stage.clientHeight > stage.clientWidth && image.offsetWidth > image.offsetHeight;
-    /** Width and height of the picture as they lie on the screen */
-    const lying = () => (isTurned() ? [image.offsetHeight, image.offsetWidth] : [image.offsetWidth, image.offsetHeight]);
     const smallest = () => {
-      const [wide, high] = lying();
       const rim = room.hasAttribute("data-full") ? 0 : 2 * RIM + 8;
-      return Math.min(1, (stage.clientWidth - rim) / (wide || 1), (stage.clientHeight - rim) / (high || 1));
+      return Math.min(1, (stage.clientWidth - rim) / (image.offsetWidth || 1), (stage.clientHeight - rim) / (image.offsetHeight || 1));
     };
     const isFit = () => zoom <= smallest() * 1.001;
-    const placed = (left, top, scale, angle) => `translate(-50%, -50%) translate(${left}px, ${top}px) rotate(${angle}deg) scale(${scale})`;
+    const placed = (left, top, scale) => `translate(-50%, -50%) translate(${left}px, ${top}px) scale(${scale})`;
 
     function draw(glide) {
       const inside = (length, shown) => Math.max(0, (length * zoom - shown) / 2);
-      const [width, height] = lying();
-      const [wide, high] = [inside(width, stage.clientWidth), inside(height, stage.clientHeight)];
+      const [wide, high] = [inside(image.offsetWidth, stage.clientWidth), inside(image.offsetHeight, stage.clientHeight)];
       x = Math.min(wide, Math.max(-wide, x));
       y = Math.min(high, Math.max(-high, y));
       plate.style.transition = glide && !isCalm() ? "transform 180ms cubic-bezier(.2, .8, .2, 1)" : "none";
-      plate.style.transform = placed(x, y, zoom, isTurned() ? 90 : 0);
+      plate.style.transform = placed(x, y, zoom);
       const whole = isFit(); // Before the display changes, which may move the edge of the glass.
       percent.textContent = `${Math.round(zoom * 100)}%`;
       smaller.disabled = whole;
@@ -76,18 +104,18 @@ export function openViewer(items, at, { download, home }) {
       draw(glide);
     }
     /** Zooms so that the spot under the pointer stays where it is. */
-    function zoomTo(wanted, point, glide) {
+    function zoomTo(wanted, spot, glide) {
       if (!ready) return;
       const next = Math.min(MOST, Math.max(smallest(), wanted));
-      const box = stage.getBoundingClientRect();
-      const px = point ? point.x - box.left - box.width / 2 : 0;
-      const py = point ? point.y - box.top - box.height / 2 : 0;
+      const box = boxOf(stage);
+      const px = spot ? spot.x - box.left - box.width / 2 : 0;
+      const py = spot ? spot.y - box.top - box.height / 2 : 0;
       x = px - ((px - x) * next) / zoom;
       y = py - ((py - y) * next) / zoom;
       zoom = next;
       draw(glide);
     }
-    const toggle = (point) => (isFit() ? zoomTo(Math.max(1, zoom * 2.5), point, true) : fit(true));
+    const toggle = (spot) => (isFit() ? zoomTo(Math.max(1, zoom * 2.5), spot, true) : fit(true));
 
     /** The lamp comes on once the slide sits and its picture is there. */
     function light(first) {
@@ -118,16 +146,25 @@ export function openViewer(items, at, { download, home }) {
       stage.setAttribute("aria-busy", "true");
       if (way !== undefined) room.dataset.lamp = "waits";
       image.addEventListener("load", async () => {
+        if (!begun) reshape(wants(), true);
         await image.decode().catch(() => {}); // Large ones are unpacked before they are lit, so nothing stops.
-        if (mine !== turn) return;
+        if (mine !== turn || leaving) return;
         image.width = image.naturalWidth || 512; // Drawings may not say how large they are.
-        ready = true;
         stage.removeAttribute("aria-busy");
         facts.textContent = [image.naturalWidth && `${image.naturalWidth} × ${image.naturalHeight}`, item.size && amount(item.size)].filter(Boolean).join(", ");
         fit();
-        light(way === undefined);
         // The neighbour is ready before it is asked for.
         if (items.length > 1) new Image().src = fileUrl(items[(at + (way || 1) + items.length) % items.length].path);
+        // A turn for a picture that was passed quickly may still be going on.
+        while (flipping || wants() !== lying) {
+          await Promise.all([entered.promise, ...(passing ?? []).map((one) => one.finished.catch(() => {}))]);
+          if (flipping) await new Promise(requestAnimationFrame);
+          else if (mine === turn && !leaving) await reshape(wants());
+          if (mine !== turn || leaving) return;
+          fit();
+        }
+        ready = true;
+        light(way === undefined);
       });
       image.addEventListener("error", () => {
         if (mine !== turn) return;
@@ -179,43 +216,43 @@ export function openViewer(items, at, { download, home }) {
     stage.addEventListener("pointerdown", (event) => {
       if (event.button || room.hasAttribute("data-scene")) return;
       stage.setPointerCapture(event.pointerId);
-      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      start = { x: event.clientX, y: event.clientY, single: pointers.size === 1, fit: isFit() };
+      pointers.set(event.pointerId, point(event));
+      start = { ...point(event), single: pointers.size === 1, fit: isFit() };
     });
     stage.addEventListener("pointermove", (event) => {
       const before = pointers.get(event.pointerId);
       if (!before) return;
       const old = pointers.size === 2 && spread();
-      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      const here = point(event);
+      pointers.set(event.pointerId, here);
       if (old) {
         const now = spread();
         x += now.middle.x - old.middle.x;
         y += now.middle.y - old.middle.y;
         zoomTo((zoom * now.distance) / old.distance, now.middle);
       } else {
-        x += event.clientX - before.x;
-        y += event.clientY - before.y;
+        x += here.x - before.x;
+        y += here.y - before.y;
         draw();
       }
     });
     const lift = (event) => {
       if (!pointers.delete(event.pointerId) || !start?.single || event.type !== "pointerup") return;
-      const moved = { x: event.clientX - start.x, y: event.clientY - start.y };
-      // Along a picture that lies on its side, a swipe goes up and down.
-      const [along, across] = isTurned() && Math.abs(moved.y) > Math.abs(moved.x) ? [moved.y, moved.x] : [moved.x, moved.y];
-      if (start.fit && Math.abs(along) > SWIPE && Math.abs(along) > 2 * Math.abs(across)) return step(-Math.sign(along));
+      const here = point(event);
+      const moved = { x: here.x - start.x, y: here.y - start.y };
+      if (start.fit && Math.abs(moved.x) > SWIPE && Math.abs(moved.x) > 2 * Math.abs(moved.y)) return step(-Math.sign(moved.x));
       if (event.pointerType !== "touch" || Math.hypot(moved.x, moved.y) > 10) return;
       // Touch browsers send no double click where they leave touches to the page.
-      if (event.timeStamp - lastTap < 300) toggle({ x: event.clientX, y: event.clientY }), (lastTap = 0);
+      if (event.timeStamp - lastTap < 300) toggle(here), (lastTap = 0);
       else lastTap = event.timeStamp;
     };
     stage.addEventListener("pointerup", lift);
     stage.addEventListener("pointercancel", lift);
-    stage.addEventListener("dblclick", (event) => event.pointerType !== "touch" && isSettled() && toggle({ x: event.clientX, y: event.clientY }));
+    stage.addEventListener("dblclick", (event) => event.pointerType !== "touch" && isSettled() && toggle(point(event)));
     stage.addEventListener("wheel", (event) => {
       event.preventDefault();
       const lines = event.deltaMode ? 33 : 1;
-      zoomTo(zoom * Math.exp(-event.deltaY * lines * (event.ctrlKey ? 0.01 : 0.002)), { x: event.clientX, y: event.clientY });
+      zoomTo(zoom * Math.exp(-event.deltaY * lines * (event.ctrlKey ? 0.01 : 0.002)), point(event));
     }, { passive: false });
 
     // The viewer
@@ -253,7 +290,7 @@ export function openViewer(items, at, { download, home }) {
     const dim = h("i", { class: "dim", "aria-hidden": "true" });
     // A dialog itself may not fill the screen, so everything lies in a room inside it.
     const room = h("div", { class: "darkroom", tabindex: "-1", "data-lamp": "off" }, dim, view);
-    const scene = createScene({ room, view, device, gate, dim });
+    const scene = createScene({ room, view, device, gate, dim, lies: () => lying });
     const opened = performance.now();
     const isSettled = () => !room.hasAttribute("data-scene") && performance.now() - opened > SECOND;
 
@@ -300,31 +337,27 @@ export function openViewer(items, at, { download, home }) {
       full = on;
       swap(whole, on ? "unfull" : "full", on ? "Leave full screen" : "Full screen");
       stir();
-      const was = isFit();
+      const fitted = isFit();
       const layouts = [false, true].map((clean) => {
         room.toggleAttribute("data-full", clean);
-        return { box: stage.getBoundingClientRect(), fit: ready ? smallest() : 1, turned: ready && isTurned() };
+        return { box: boxOf(stage), zoom: fitted && ready ? smallest() : zoom };
       });
-      // Turning over a part that was looked at closely would lose it, so the whole picture is shown.
-      const fitted = was || layouts[1].turned;
       if (!isCalm() && ready) {
         room.removeAttribute("data-full");
         room.setAttribute("data-passing", "");
         const [near, clean] = layouts;
-        if (fitted) plate.style.setProperty("--rim", `${RIM / near.fit}px`);
+        if (fitted) plate.style.setProperty("--rim", `${RIM / near.zoom}px`);
         const cover = Math.max(clean.box.width / near.box.width, clean.box.height / near.box.height) * 1.04;
         const middle = { width: near.box.width * cover, left: (clean.box.width - near.box.width * cover) / 2, top: (clean.box.height - near.box.height * cover) / 2 };
         const still = lens(near.box, middle);
-        const [vx, vy] = [still.x - innerWidth / 2, still.y - innerHeight / 2];
+        const [vx, vy] = [still.x - view.offsetWidth / 2, still.y - view.offsetHeight / 2];
         const eye = on ? growth(1, cover) : growth(cover, 1);
-        const sizes = growth(zoom, fitted ? (on ? clean : near).fit : zoom);
-        const angle = (part) => (clean.turned ? 90 * (on ? part : 1 - part) : 0);
-        const left = (part) => (fitted ? 1 - part : 1); // What remains of the shift
+        const sizes = on ? growth(near.zoom, clean.zoom) : growth(clean.zoom, near.zoom);
         const timing = { duration, fill: "both" };
         passing = [
-          view.animate({ transform: eye.map((s) => `translate(${vx * (1 - s)}px, ${vy * (1 - s)}px) scale(${s})`) }, timing),
+          view.animate({ transform: eye.map((s) => `${turned()} translate(${vx * (1 - s)}px, ${vy * (1 - s)}px) scale(${s})`) }, timing),
           // Seen from the eye, the picture only grows as far as it fits.
-          plate.animate({ transform: eye.map((s, i) => placed((x * left(i / 40)) / s, (y * left(i / 40)) / s, sizes[i] / s, angle(i / 40))) }, timing),
+          plate.animate({ transform: eye.map((s, i) => placed(x / s, y / s, sizes[i] / s)) }, timing),
           // Glass and mount stay behind.
           stage.lastChild.animate({ opacity: on ? [1, 0, 0] : [0, 0, 1] }, timing),
           plate.animate({ opacity: on ? [1, 1, 0] : [0, 1, 1] }, { ...timing, pseudoElement: "::before" }),
@@ -349,6 +382,7 @@ export function openViewer(items, at, { download, home }) {
 
     async function leave() {
       if (leaving) return scene.hurry();
+      if (!begun) return;
       if (full) {
         if (document.fullscreenElement === room) await document.exitFullscreen().catch(() => {});
         await through(false, 260);
@@ -368,6 +402,7 @@ export function openViewer(items, at, { download, home }) {
         await scene.back();
       }
       watcher.disconnect();
+      removeEventListener("resize", sized);
       clearTimeout(resting);
       document.removeEventListener("fullscreenchange", filled);
       document.removeEventListener("visibilitychange", hidden);
@@ -395,7 +430,11 @@ export function openViewer(items, at, { download, home }) {
     }
 
     const hidden = () => document.hidden && scene.hurry(); // The clock of a hidden page nearly stands still.
-    const watcher = new ResizeObserver(() => ready && !passing && (stage.dataset.zoomed === "true" ? draw() : fit()));
+    const watcher = new ResizeObserver(() => {
+      if (ready && !passing && !flipping) stage.dataset.zoomed === "true" ? draw() : fit();
+    });
+    const sized = () => ready && entered.done && !flipping && reshape(wants(), true); // The phone was turned.
+    addEventListener("resize", sized);
     document.addEventListener("fullscreenchange", filled);
     document.addEventListener("visibilitychange", hidden);
     document.body.append(dialog);
@@ -411,8 +450,24 @@ export function openViewer(items, at, { download, home }) {
       tell();
       light(true);
     };
-    if (isCalm()) return lock();
-    room.setAttribute("data-scene", "");
-    scene.enter(items[at], home(items[at].path), lock).then(() => leaving || room.removeAttribute("data-scene"));
+    const enter = async () => {
+      if (isCalm()) begun = true, lock();
+      else {
+        room.setAttribute("data-scene", "");
+        if (isUpright() && !image.naturalWidth) {
+          view.style.visibility = "hidden";
+          await Promise.race([new Promise((sized) => image.addEventListener("load", sized, { once: true })), new Promise((late) => setTimeout(late, GUESS))]);
+          view.style.visibility = "";
+          if (!image.naturalWidth) reshape(true, true); // Most pictures are wide.
+        } else reshape(wants(), true);
+        begun = true;
+        await scene.enter(items[at], home(items[at].path), lock);
+        if (!leaving) room.removeAttribute("data-scene");
+      }
+      entered.done = true;
+      entered.resolve();
+      sized(); // The phone may have been turned on the way in.
+    };
+    enter();
   });
 }

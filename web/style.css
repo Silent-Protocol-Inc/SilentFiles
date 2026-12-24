@@ -810,8 +810,8 @@ dl code { font: 500 .875rem var(--mono); overflow-wrap: anywhere; }
 .darkroom { position: relative; width: 100%; height: 100%; overflow: clip; color: #f5f2e9; }
 body > .darkroom { position: fixed; z-index: 60; inset: 0; pointer-events: none; }
 .darkroom:focus { outline: none; }
-.view { position: absolute; inset: 0; display: grid; justify-items: center; padding: max(.5rem, env(safe-area-inset-top)) max(.625rem, env(safe-area-inset-right)) max(1.125rem, env(safe-area-inset-bottom)) max(.625rem, env(safe-area-inset-left)); }
-.optic { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: .875rem; width: min(100%, (100dvh - 7rem) * 1.9); min-height: 0; margin: 0; padding: 1rem 1rem .875rem; }
+.view { container: view / size; position: absolute; inset: 0; display: grid; justify-items: center; padding: max(.5rem, env(safe-area-inset-top)) max(.625rem, env(safe-area-inset-right)) max(1.125rem, env(safe-area-inset-bottom)) max(.625rem, env(safe-area-inset-left)); }
+.optic { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: .875rem; width: min(100%, (100cqh - 6rem) * 1.9); min-height: 0; margin: 0; padding: 1rem 1rem .875rem; }
 /* The frame of the glass: a ledge that goes down in two steps, held by four screws */
 .window { position: relative; min-height: 0; padding: 1.375rem 1.375rem 1.75rem; border-radius: 14px; background: linear-gradient(168deg, rgb(255 255 255 / .1), transparent 30%), linear-gradient(#1d2024, #2c3036); box-shadow: inset 0 3px 5px #000, inset 0 0 0 2px #000, 0 2px 0 rgb(255 255 255 / .4); }
 .window::before { content: ""; position: absolute; inset: .25rem; border: .9375rem solid transparent; border-image: var(--screws) 64 / .9375rem; pointer-events: none; }
@@ -879,14 +879,19 @@ body > .darkroom { position: fixed; z-index: 60; inset: 0; pointer-events: none;
 .darkroom[data-full] .readout { padding: 0; background: none; box-shadow: none; color: #f5f2e9; }
 .darkroom[data-resting] .stage { cursor: none; }
 .darkroom[data-resting] .fascia:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
-@media (max-width: 68rem) {
+@container view (max-width: 68rem) {
   .fascia { grid-template-columns: minmax(0, 1fr) auto; }
   .fascia .keys { grid-column: 1 / -1; }
   .fascia .eject { margin-left: auto; }
   .darkroom[data-full] .fascia { grid-template-columns: minmax(0, 1fr); }
 }
+/* On its side. Its left is the top of the phone, and its top the right side. */
+[data-lying] .view { inset: auto; top: 50%; left: 50%; width: 100dvh; height: 100vw; margin: -50vw 0 0 -50dvh; padding: .5rem max(.625rem, env(safe-area-inset-bottom)) 1rem max(.625rem, env(safe-area-inset-top)); transform: rotate(90deg); }
+.darkroom[data-lying][data-full] .fascia { padding: .75rem max(1.25rem, env(safe-area-inset-bottom)) .75rem max(1.25rem, env(safe-area-inset-top)); }
 @media (max-width: 45rem) {
-  .view { padding: max(.25rem, env(safe-area-inset-top)) .25rem max(.875rem, env(safe-area-inset-bottom)); }
+  .darkroom:not([data-lying]) .view { padding: max(.25rem, env(safe-area-inset-top)) .25rem max(.875rem, env(safe-area-inset-bottom)); }
+}
+@container view (max-width: 45rem) {
   .optic { gap: .75rem; padding: .75rem .625rem .75rem; }
   .window { padding: 1.125rem 1.125rem 1.625rem; border-radius: 12px; }
   .window::before { inset: .1875rem; border-width: .8125rem; border-image-width: .8125rem; }
@@ -900,7 +905,7 @@ body > .darkroom { position: fixed; z-index: 60; inset: 0; pointer-events: none;
   .fascia .eject .face { padding: 0; }
   .fascia .eject span span { display: none; }
 }
-@media (max-height: 31rem) and (min-width: 34rem) {
+@container view (max-height: 31rem) and (min-width: 34rem) {
   /* A phone on its side: display, slot and keys stand next to the glass. */
   .optic { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 13.5rem; width: 100%; }
   .fascia { grid-template-columns: minmax(0, 1fr); align-content: center; }
@@ -913,6 +918,12 @@ body > .darkroom { position: fixed; z-index: 60; inset: 0; pointer-events: none;
   .lines { flex-wrap: wrap; column-gap: .5rem; }
   .lines p { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; }
   .lines > span { order: 1; flex: 0 0 100%; min-height: 1.25rem; }
+}
+@container view (max-height: 31rem) and (min-width: 40rem) {
+  .darkroom[data-full] .fascia { grid-template-columns: minmax(0, 1fr) auto; }
+  .darkroom[data-full] .fascia .keys { flex-wrap: nowrap; }
+  .darkroom[data-full] .lines { flex-wrap: nowrap; }
+  .darkroom[data-full] .lines :is(p, span) { flex: 0 1 auto; order: 0; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .darkroom .fascia { transition: opacity 220ms; }
