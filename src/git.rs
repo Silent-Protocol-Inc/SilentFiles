@@ -139,7 +139,9 @@ impl Git {
     /// The real place of a folder, if it lies inside the served one.
     fn folder(&self, path: &str) -> io::Result<PathBuf> {
         let folder = self.root.join(path.trim_matches('/')).canonicalize()?;
-        if !folder.starts_with(&self.root) || !folder.is_dir() {
+        let own = self.no_hooks.parent().and_then(|data| data.canonicalize().ok());
+        let secret = own.is_some_and(|data| folder.starts_with(data));
+        if secret || !folder.starts_with(&self.root) || !folder.is_dir() {
             return Err(refuse("This is not a folder in SilentFiles."));
         }
         Ok(folder)

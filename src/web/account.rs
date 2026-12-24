@@ -65,6 +65,11 @@ impl App {
                 self.access.add("Blocked for a minute after too many tries", false);
                 StatusCode::TOO_MANY_REQUESTS.into_response()
             }
+            Err(Refused::TooManyCodes) => {
+                self.access.add("Blocked for a day after too many wrong codes", false);
+                let reason = "Too many wrong codes today. Use a passkey, or try again tomorrow.";
+                (StatusCode::TOO_MANY_REQUESTS, reason).into_response()
+            }
         }
     }
 

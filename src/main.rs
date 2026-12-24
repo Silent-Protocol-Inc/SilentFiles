@@ -80,6 +80,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let activity = activity::Activity::open(&data).map_err(data_problem)?;
     let git = git::Git::new(Path::new(&folder), &data).map_err(data_problem)?;
     let servers = remote::Servers::open(&data, tokio::runtime::Handle::current()).map_err(data_problem)?;
+    let storage = storage.hide(&data).map_err(data_problem)?;
     let disk = disk::Disk::new(storage, servers, &data).map_err(data_problem)?;
     let app = web::router(disk, git, auth, activity.clone(), &data, proxy).map_err(data_problem)?;
     println!("SilentFiles is ready: http://{}", listener.local_addr()?);

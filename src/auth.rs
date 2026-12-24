@@ -25,6 +25,9 @@ const WINDOW: Duration = Duration::from_secs(60);
 const MAX_FAILURES: usize = 10;
 /// From all addresses together, against guessing from many at once.
 const MAX_FAILURES_TOGETHER: usize = 100;
+/// Wrong codes in a day. Whoever types codes already has the password, and a minute's limit alone leaves time to guess.
+const MAX_WRONG_CODES: usize = 50;
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 /// How long the second half of a sign-in or a setup may take.
 const TICKET: Duration = Duration::from_secs(5 * 60);
 const STEP: u64 = 30;
@@ -38,6 +41,7 @@ pub struct Auth {
 struct State {
     account: Account,
     failures: Vec<(Instant, String)>,
+    wrong_codes: Vec<Instant>,
     /// Sign-ins and setups that wait for their second half.
     tickets: HashMap<String, (Instant, Ticket)>,
 }
@@ -95,6 +99,7 @@ struct Session {
 pub enum Refused {
     Wrong,
     TooManyTries,
+    TooManyCodes,
 }
 
 #[derive(Debug, PartialEq)]
@@ -159,7 +164,7 @@ impl Auth {
             account.password = hash(&password)?;
             made = Some(password);
         }
-        let state = State { account, failures: Vec::new(), tickets: HashMap::new() };
+        let state = State { account, failures: Vec::new(), wrong_codes: Vec::new(), tickets: HashMap::new() };
         let auth = Self { path, state: Mutex::new(state) };
         auth.save(&auth.state.lock().unwrap().account)?;
         Ok((auth, made))
@@ -192,6 +197,8 @@ impl Auth {
         // Both are always checked, so the time taken does not tell which one was wrong.
         let right = matches(password, &hash);
         let mut state = self.state.lock().unwrap();
+        // The password may have been changed while this one was checked.
+        let right = right && state.account.password == hash;
         if !(right && known.trim().eq_ignore_ascii_case(email.trim())) {
             return Err(Refused::Wrong);
         }
@@ -207,11 +214,20 @@ impl Auth {
         let mut state = self.allow_try()?;
         let waiting =
             state.tickets.get(ticket).is_some_and(|(at, it)| at.elapsed() < TICKET && matches!(it, Ticket::Code));
+        state.wrong_codes.retain(|at| at.elapsed() < DAY);
+        if state.wrong_codes.len() >= MAX_WRONG_CODES {
+            return Err(Refused::TooManyCodes);
+        }
         let how = match state.account.two_step.as_mut().filter(|_| waiting) {
             Some(two_step) => two_step.accept(code),
             None => None,
         };
-        let Some(how) = how else { return Err(Refused::Wrong) };
+        let Some(how) = how else {
+            if waiting {
+                state.wrong_codes.push(Instant::now());
+            }
+            return Err(Refused::Wrong);
+        };
         state.succeed();
         state.tickets.remove(ticket);
         Ok(self.start_session(&mut state, how))
@@ -324,7 +340,7 @@ impl Auth {
         let hash = self.allow_try().map_err(|_| too_many())?.account.password.clone();
         let right = matches(password, &hash);
         let mut state = self.state.lock().unwrap();
-        if !right {
+        if !right || state.account.password != hash {
             return Err(refuse("That password isn't right. Try again."));
         }
         state.succeed();
@@ -482,10 +498,11 @@ impl State {
 
     fn ticket(&mut self, ticket: Ticket) -> String {
         self.tickets.retain(|_, (at, _)| at.elapsed() < TICKET);
-        // Anyone may start a passkey sign-in, so the number that waits is limited.
+        // Anyone may start a passkey sign-in, so the number that waits is limited. The other kinds need the password.
         while self.tickets.len() >= 1000 {
-            let oldest = self.tickets.iter().min_by_key(|(_, (at, _))| *at).map(|(id, _)| id.clone());
-            self.tickets.remove(&oldest.unwrap_or_default());
+            let by_anyone = self.tickets.iter().filter(|(_, (_, ticket))| matches!(ticket, Ticket::SignIn(..)));
+            let Some(oldest) = by_anyone.min_by_key(|(_, (at, _))| *at).map(|(id, _)| id.clone()) else { break };
+            self.tickets.remove(&oldest);
         }
         let id = random_hex(16);
         self.tickets.insert(id.clone(), (Instant::now(), ticket));
@@ -682,6 +699,21 @@ mod tests {
         }
         auth.stop_two_step(PASSWORD).unwrap();
         token(auth.sign_in("", PASSWORD));
+    }
+
+    #[test]
+    fn guessing_codes_ends_for_the_day() {
+        let (_folder, auth) = auth();
+        let (ticket, secret) = auth.start_two_step(PASSWORD).unwrap();
+        let code = code_at(&from_base32(&secret), now() / STEP);
+        auth.finish_two_step(&ticket, &code).unwrap();
+        for _ in 0..MAX_WRONG_CODES {
+            auth.state.lock().unwrap().failures.clear(); // As if a minute passed.
+            let Ok(SignedIn::CodeNeeded(ticket)) = auth.sign_in("", PASSWORD) else { panic!("a code was expected") };
+            assert_eq!(auth.sign_in_with_code(&ticket, "nope"), Err(Refused::Wrong));
+        }
+        auth.state.lock().unwrap().failures.clear();
+        assert_eq!(auth.sign_in_with_code(&ticket, &code), Err(Refused::TooManyCodes));
     }
 
     #[test]

@@ -35,6 +35,8 @@ pub struct Storage {
     root: Dir,
     /// The same folder by name, only to ask how full its disk is.
     place: PathBuf,
+    /// Where SilentFiles keeps its own secrets, when that is inside the served folder. It can't be reached.
+    private: Option<PathBuf>,
     /// Held while checking that a name is free and then taking it, so two requests cannot both win.
     changes: Mutex<()>,
 }
@@ -90,8 +92,40 @@ impl Storage {
         Ok(Self {
             root: Dir::open_ambient_dir(root, ambient_authority())?,
             place: root.into(),
+            private: None,
             changes: Mutex::new(()),
         })
+    }
+
+    /// Hides `data` when it lies inside the served folder, as it does for someone who serves the whole home folder.
+    pub fn hide(mut self, data: &Path) -> io::Result<Self> {
+        let (root, data) = (self.place.canonicalize()?, data.canonicalize()?);
+        self.private = data.strip_prefix(root).ok().map(Path::to_owned);
+        if self.private.as_ref().is_some_and(|private| private.as_os_str().is_empty()) {
+            return Err(refuse("SILENTFILES_DATA can't be the served folder itself. Choose another folder."));
+        }
+        Ok(self)
+    }
+
+    /// Checks a path from the page, also where links in it lead.
+    fn clean(&self, path: &str) -> io::Result<String> {
+        let path = clean(path)?;
+        if let Some(private) = &self.private {
+            let real = Path::new(&path).ancestors().find_map(|part| self.root.canonicalize(part).ok());
+            if real.is_some_and(|real| lies_in(&real, private)) || lies_in(Path::new(&path), private) {
+                return Err(ErrorKind::NotFound.into());
+            }
+        }
+        Ok(path)
+    }
+
+    /// Like `clean`, for items that leave their place.
+    fn clean_to_move(&self, path: &str) -> io::Result<String> {
+        let path = self.clean(path)?;
+        if self.private.as_ref().is_some_and(|private| !path.is_empty() && lies_in(private, Path::new(&path))) {
+            return Err(refuse(format!("“{path}” holds the data of SilentFiles itself, so it has to stay here.")));
+        }
+        Ok(path)
     }
 
     pub fn space(&self) -> io::Result<Space> {
@@ -99,7 +133,7 @@ impl Storage {
     }
 
     pub fn list(&self, path: &str) -> io::Result<Listing> {
-        let path = clean(path)?;
+        let path = self.clean(path)?;
         let meta = self.root.metadata(or_root(&path))?;
         let entry = Entry::new(name_of(&path).into(), &meta);
         if !entry.dir {
@@ -116,7 +150,7 @@ impl Storage {
     }
 
     pub fn stat(&self, path: &str) -> io::Result<Entry> {
-        let path = clean(path)?;
+        let path = self.clean(path)?;
         Ok(Entry::new(name_of(&path).into(), &self.root.metadata(or_root(&path))?))
     }
 
@@ -125,7 +159,7 @@ impl Storage {
     }
 
     pub fn read(&self, path: &str) -> io::Result<OpenFile> {
-        let path = clean(path)?;
+        let path = self.clean(path)?;
         // Checked before opening: opening a named pipe would block forever.
         if !self.root.metadata(or_root(&path))?.is_file() {
             return Err(ErrorKind::NotFound.into());
@@ -137,7 +171,7 @@ impl Storage {
 
     /// Starts writing a file next to its destination. Nothing changes there until `Upload::finish`.
     pub fn upload(self: &Arc<Self>, path: &str) -> io::Result<Upload> {
-        let path = clean(path)?;
+        let path = self.clean(path)?;
         if path.is_empty() || path == TRASH {
             return Err(ErrorKind::InvalidInput.into());
         }
@@ -151,11 +185,11 @@ impl Storage {
     }
 
     pub fn create_folder(&self, path: &str) -> io::Result<()> {
-        self.root.create_dir(clean(path)?)
+        self.root.create_dir(self.clean(path)?)
     }
 
     pub fn rename(&self, from: &str, to: &str) -> io::Result<()> {
-        let (from, to) = (clean(from)?, clean(to)?);
+        let (from, to) = (self.clean_to_move(from)?, self.clean(to)?);
         if from.is_empty() || to.is_empty() || from == TRASH || to == TRASH {
             return Err(refuse("The top folder and the trash can't be moved or renamed."));
         }
@@ -171,7 +205,7 @@ impl Storage {
 
     /// Copies a file or a folder with everything in it. Returns where the copy is: a taken name gets a number.
     pub fn copy(&self, from: &str, to: &str, progress: &Progress) -> io::Result<String> {
-        let (from, to) = (clean(from)?, clean(to)?);
+        let (from, to) = (self.clean(from)?, self.clean(to)?);
         if from.is_empty() || to.is_empty() || from == TRASH || to == TRASH {
             return Err(refuse("The top folder and the trash can't be copied."));
         }
@@ -193,7 +227,7 @@ impl Storage {
 
     /// Moves to another disk, which `rename` can't do: copies everything, and only then removes the original.
     pub fn carry(&self, from: &str, to: &str, progress: &Progress) -> io::Result<String> {
-        let (from, to) = (clean(from)?, clean(to)?);
+        let (from, to) = (self.clean_to_move(from)?, self.clean(to)?);
         let staged = self.copy_beside(&from, &to, progress)?;
         {
             let _changes = self.changes.lock().unwrap();
@@ -215,7 +249,11 @@ impl Storage {
         let kind = self.root.symlink_metadata(from)?.file_type();
         if kind.is_dir() {
             self.root.create_dir(to)?;
-            for name in self.names(from)? {
+            let (names, all) = self.read_names(from)?;
+            if !all {
+                return Err(unreadable_name(from));
+            }
+            for name in names {
                 self.copy_into(&join(from, &name), &join(to, &name), progress)?;
             }
             return Ok(());
@@ -267,7 +305,7 @@ impl Storage {
     /// Unpacks an archive next to itself. An archive with one item at its top becomes that item, any other archive a
     /// folder with the archive's name. Returns where it went.
     pub fn extract(&self, path: &str, password: Option<&str>, progress: &Arc<Progress>) -> io::Result<String> {
-        let path = clean(path)?;
+        let path = self.clean(path)?;
         let file = self.open_normal(&path)?;
         let name = name_of(&path);
         let staged = self.stage(&path)?;
@@ -290,7 +328,7 @@ impl Storage {
 
     /// Packs items into a new archive. Returns where it went.
     pub fn compress(&self, pack: &Pack, to: &str, progress: &Arc<Progress>) -> io::Result<String> {
-        let to = clean(to)?;
+        let to = self.clean(to)?;
         if to.is_empty() {
             return Err(refuse("The archive needs a name."));
         }
@@ -301,7 +339,7 @@ impl Storage {
 
     /// Writes items as an archive into any open file.
     pub fn pack(&self, pack: &Pack, file: File, progress: &Arc<Progress>) -> io::Result<()> {
-        let paths = pack.paths.iter().map(|path| clean(path)).collect::<io::Result<Vec<_>>>()?;
+        let paths = pack.paths.iter().map(|path| self.clean(path)).collect::<io::Result<Vec<_>>>()?;
         if paths.is_empty() {
             return Err(refuse("There is nothing to pack."));
         }
@@ -337,7 +375,7 @@ impl Storage {
             return Ok(());
         }
         // A linked folder could lead in circles, and a broken link has nothing to pack.
-        if !self.root.metadata(path).is_ok_and(|meta| meta.is_file()) {
+        if !self.root.metadata(path).is_ok_and(|meta| meta.is_file()) || self.clean(path).is_err() {
             return Ok(());
         }
         let (root, path) = (self.root.try_clone()?, path.to_owned());
@@ -365,7 +403,7 @@ impl Storage {
 
     /// Moves an item to the trash and returns where it went, so the move can be undone.
     pub fn trash(&self, path: &str) -> io::Result<String> {
-        let path = clean(path)?;
+        let path = self.clean_to_move(path)?;
         if path.is_empty() || path == TRASH {
             return Err(ErrorKind::InvalidInput.into());
         }
@@ -387,7 +425,7 @@ impl Storage {
 
     /// Deletes for good. The item leaves its place in one step, so a failure half-way never leaves half a folder there.
     pub fn delete(&self, path: &str) -> io::Result<()> {
-        let path = clean(path)?;
+        let path = self.clean(path)?;
         if path.strip_prefix(".trash/").is_some_and(|name| !name.contains('/')) {
             return self.delete_trashed(&path);
         }
@@ -397,7 +435,7 @@ impl Storage {
 
     /// Only takes items directly inside the trash: a deeper path could pass through a symlink.
     fn delete_trashed(&self, path: &str) -> io::Result<()> {
-        let path = clean(path)?;
+        let path = self.clean(path)?;
         let direct = path.strip_prefix(".trash/").is_some_and(|name| !name.contains('/'));
         if !direct || !self.root.symlink_metadata(TRASH)?.is_dir() {
             return Err(ErrorKind::InvalidInput.into());
@@ -413,7 +451,7 @@ impl Storage {
     pub fn search(&self, path: &str, query: &str) -> io::Result<Vec<Entry>> {
         let query = query.to_lowercase();
         let (mut found, mut visited) = (Vec::new(), 0);
-        let mut folders = VecDeque::from([clean(path)?]);
+        let mut folders = VecDeque::from([self.clean(path)?]);
         while let Some(folder) = folders.pop_front() {
             // One unreadable folder should not hide the other results.
             let Ok(names) = self.names(&folder) else { continue };
@@ -435,18 +473,53 @@ impl Storage {
         Ok(found)
     }
 
+    /// Fails when a folder holds something that another server can't take, so that a move never loses it.
+    pub fn check_whole(&self, path: &str) -> io::Result<()> {
+        self.clean_to_move(path)?;
+        if !self.root.symlink_metadata(path)?.is_dir() {
+            return Ok(());
+        }
+        let (names, all) = self.read_names(path)?;
+        if !all {
+            return Err(unreadable_name(path));
+        }
+        for name in names {
+            let inner = join(path, &name);
+            if self.is_link(&inner) {
+                return Err(refuse(format!(
+                    "“{inner}” is a link, which another server can't take. Copy the folder, then delete the original."
+                )));
+            }
+            self.check_whole(&inner)?;
+        }
+        Ok(())
+    }
+
+    fn is_private(&self, path: &str) -> bool {
+        self.private.as_ref().is_some_and(|private| lies_in(Path::new(path), private))
+    }
+
     fn names(&self, path: &str) -> io::Result<Vec<String>> {
-        let mut names = Vec::new();
+        Ok(self.read_names(path)?.0)
+    }
+
+    /// The names in a folder, and whether those are all of them.
+    fn read_names(&self, path: &str) -> io::Result<(Vec<String>, bool)> {
+        let (mut names, mut all) = (Vec::new(), true);
         for entry in self.root.read_dir(or_root(path))? {
             let entry = entry?;
             match entry.file_name().into_string() {
                 // Abandoned uploads are listed, so the owner can delete them.
                 Ok(name) if name.starts_with(".silentfiles-") && name.ends_with(".part") && !abandoned(&entry) => {}
+                Ok(name) if self.is_private(&join(path, &name)) => {}
                 Ok(name) => names.push(name),
-                Err(_) => tracing::warn!("skipped a name that is not UTF-8 in {path:?}"),
+                Err(_) => {
+                    all = false;
+                    tracing::warn!("skipped a name that is not UTF-8 in {path:?}");
+                }
             }
         }
-        Ok(names)
+        Ok((names, all))
     }
 
     /// The caller holds `changes`.
@@ -534,6 +607,15 @@ impl Drop for Upload {
     }
 }
 
+/// Compares names as the disk does: Windows and macOS see no difference between `A` and `a`.
+fn lies_in(path: &Path, folder: &Path) -> bool {
+    if cfg!(any(windows, target_vendor = "apple")) {
+        let lower = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
+        return lower(path).starts_with(lower(folder));
+    }
+    path.starts_with(folder)
+}
+
 pub fn clean(path: &str) -> io::Result<String> {
     let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
     let odd = |part: &&str| matches!(*part, "." | "..") || (cfg!(windows) && part.contains(['\\', ':']));
@@ -587,6 +669,10 @@ fn version(meta: &Metadata) -> String {
     format!("\"{:x}-{:x}-{file:x}\"", since_epoch(meta), meta.len())
 }
 
+fn unreadable_name(folder: &str) -> io::Error {
+    refuse(format!("“{folder}” holds a name that can't be read, so not everything in it can be copied."))
+}
+
 #[cfg(test)]
 mod tests {
     use std::{fs, time::SystemTime};
@@ -605,6 +691,52 @@ mod tests {
         assert_eq!(storage.carry("a", "b", &Progress::default()).unwrap(), "b");
         assert_eq!(std::fs::read(tmp.path().join("b/deep/x")).unwrap(), b"x");
         assert!(!tmp.path().join("a").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_own_data_folder_is_out_of_reach() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("state/silentfiles");
+        fs::create_dir_all(&data).unwrap();
+        fs::write(data.join("account.json"), "secret").unwrap();
+        symlink("state/silentfiles", tmp.path().join("folder")).unwrap();
+        symlink("state/silentfiles/account.json", tmp.path().join("file")).unwrap();
+        assert!(Storage::open(&data).unwrap().hide(&data).is_err());
+        let storage = Arc::new(Storage::open(tmp.path()).unwrap().hide(&data).unwrap());
+        for path in ["state/silentfiles", "state/silentfiles/account.json", "folder", "folder/account.json", "file"] {
+            assert!(storage.list(path).is_err() && storage.read(path).is_err(), "{path}");
+            assert!(storage.upload(path).is_err() && storage.delete(path).is_err(), "{path}");
+            assert!(storage.upload(&format!("{path}/new")).is_err(), "{path}");
+        }
+        for path in ["state", "state/silentfiles"] {
+            assert!(storage.rename(path, "away").is_err() && storage.trash(path).is_err(), "{path}");
+            assert!(storage.carry(path, "away", &Progress::default()).is_err(), "{path}");
+        }
+        assert!(storage.list("state").unwrap().entries.unwrap().is_empty());
+        assert!(storage.search("", "account").unwrap().is_empty());
+        storage.copy("state", "copied", &Progress::default()).unwrap();
+        assert_eq!(fs::read_dir(tmp.path().join("copied")).unwrap().count(), 0);
+        assert_eq!(fs::read(data.join("account.json")).unwrap(), b"secret");
+        storage.upload("state/other").unwrap().finish(None).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_move_never_loses_what_it_cannot_take() {
+        use std::os::unix::{ffi::OsStrExt, fs::symlink};
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(tmp.path().join("a/deep")).unwrap();
+        fs::write(tmp.path().join("a/deep").join(std::ffi::OsStr::from_bytes(b"old\xff")), "x").unwrap();
+        fs::create_dir(tmp.path().join("b")).unwrap();
+        symlink("nowhere", tmp.path().join("b/link")).unwrap();
+        let storage = Storage::open(tmp.path()).unwrap();
+        assert!(storage.carry("a", "c", &Progress::default()).is_err());
+        assert_eq!(fs::read_dir(tmp.path().join("a/deep")).unwrap().count(), 1);
+        assert!(!tmp.path().join("c").exists());
+        assert!(storage.check_whole("a").is_err() && storage.check_whole("b").is_err());
+        storage.check_whole("b/link").unwrap();
     }
 
     #[test]

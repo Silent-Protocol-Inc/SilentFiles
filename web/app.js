@@ -422,7 +422,11 @@ const count = (items) => (items === 1 ? "1 item" : `${items.toLocaleString()} it
 /** In a folder the arrow keys change the preview; in an open file they turn to the next file. */
 function step(by) {
   const items = here.file ? shelf.filter((item) => !item.dir) : shelf;
-  if (!items.length || here.page) return;
+  if (!items.length || here.page) {
+    facts.textContent = "No items here to turn to";
+    counter.textContent = "";
+    return;
+  }
   const at = items.findIndex((item) => item.path === tuned?.path);
   const next = items[at < 0 ? (by > 0 ? 0 : items.length - 1) : (at + by + items.length) % items.length];
   if (here.file) return turnTo(next.path);
@@ -1071,7 +1075,11 @@ async function putNew(path, body, send = (url) => call("PUT", url, { body })) {
 
 // Changing things
 
-const fetchFile = (url, name) => h("a", { href: url, download: name }).click();
+/** Hands a download to the browser, and says so: some browsers show nothing at first. */
+function fetchFile(url, name) {
+  h("a", { href: url, download: name }).click();
+  toast(`Downloading ${name}.`);
+}
 
 // What the server can make, most useful first.
 const ARCHIVES = [

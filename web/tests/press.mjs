@@ -17,7 +17,8 @@ const config = join(server.outside, "press.json");
 const all = ["/", "/browse/Documents", "/browse/Documents/note%201.md", "/browse/.trash", "/browse/missing", "/settings", "/activity", "/shortcuts", "/access", "/servers", "/git"];
 const pages = process.argv.length > 2 ? process.argv.slice(2) : all;
 const runs = [...(pages.includes("/") ? [{ pages: ["/"] }] : []), { pages, storageState: state }];
-await writeFile(config, JSON.stringify({ baseUrl: server.url, runs, report: join(server.outside, "report.json"), skipText: "sign out" }));
+await writeFile(config, JSON.stringify({ baseUrl: server.url, runs, report: join(server.outside, "report.json"), skipText: "sign out|^upload$" }));
+// Upload opens the file window of the system, which a browser without a screen can't show.
 const script = new URL("press-budget.mjs", import.meta.url).pathname;
 const child = spawn(Deno.execPath(), ["run", "-A", script, config], { stdio: "inherit" });
 process.exitCode = await new Promise((done) => child.once("exit", done));

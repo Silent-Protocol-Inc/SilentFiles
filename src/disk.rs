@@ -127,11 +127,24 @@ impl Incoming {
             }
             Ok(version(&link.stat(&path)?))
         });
-        if result.is_err() {
-            let _ = servers.with(&server, |link| link.remove_file(&part)); // Often it was never made.
+        match &result {
+            // FTP tells times by the minute, so the text before this save can have the same version.
+            Ok(version) => {
+                let _ = fs::remove_file(kept_file(room.path.parent().unwrap_or(&room.path), &server, &path, version));
+            }
+            Err(_) => {
+                let _ = servers.with(&server, |link| link.remove_file(&part)); // Often it was never made.
+            }
         }
         result
     }
+}
+
+/// Where a fetched file is kept.
+fn kept_file(room: &Path, server: &str, path: &str, version: &str) -> PathBuf {
+    let mut hasher = DefaultHasher::new();
+    (server, path, version).hash(&mut hasher);
+    room.join(format!("{:016x}.kept", hasher.finish()))
 }
 
 fn part_beside(path: &str) -> String {
@@ -235,9 +248,7 @@ impl Disk {
             return Err(ErrorKind::NotFound.into());
         }
         let version = version(&entry);
-        let mut hasher = DefaultHasher::new();
-        (server, path, &version).hash(&mut hasher);
-        let kept = self.room.join(format!("{:016x}.kept", hasher.finish()));
+        let kept = kept_file(&self.room, server, path, &version);
         // A browser asks for a video in many pieces at once; one of them fetches it for all.
         let turn = self.fetching.lock().unwrap().entry(kept.clone()).or_default().clone();
         let result = {
@@ -364,12 +375,40 @@ impl Disk {
             return storage.carry(from, to, progress);
         }
         self.check_copy(&from, &to)?;
+        self.check_whole(&from, 0)?;
         let place = self.bring(&from, &to, false, progress)?;
         self.erase(&from).map_err(|e| {
             let reason = explain(&e);
             problem(e.kind(), format!("Everything is at “{place}” now, but the original couldn't be removed. {reason}"))
         })?;
         Ok(place)
+    }
+
+    /// See `Storage::check_whole`.
+    fn check_whole(&self, from: &Place, depth: usize) -> io::Result<()> {
+        let (server, path) = match from {
+            Place::Here(storage, path) => return storage.check_whole(path),
+            Place::There(server, path) => (server, path),
+        };
+        if depth > DEEPEST {
+            return Err(refuse(format!("“{}” lies too deep. A folder here may lead back into itself.", from.full())));
+        }
+        if depth == 0 && !self.stat(from)?.dir {
+            return Ok(());
+        }
+        for entry in self.servers.with(server, |link| link.list(path))? {
+            let inner = from.inside(&entry.name);
+            if entry.link && entry.dir {
+                return Err(refuse(format!(
+                    "“{}” is a link, which can't be moved to another place. Copy the folder, then delete the original.",
+                    inner.full()
+                )));
+            }
+            if entry.dir {
+                self.check_whole(&inner, depth + 1)?;
+            }
+        }
+        Ok(())
     }
 
     fn check_copy(&self, from: &Place, to: &Place) -> io::Result<()> {

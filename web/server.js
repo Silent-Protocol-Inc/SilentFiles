@@ -35,7 +35,7 @@ const PROBLEMS = {
 /** Something went wrong. The server says what, in words meant for the owner. */
 export class Problem extends Error {
   constructor(status, reason) {
-    super(PROBLEMS[status] || reason || "The server had a problem. Try again in a moment.");
+    super((status === 429 && reason) || PROBLEMS[status] || reason || "The server had a problem. Try again in a moment.");
     this.status = status;
   }
 }
