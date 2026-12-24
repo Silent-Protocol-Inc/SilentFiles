@@ -730,6 +730,7 @@ async function walk(name, part) {
       await page.goto("/browse/docs/guide.md");
       const text = page.locator(".prose");
       await text.getByRole("heading", { name: "Coast walk" }).waitFor();
+      assert.ok(await page.locator(".cm-editor").isHidden());
       await fits("markdown");
       assert.equal(await text.locator("h1 em").innerText(), "walk");
       assert.equal(await text.locator("pre").innerText(), "const a = '<b>';\n\nrun(a);");
@@ -752,6 +753,7 @@ async function walk(name, part) {
       await page.keyboard.type("Fresh start");
       await page.keyboard.press("Enter");
       await page.keyboard.press("Enter");
+      assert.ok(await text.isHidden());
       await fits("markdown-text");
       await press("Formatted");
       await text.getByText("Fresh start").waitFor();

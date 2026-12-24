@@ -942,7 +942,7 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 .prose { display: none; height: 100%; overflow: auto; overscroll-behavior: contain; padding: clamp(1rem, 3vw, 2.25rem) clamp(1rem, 4vw, 3rem) 6rem; }
 .prose:focus-visible { outline-offset: -3px; }
 .file[data-reading] > .prose { display: block; }
-.file[data-reading] > .cm-editor { display: none; }
+.file[data-reading] > .cm-editor { display: none !important; } /* The editor sets its own display the same way. */
 .prose > * > * { max-width: 72ch; }
 .prose > * > :is(pre, .wide) { max-width: 60rem; }
 .prose :is(p, ul, ol, blockquote, pre, .wide, hr) { margin: 0 0 1.125rem; }
@@ -970,6 +970,8 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 .prose .right { text-align: right; }
 
 /* A link that was made */
+.address + .hint { margin-top: .75rem; }
+.kept + .servers { margin-top: 1rem; }
 .address { display: flex; align-items: center; gap: .625rem; }
 .address input { flex: 1; min-width: 0; font-family: var(--mono); font-size: 1rem; text-overflow: ellipsis; }
 
@@ -987,3 +989,6 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 .lent-items a:not(.key) { display: flex; align-items: center; gap: .875rem; min-height: 3.25rem; text-decoration: none; font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
 .lent-items .type { flex: none; width: 2rem; height: 2rem; }
 .lent-items .size { color: var(--muted); font: 500 .875rem/1.5 var(--mono); }
+
+/* Where the keys leave little room, the page scrolls and the text keeps a usable height */
+@media (max-height: 40rem) { .file.text { flex: none; height: max(100%, 20rem); max-height: 70dvh; min-height: 16rem; } }
