@@ -245,6 +245,28 @@ async function walk(name, part) {
       await page.locator(`[data-path$="/backup.sh"]`).first().waitFor();
     },
     async deck() {
+      // What was uploaded is carried from the deck into its slot in the list.
+      if (name !== "small") {
+        await page.evaluate(() => {
+          window.carried = 0;
+          new MutationObserver((all) => (window.carried += all.flatMap((one) => [...one.addedNodes]).filter((node) => node.className === "handed").length)).observe(document.body, { childList: true });
+        });
+        const parts = ["Harbour.txt", "Island.txt"].map((name) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) }));
+        await page.locator("input[type=file]:not([webkitdirectory])").setInputFiles(parts);
+        const slot = page.locator('tr[data-path$="/Harbour.txt"]');
+        await page.locator('tr[data-path$="/Harbour.txt"][data-awaited]').waitFor();
+        await page.waitForFunction(() => window.carried === 1);
+        await page.locator(".handed").waitFor({ state: "detached" });
+        await page.waitForFunction(() => !document.querySelector("tr[data-awaited]"));
+        await slot.waitFor();
+        await clear();
+        // In a hurry: a press ends the scene, and the file is there.
+        await page.locator("input[type=file]:not([webkitdirectory])").setInputFiles({ name: "Jetty.txt", mimeType: "text/plain", buffer: Buffer.from("Jetty") });
+        await page.waitForFunction(() => window.carried === 2);
+        await page.locator("h1").click();
+        await page.waitForFunction(() => !document.querySelector("tr[data-awaited], .handed"));
+        for (const file of ["Harbour.txt", "Island.txt", "Jetty.txt"]) await trash(file);
+      }
       // A large copy shows the tape deck with its details
       await menu("large.bin", "Copy");
       const quiet = await sounds();
@@ -322,7 +344,36 @@ async function walk(name, part) {
       await shot("keychain");
       await fits("keychain");
       await page.getByRole("button", { name: /^Show the player: Second side/ }).waitFor();
-      await page.getByRole("button", { name: /^Show the player/ }).click();
+      const charm = page.getByRole("button", { name: /^Show the player/ });
+      const angle = () => charm.locator(".swinging").evaluate((node) => Math.abs(parseFloat(node.style.rotate) || 0));
+      const { x, y, width } = await charm.boundingBox();
+      const pull = async (far) => {
+        await page.mouse.move(x + width / 2, y + 95);
+        await page.mouse.down();
+        for (let i = 1; i <= 12; i++) await page.mouse.move(x + width / 2 - (far * i) / 12, y + 95);
+        await page.waitForTimeout(120); // Held still, so nothing is thrown
+      };
+      // A pointer that brushes against the charm sets it swinging, and it comes to rest again.
+      await page.waitForFunction(() => !parseFloat(document.querySelector(".swinging").style.rotate));
+      await page.mouse.move(x - 40, y + 95);
+      await page.mouse.move(x + width / 2, y + 95, { steps: 3 });
+      await page.waitForTimeout(150);
+      if (name === "small") assert.equal(await angle(), 0);
+      else assert.ok((await angle()) > 2, "the charm hangs still under the pointer");
+      // Pulled a little and let go, it slips back. Pulled far, it brings the player.
+      await pull(60);
+      await page.waitForFunction(() => document.querySelector(".player").style.visibility === "visible");
+      await shot("keychain-pulled");
+      await page.mouse.up();
+      await page.waitForFunction(() => !document.querySelector(".player").style.visibility);
+      await player.waitFor({ state: "hidden" });
+      await pull(230);
+      await shot("keychain-far");
+      await page.mouse.up();
+      await player.waitFor();
+      await charm.waitFor({ state: "detached" });
+      await player.getByRole("button", { name: "Put the player aside" }).click();
+      await charm.click();
       await player.getByText("Second side.wav").waitFor();
       await keychain.waitFor({ state: "detached" });
       // What can't be played says why.
@@ -595,8 +646,17 @@ async function walk(name, part) {
       await dialog.getByLabel("New name").fill("old.log");
       await press("Rename", dialog);
       await link("old.log").waitFor();
-      await page.getByLabel("Select photo (2).png").check();
-      await page.getByLabel("Select old.log").check();
+      // From the keyboard: the boxes can't be seen, but they are there.
+      await page.getByLabel("Select photo (2).png").focus();
+      await page.keyboard.press("Space");
+      await link("old.log").click();
+      await page.getByText("2 selected").waitFor();
+      const pulled = (label) => page.locator(`tr[data-path$="/${label}"]`).evaluate((row) => new DOMMatrix(getComputedStyle(row.querySelector(".size")).transform).e + new DOMMatrix(getComputedStyle(row).transform).f);
+      for (let tries = 0; Math.abs(await pulled("old.log")) <= 6; tries++) {
+        assert.ok(tries < 30, `a selected item is not pulled out: ${await pulled("old.log")}`);
+        await page.waitForTimeout(100);
+      }
+      assert.equal(await pulled("backup.sh"), 0);
       await fits("selected");
       await press("Move", page.locator(".chosen"));
       await press("Files", dialog);
@@ -615,7 +675,8 @@ async function walk(name, part) {
       await link(`${folder}/backup.sh`).waitFor();
       await fits("search");
       await page.getByRole("searchbox").fill("");
-      await page.getByLabel("Select everything").check();
+      await press("Select");
+      await press("Select everything");
       await press("Delete", page.locator(".chosen"));
       await fits("delete");
       await press("Move to trash", dialog);

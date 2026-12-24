@@ -80,11 +80,12 @@ async function sendFile(path, file, deck, stop) {
 
 /**
  * Brings `items` into `folder`: `{ path, file }` or `{ path, dir: true }`, with paths like "Photos/a.jpg". Nothing is overwritten:
- * a name that is taken gets a number.
+ * a name that is taken gets a number. `arrive(paths)` is told what is new in `folder` before anyone shows it. Returns the deck
+ * and these paths, unless nothing arrived.
  */
-export async function upload(folder, items) {
+export async function upload(folder, items, arrive) {
   const files = items.filter((item) => item.file);
-  if (!items.length) return;
+  if (!items.length) return {};
   const total = files.reduce((sum, { file }) => sum + file.size, 0);
   const tops = [...new Set(items.map(({ path, dir }) => (dir || path.includes("/") ? path.split("/")[0] : undefined)).filter(Boolean))];
   const what = tops.length === 1 && items.every(({ path }) => path.split("/")[0] === tops[0]) ? tops[0] : files.length === 1 ? files[0].path : `${files.length} files`;
@@ -101,10 +102,12 @@ export async function upload(folder, items) {
   const begun = performance.now();
   let before = 0;
   let arrived = 0;
+  const paths = [];
   const failed = [];
   running++;
   try {
     const renamed = await makeFolders(folder, items, tops);
+    for (const name of renamed.values()) paths.push(join(folder, name));
     for (const { path, file } of files) {
       const [top, ...rest] = path.split("/");
       const target = join(folder, rest.length ? [renamed.get(top), ...rest].join("/") : path);
@@ -114,7 +117,8 @@ export async function upload(folder, items) {
       };
       progress.at(0);
       try {
-        await putNew(target, file, (_, free) => sendFile(free, file, progress, stop));
+        const made = await putNew(target, file, (_, free) => sendFile(free, file, progress, stop));
+        if (!rest.length) paths.push(made);
         arrived++;
       } catch (problem) {
         if (stop.pressed || problem.status === 401 || passing(problem)) throw problem; // The rest would fail the same way.
@@ -122,10 +126,12 @@ export async function upload(folder, items) {
       }
       before += file.size;
     }
-    if (failed.length < files.length || !files.length) deck.finish(`Uploaded ${what}`, { total, files: arrived, took: performance.now() - begun });
+    const some = failed.length < files.length || !files.length;
+    if (some) deck.finish(`Uploaded ${what}`, { total, files: arrived, took: performance.now() - begun });
     else deck.node.remove();
     for (const [path, problem] of failed.slice(0, 3)) problemCard(`Couldn't upload ${path}`, problem.message);
     if (failed.length > 3) problemCard(`${failed.length - 3} more files couldn't be uploaded`, "The activity page has the reason for each.");
+    if (some) return arrive(paths), { deck, paths };
   } catch (problem) {
     deck.node.remove();
     if (!stop.pressed) problemCard(`Couldn't upload ${what}`, files.length > 1 ? `${problem.message} ${arrived} of ${files.length} files arrived.` : problem.message);
@@ -134,6 +140,7 @@ export async function upload(folder, items) {
     listings.clear();
     announce();
   }
+  return {};
 }
 
 /** Returns what each top folder is called now. */

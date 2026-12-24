@@ -290,6 +290,7 @@ const nameFor = (node) => node.getAttribute("aria-label") ?? node.textContent.tr
 
 function soundOf(node) {
   if (node.dataset.sound) return node.dataset.sound !== "none" && node.dataset.sound;
+  if (node.closest("[data-selecting] .rows .name")) return; // The tape that is pulled out has its own.
   if (node.matches(".tape")) return "take";
   if (node.matches(".knob")) return "tune";
   if (node.matches(".glass")) return "pick";
@@ -315,7 +316,7 @@ addEventListener("change", ({ target }) => {
   if (target.matches("[type=radio], select")) play("detent");
   else if (!target.matches("[type=checkbox]")) return;
   else if (target.matches("[role=switch]")) play(target.checked ? "on" : "off");
-  else play(target.closest("tr") ? "pick" : "tick");
+  else play(!target.closest("tr") ? "tick" : target.checked ? "pull" : "push");
 });
 // A slider has twenty steps to feel, however fine it moves.
 let notch;
@@ -347,7 +348,7 @@ function point(target, hand) {
   const node = target.closest?.(`tr[data-path], .tape, ${CHOICE}`);
   if (node === over) return;
   over = node;
-  if (hand && node && !node.matches(".tape") && setting("pointing") && performance.now() - ticking > 45) play("over");
+  if (hand && node && !node.matches(".tape, .keychain") && setting("pointing") && performance.now() - ticking > 45) play("over");
   ticking = performance.now();
 }
 

@@ -16,6 +16,7 @@ import { isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
 import {
   Problem, SERVERS, TRASH, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, putNew, titleOf, urlOf,
 } from "./server.js";
+import { arriving, letShow } from "./shelve.js";
 import { burst, play, searching, television } from "./sound.js";
 import { connect, serversSheet } from "./servers.js";
 import { createTube } from "./tube.js";
@@ -69,7 +70,8 @@ function setSelecting(on) {
   selecting = on;
   app.toggleAttribute("data-selecting", on);
   app.querySelector(".select")?.setAttribute("aria-pressed", on);
-  if (!on) here.selection?.pick([]);
+  if (on) here.selection?.update();
+  else here.selection?.pick([]);
 }
 
 async function go(path) {
@@ -773,40 +775,46 @@ function folderSheet(path, entries, back) {
 function table(sorted, back) {
   const box = (row) => row.querySelector("input");
   const chosen = () => sorted.filter((_, i) => rows[i] && box(rows[i]).checked);
+  /** Tapes that go together follow each other, as if a hand ran along the shelf. */
+  const inTurn = (rows) => rows.forEach((row, i) => row.style.setProperty("--wait", `${Math.min(i, 10) * 16}ms`));
   let last = 0;
   here.selection = {
     items: chosen,
+    update,
     pick(paths) {
       if (paths.length) drawMore(sorted.length);
-      rows.forEach((row) => (box(row).checked = paths.includes(row.dataset.path)));
+      const wanted = new Set(paths);
+      const moving = rows.filter((row) => box(row).checked !== wanted.has(row.dataset.path));
+      inTurn(moving);
+      moving.forEach((row) => (box(row).checked = !box(row).checked));
+      if (moving.length) play(paths.length ? "pull" : "push");
       update();
     },
     /** Turns one row over, or takes everything between it and the row before. */
     press(row, range) {
       const at = rows.indexOf(row);
-      if (range) rows.slice(Math.min(at, last), Math.max(at, last) + 1).forEach((row) => (box(row).checked = true));
-      else box(row).checked = !box(row).checked;
+      const moving = range ? rows.slice(Math.min(at, last), Math.max(at, last) + 1).filter((row) => !box(row).checked) : [row];
+      inTurn(moving);
+      moving.forEach((row) => (box(row).checked = !box(row).checked));
+      play(box(row).checked ? "pull" : "push");
       last = at;
       update();
     },
   };
-  const bar = h("div", { class: "chosen", hidden: true });
-  const all = h("input", {
-    type: "checkbox",
-    "aria-label": "Select everything",
-    onchange() {
-      here.selection.pick(all.checked ? sorted.map((item) => item.path) : []);
-    },
-  });
+  const bar = h("div", { class: "chosen", hidden: !selecting });
+  const everything = () => {
+    selectAll();
+    bar.querySelector("button")?.focus();
+  };
   function update() {
     const items = chosen();
-    all.checked = items.length === sorted.length;
-    all.indeterminate = items.length > 0 && !all.checked;
-    bar.hidden = !items.length;
+    bar.hidden = !selecting && !items.length;
     rows.forEach((row) => row.toggleAttribute("data-chosen", box(row).checked));
+    const rest = items.length < sorted.length;
     bar.replaceChildren(
-      h("strong", {}, `${items.length} selected`),
+      h("strong", {}, items.length ? `${items.length} selected` : "Nothing selected"),
       ...(items.length ? actionKeys(items).filter(Boolean) : []),
+      ...(rest ? [items.length ? iconKey("check", "Select everything", everything) : key("Select everything", everything)] : []),
     );
   }
 
@@ -831,9 +839,11 @@ function table(sorted, back) {
       if (name && name !== sorted[rows.length - 1]?.group[1]) {
         tbody.append(h("tr", { class: "group", role: "row" }, h("th", { colspan: 5, scope: "rowgroup", role: "rowheader" }, name)));
       }
-      rows.push(row(item, update));
+      rows.push(row(item, () => setSelecting(true)));
       tbody.append(rows.at(-1));
     }
+    // Hundreds of rows that all move would stutter.
+    tbody.toggleAttribute("data-many", rows.length > 300);
     more.disconnect();
     if (rows.length < sorted.length) more.observe(rows.at(-1));
   }
@@ -841,10 +851,11 @@ function table(sorted, back) {
   const old = app.querySelector(".sheet");
   const drawn = old?.dataset.of === here.path ? old.querySelectorAll("tr[data-path]").length : 0;
   drawMore(Math.max(60, drawn, sorted.findIndex((item) => item.path === back) + 20));
-  const head = h("tr", { role: "row" }, h("th", { class: "pick" }, all), column("name", "Name"), column("modified", "Changed"));
+  const head = h("tr", { role: "row" }, h("th", { class: "pick" }, h("span", { class: "hidden" }, "Selected")), column("name", "Name"), column("modified", "Changed"));
   head.append(column("size", "Size"), h("th", { class: "more" }, h("span", { class: "hidden" }, "Actions")));
   const view = setting("view");
   const kind = view === "list" || view === "compact" ? view : `tiles ${view}`;
+  update();
   // Tiles are laid out with a grid, which would take the table roles away if they were not written out.
   return h("div", { class: `fresh ${kind}` }, h("table", { role: "table" }, h("thead", { role: "rowgroup" }, head), tbody), bar);
 }
@@ -878,7 +889,7 @@ const picture = (item) => {
 function row(item, onpick) {
   return h(
     "tr",
-    { role: "row", "data-path": item.path, "data-dir": Boolean(item.dir), "data-tuned": item.path === tuned?.path },
+    { role: "row", "data-path": item.path, "data-dir": Boolean(item.dir), "data-tuned": item.path === tuned?.path, "data-awaited": arriving.has(item.path) },
     h("td", { role: "cell", class: "pick" }, h("input", { type: "checkbox", "aria-label": `Select ${item.label}`, onchange: onpick })),
     h("td", { role: "cell", class: "name" }, placeLink(item.path, {}, picture(item), h("span", { title: item.label }, item.label, item.hit && h("small", {}, h("b", {}, `Line ${item.hit.line}`), item.hit.text)), marks(item.path))),
     h("td", { role: "cell", class: "modified" }, dates.format(item.modified)),
@@ -1499,8 +1510,16 @@ function leave(row) {
 // Uploads
 
 async function bring(folder, items) {
-  await upload(folder, items);
-  if (here.path === folder && !here.page) refresh();
+  const seen = () => here.path === folder && !here.page;
+  const { deck, paths = [] } = await upload(folder, items, (paths) => {
+    if (seen() && !isCalm() && !document.hidden) for (const path of paths) arriving.add(path);
+  });
+  try {
+    if (seen()) await refresh();
+    if (seen() && deck && arriving.has(paths[0])) await deck.handOver(paths, rowOf);
+  } finally {
+    letShow(paths, rowOf);
+  }
 }
 
 const canDrop = () => app.querySelector(".search") && !inTrash(here.path) && here.path !== SERVERS;

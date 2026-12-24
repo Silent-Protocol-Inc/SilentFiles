@@ -98,9 +98,30 @@ async function pass() {
         await page.getByRole("button", { name: "Copy here" }).click();
         await page.locator(".winder").waitFor();
       },
+      "selecting": async () => {
+        await page.getByRole("button", { name: "Select", exact: true }).click();
+        for (const file of ["aa.wav", "ab.wav", "main.rs"]) await link(file).click();
+        await page.getByText("3 selected").waitFor();
+      },
+      "putting them back": async () => page.getByRole("button", { name: "Select", exact: true }).click(),
+      "uploading": async () => {
+        // From the disk: handing the bytes over through the browser's test door would itself block the page.
+        const file = `${server.outside}/ac ${name} ${Date.now()}.txt`;
+        await writeFile(file, "a line\n".repeat(1000));
+        await page.locator("input[type=file]:not([webkitdirectory])").setInputFiles(file);
+        await page.locator(".handed").waitFor();
+        await page.locator(".handed").waitFor({ state: "detached" });
+      },
       "starting music": async () => (await link("aa.wav").click(), await player.getByRole("button", { name: "Pause" }).waitFor()),
       "changing cassettes": async () => (await player.getByRole("button", { name: "Next" }).click(), await page.waitForTimeout(700), await player.getByRole("button", { name: "Pause" }).waitFor()),
       "putting the player aside": async () => page.getByRole("button", { name: "Put the player aside" }).click(),
+      "swinging the charm": async () => {
+        const { x, y, width, height } = await page.getByRole("button", { name: /^Show the player/ }).boundingBox();
+        await page.mouse.move(x + width / 2, y + height * 0.75);
+        await page.mouse.down();
+        for (let i = 1; i <= 12; i++) await page.mouse.move(x + width / 2 - i * 4, y + height * 0.75);
+        await page.mouse.up();
+      },
       "pulling the keychain": async () => page.getByRole("button", { name: /^Show the player/ }).click(),
       "closing the player": async () => player.getByRole("button", { name: "Close the player" }).click(),
       "inserting a video": async () => (await link("ab.webm").click(), await page.waitForFunction(() => document.querySelector(".cinema video")?.currentTime > 0.2)),

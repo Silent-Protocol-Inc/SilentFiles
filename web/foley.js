@@ -197,7 +197,7 @@ function tape(length, seed) {
   };
 }
 
-/** How the charm of the keychain swings out: keychain.js moves it by these angles, and its sound has a contact at each. */
+/** How the charm of the keychain swings out: keychain.js swings it in this time, and its sound has a contact wherever it turns around. */
 export const SWING = { seconds: 1.5, angles: [0, 13, -10, 7, -4.5, 2.5, -1, 0] };
 
 // The sounds. `peak` is how loud the largest sample is, `takes` how many versions there are, `loop` marks what runs on.

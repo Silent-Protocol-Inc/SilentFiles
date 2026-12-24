@@ -8,7 +8,8 @@ The first version.
 
 - **Files**: upload, download, copy, move, rename, duplicate, trash with undo. Four views, sorting, groups, filters, hidden
   files, tabs, colors, flags and tags. Select mode, right-click menus and shortcuts.
-- **Uploads** of files and whole folders, which go on after a broken connection.
+- **Uploads** of files and whole folders, which go on after a broken connection. The finished cassette is put into its
+  place in the list.
 - **Search** in names and inside text files.
 - **Share links** to a file or folder, with an end date.
 - **Archives**: extract ZIP, 7Z, RAR and TAR; make ten kinds; download folders as any of them.

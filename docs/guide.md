@@ -6,7 +6,8 @@ On a large screen the television shows the selected item: the first lines of a t
 cassette rack below holds what you opened lately and what you pinned. On a phone, a recorder at the bottom takes the place of
 both.
 
-- **Select** marks several items. On a desktop, Ctrl or Shift and a click do the same.
+- **Select** lets you pull several items out of the shelf, like tapes: press the ones you want, and press again to put one back.
+  On a desktop, Ctrl or Shift and a click do the same.
 - **View** changes the layout, the order, groups and filters, and shows hidden files.
 - **A right-click** on an item, or its ⋮, opens everything you can do with it.
 - **`?`** shows every shortcut.
@@ -19,6 +20,8 @@ overwritten.
 If the connection breaks, the tape deck waits and goes on from where it was. Files over 8 MB continue in the middle. After you
 close the page, choose the same file for the same folder within 24 hours and it goes on too, as long as SilentFiles was not
 restarted in between.
+
+When an upload is done, its cassette leaves the deck and slides into its place in the list. A press anywhere skips this, and calm mode leaves it out.
 
 ## Search
 
@@ -72,7 +75,7 @@ between panes to resize them, and drag files from one pane to another. On a phon
 ## Music and video
 
 A song opens in the cassette player, which stays open while you browse. The next songs of the folder follow. **–** puts it away; a
-keychain with a small cassette stays at the edge and brings it back.
+keychain with a small cassette stays at the edge. Press it, or pull it towards you, and the player is back.
 
 A video becomes a tape. It comes out of its row, goes into the recorder of the television, and the view moves up to the screen.
 On a phone the view goes down to a television below the files. Press anywhere to skip the scene. **Eject**, or Escape, brings the

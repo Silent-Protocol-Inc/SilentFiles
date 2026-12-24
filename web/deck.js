@@ -4,6 +4,7 @@ import { blankOf, lookOf, picture } from "./cassette.js";
 import { SINK, amount, gone, h, isCalm, key } from "./dom.js";
 import { nameOf } from "./server.js";
 import { motor, play } from "./sound.js";
+import { shelve } from "./shelve.js";
 import { route } from "./ui.js";
 import { FALL, OPEN, OUT, SHUT, arrival, createCassette, departure } from "./walkman.js";
 
@@ -82,7 +83,10 @@ export function createDeck({ kind = "copy", title, item, from, to, leaves, batch
   let before;
   let drawn;
   let loaded = 0; // When both cassettes are in and the reels may turn
+  let wound;
+  const ready = new Promise((done) => (wound = done)); // The copy is complete and its reels stand still.
 
+  const pause = (time) => new Promise((done) => setTimeout(done, time));
   const move = (what, frames, options) => what.animate(frames, { fill: "backwards", ...options });
   const cue = (time, happen) => setTimeout(() => node.isConnected && happen(), time);
   const give = (depth) => ({ translate: ["0 0", `0 ${depth}px`, "0 0"] });
@@ -187,6 +191,19 @@ export function createDeck({ kind = "copy", title, item, from, to, leaves, batch
       heading.textContent = words ?? title;
       reel?.rest(Boolean(words));
     },
+    /** After `finish`: the new cassette is taken out and put on the shelf, into the rows of `paths`. */
+    async handOver(paths, rowOf) {
+      await ready;
+      if (!node.isConnected || node.inert || isCalm() || document.hidden) return;
+      move(target.hatch, { transform: [SHUT, OPEN, OPEN, SHUT], offset: [0, 0.24, 0.7, 1], easing: [OUT, "linear", FALL] }, { duration: 640 });
+      cue(640, () => play("door"));
+      const clear = ({ left, right, top, bottom }) => {
+        const own = node.getBoundingClientRect();
+        if (own.left < right && own.right > left && own.top < bottom && own.bottom > top) gone(node, SINK);
+      };
+      await pause(130); // The door is out of the way.
+      if (node.isConnected) await shelve({ cassette: target.node, item, paths, rowOf, clear });
+    },
     /** Winds to the end, says so, and leaves. */
     finish(words, { total, files, took, to: place = to } = {}) {
       known = true;
@@ -196,6 +213,7 @@ export function createDeck({ kind = "copy", title, item, from, to, leaves, batch
         node.removeAttribute("data-running");
         for (const dock of docks) dock.run(false);
         if (leaves && target && node.isConnected) takeOut();
+        wound();
       }, Math.max(loaded - performance.now(), 0) + 650);
       heading.textContent = heading.title = words;
       bays.removeAttribute("data-unknown");
@@ -210,7 +228,7 @@ export function createDeck({ kind = "copy", title, item, from, to, leaves, batch
       const leave = () => (matchMedia("(hover: hover)").matches && node.matches(":hover") ? setTimeout(leave, 1000) : gone(node, SINK));
       // It lies over the list, so the next press elsewhere puts it away.
       const elsewhere = (event) => {
-        if (node.isConnected && !node.contains(event.target)) gone(node, SINK);
+        if (node.isConnected && !node.contains(event.target)) gone(node, SINK), wound();
         if (!node.isConnected) removeEventListener("pointerdown", elsewhere);
       };
       addEventListener("pointerdown", elsewhere);

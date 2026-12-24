@@ -245,7 +245,16 @@ function createPlayer() {
     ontime: (part) => (walkman.wind(part), keychain.wind(part)),
   });
   const small = iconButton("minus", "Put the player aside", () => setSmall(true), { "data-sound": "none" }); // Its press is part of the sound of putting aside.
-  const keychain = createKeychain(() => setSmall(false));
+  const keychain = createKeychain({
+    open: () => setSmall(false),
+    reach: () => node.offsetWidth + 16,
+    // The side of the player that looks out is the start of it, so the rest comes right behind.
+    follow(x) {
+      if (!node.hasAttribute("data-small")) return;
+      node.style.transform = x ? `translateX(calc(100% + 1rem - ${x}px))` : "";
+      node.style.visibility = x ? "visible" : "";
+    },
+  });
   const node = h(
     "div",
     { class: "player", role: "group", "aria-label": "Cassette player" },
@@ -263,6 +272,7 @@ function createPlayer() {
     if (on) hurry();
     const { transform } = getComputedStyle(node);
     slide?.cancel();
+    node.style.transform = node.style.visibility = "";
     node.toggleAttribute("data-small", on);
     node.inert = on;
     if (on) keychain.hang(node.parentNode);

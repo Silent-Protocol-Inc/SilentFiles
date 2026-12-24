@@ -253,8 +253,15 @@ label { font-weight: 600; }
 .docks.single { grid-template-columns: minmax(0, 11rem); justify-content: center; padding: 0 .5rem; border-radius: 8px; background: radial-gradient(circle, #15171b 0 1.5px, transparent 2px) 0 0 / 7px 7px; }
 .dock { --tape: 100cqw; position: relative; container-type: inline-size; padding: .5rem .5rem .875rem; border: 3px solid #000; border-radius: 8px; background: linear-gradient(#050607, #20262c); box-shadow: 0 1px 0 rgb(255 255 255 / .5); }
 .dock .drives::before, .dock .drives::after { top: calc(.5rem + var(--tape) * .2875); width: .875rem; height: .875rem; background: radial-gradient(circle, #0b0c0e 0 2px, transparent 2.5px), repeating-conic-gradient(#e8eaec 0 24deg, #6d7278 24deg 60deg); }
-#uploads .dock .written b { font-size: .8em; }
+#uploads .dock .written b, .handed .written b { font-size: .8em; }
 #uploads .dock .written .ticker span { font-size: 1.5em; }
+/* An uploaded cassette on its way from the deck to the list: a solid thing with a face and an upper edge */
+.handed { position: fixed; z-index: 60; width: var(--tape); aspect-ratio: 400 / 254; perspective: 60rem; pointer-events: none; will-change: transform; }
+.solid { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
+.handed .cassette { position: absolute; inset: 0; margin: 0; transform: translateZ(calc(var(--tape) * 15 / 104)); backface-visibility: hidden; }
+.handed .cassette::after { opacity: .8; }
+.handed .side { position: absolute; top: calc(var(--tape) * -15 / 104); left: 0; width: 100%; height: calc(var(--tape) * 30 / 104); transform: rotateX(90deg); backface-visibility: hidden; }
+.handed .side svg { display: block; width: 100%; height: 100%; }
 /* The clear door, with its edge, the light on it and a grip */
 .hatch { position: absolute; inset: 0; transform-origin: 50% 100%; border-radius: 5px; background: linear-gradient(115deg, transparent 0 16%, rgb(255 255 255 / .15) 16% 25%, transparent 25% 28%, rgb(255 255 255 / .08) 28% 31%, transparent 31%), repeating-linear-gradient(90deg, #4a5058 0 2px, #0b0c0e 2px 4px) 50% calc(100% - .1875rem) / 2.5rem .375rem no-repeat; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .24), inset 0 .5rem .5rem -.25rem #000; pointer-events: none; }
 /* Three lamps that point to the other bay */
@@ -318,6 +325,7 @@ label { font-weight: 600; }
 .written { position: absolute; top: 9%; right: 8%; left: 17.5%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5em; align-items: center; }
 .written b { padding: 0 .3em; border: 2px solid; border-radius: 3px; font: 700 .75em/1.25 var(--display); }
 #uploads .written .ticker span { font: 700 1.1875em/1.2 var(--display); }
+.handed .written .ticker span { font: 700 1.5em/1.2 var(--display); }
 @media (max-height: 44rem) { .bay { --tape: min(12.5rem, 100cqw); } }
 .scrub { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: center; }
 .scrub output { min-width: 11ch; text-align: right; font: 500 .8125rem/1 var(--mono); font-variant-numeric: tabular-nums; }
@@ -341,10 +349,13 @@ label { font-weight: 600; }
 /* As on the real thing, the play key stays down while the tape runs. */
 .player[data-playing] .primary .face { transform: translateY(3px); }
 /* Put aside: out at the side, and out of the way of what else stands here */
-#uploads > .player[data-small] { position: absolute; bottom: 0; width: 100%; transform: translateX(calc(100% + 3rem)); visibility: hidden; }
-.keychain { --tape: 4.625rem; position: relative; justify-self: end; width: 6.25rem; height: 7.875rem; margin-right: -1rem; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+#uploads > .player[data-small] { position: absolute; bottom: 0; width: 100%; transform: translateX(calc(100% + 3rem)); visibility: hidden; will-change: transform; }
+.keychain { --tape: 4.625rem; position: relative; justify-self: end; width: 6.25rem; height: 7.875rem; margin-right: -1rem; padding: 0; border: 0; background: none; color: inherit; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.keychain[data-held] { cursor: grabbing; }
+/* On its way out it takes no room from the player. */
+.keychain[inert] { position: absolute; right: 0; bottom: 0; }
 .keychain > svg, .keychain .chain { position: absolute; top: 0; left: 0; display: block; width: 6.25rem; height: 4.875rem; overflow: visible; }
-.swinging { position: absolute; inset: 0; transform-origin: 5.6875rem .875rem; }
+.swinging { position: absolute; inset: 0; transform-origin: 5.6875rem .875rem; will-change: rotate; }
 .keychain .cassette { position: absolute; top: 4.5rem; left: .5625rem; }
 /* The steel eyelet that the last link goes through */
 .keychain .cassette::before { content: ""; position: absolute; z-index: 1; top: -.1875rem; left: 50%; width: .75rem; height: .5rem; border: 2px solid #101114; border-radius: 4px 4px 2px 2px; background: linear-gradient(#f0f2f4, #8a9098); translate: -50%; }
@@ -357,7 +368,7 @@ body:has(.keychain) .sheet { padding-bottom: 9rem; }
   /* The time comes a few times a second. This makes the tape wind without steps. */
   .player[data-playing] .pack { transition: transform 300ms linear; }
   .swinging { transition: transform 260ms cubic-bezier(.2, 1.5, .4, 1); }
-  .keychain:active .swinging { transform: translateX(-6px); transition-duration: 70ms; }
+  .keychain:active:not([data-held]) .swinging { transform: translateX(-6px); transition-duration: 70ms; }
 }
 @keyframes spin { to { transform: rotate(-1turn); } }
 .ticker { display: flex; gap: 2.5rem; min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -391,7 +402,8 @@ header h1 { width: fit-content; }
 .dropping .sheet { box-shadow: inset 0 0 0 4px var(--control); }
 
 /* Rows slide in from the side, which must not make the sheet wider. */
-.rows { overflow-x: clip; }
+/* The room at the sides is for the ones that are pulled out. */
+.rows { margin-inline: -1rem; padding-inline: 1rem; overflow-x: clip; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 th { padding: 0; border-bottom: 2px solid var(--line); text-align: left; }
 th button { display: flex; align-items: center; gap: .375rem; width: 100%; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--muted); font-size: .875rem; font-weight: 600; }
@@ -399,9 +411,10 @@ th[aria-sort] button { color: var(--text); }
 th[aria-sort] button::after { content: ""; border: 5px solid transparent; border-bottom-color: currentColor; translate: 0 -2px; }
 th[aria-sort="descending"] button::after { rotate: 180deg; translate: 0 3px; }
 td { padding: 0; border-bottom: 1px solid var(--line); }
-tr:has(:checked) td { background: var(--select); }
-.pick { width: 2.75rem; }
-.pick input { display: block; width: 1.25rem; height: 1.25rem; margin: .75rem; }
+.pick { position: relative; width: .875rem; }
+/* Being pulled out is the sign. The box stays for the keyboard and for screen readers. */
+.pick input { position: absolute; top: 50%; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+tr:has(.pick :focus-visible) .name a { outline: 3px solid currentColor; outline-offset: -3px; }
 .more { width: 2.75rem; }
 .modified { width: 13rem; }
 .size { width: 5.5rem; }
@@ -427,7 +440,6 @@ tr[data-tuned] :focus-visible { outline-color: var(--on-picked); }
 /* Compact rows */
 .compact .name a { min-height: 2.25rem; padding-block: 0; gap: .625rem; }
 .compact .type { width: 1.625rem; height: 1.625rem; }
-.compact .pick input { margin-block: .5rem; }
 .compact td .icon { height: 2.25rem; }
 
 /* Tiles */
@@ -436,15 +448,13 @@ tr[data-tuned] :focus-visible { outline-color: var(--on-picked); }
 .tiles :is(table, thead) { display: block; }
 .tiles thead tr { display: flex; align-items: center; gap: 1.25rem; border-bottom: 2px solid var(--line); }
 .tiles thead th { width: auto; border: 0; }
-.tiles thead :is(.pick) { width: 2rem; }
+.tiles thead .pick { width: 0; }
 .tiles thead .more { display: none; }
-.tiles thead input { margin-left: .5rem; }
 .tiles tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--tile), 44%), 1fr)); gap: .75rem; padding-top: .75rem; }
 .tiles .group { grid-column: 1 / -1; display: grid; }
 .tiles tr[data-path] { position: relative; display: grid; border-radius: 6px; }
 .tiles tr[data-path] td { display: block; border: 0; background: none !important; box-shadow: none !important; }
 .tiles tr[data-tuned] { background: var(--picked); box-shadow: inset 0 7px 0 var(--control); }
-.tiles tr:not([data-tuned]):has(:checked) { background: var(--select); }
 .tiles td:is(.modified, .size) { display: none !important; }
 .tiles td.pick { position: absolute; z-index: 1; top: .375rem; left: 0; width: auto; }
 .tiles td.more { position: absolute; z-index: 1; top: .375rem; right: 0; width: auto; }
@@ -515,7 +525,27 @@ kbd { color: var(--muted); font: 500 .75rem var(--mono); }
 [data-selecting] .rows tr[data-path] { cursor: pointer; user-select: none; -webkit-user-select: none; }
 .rows tr[data-path] { -webkit-touch-callout: none; }
 tr[data-chosen] td, tr[data-chosen] :is(td.modified, td.size) { background: color-mix(in oklab, var(--control) 22%, var(--sheet)); color: var(--text); }
-.tiles tr[data-chosen] { outline: 3px solid var(--control); outline-offset: -3px; }
+.pick::before { pointer-events: none; }
+/* The place of a cassette that is on its way: an empty slot. Cells that move lie above it. */
+tr[data-awaited] td:not(.pick) { background: var(--sheet); }
+tr[data-awaited] td.pick::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 100vw; background: linear-gradient(#000, #15171b 30%, #0b0c0e 80%, #2b3036); }
+tr[data-landed] td.pick::before { content: ""; position: absolute; inset: 3px auto 3px 0; width: 6px; border-radius: 3px; background: var(--control); }
+.tiles tr[data-awaited] { background: linear-gradient(#000, #15171b 30%, #0b0c0e); }
+.tiles tr[data-awaited] td { opacity: 0; }
+.tiles tr[data-landed] { box-shadow: inset 0 6px 0 var(--control); }
+.tiles tr:is([data-awaited], [data-landed]) td.pick::before { content: none; }
+/* A selected item is a tape pulled halfway out of the shelf: its spine shows, and the slot behind it is dark. */
+tr[data-chosen] td { border-color: #101114; }
+tr[data-chosen] td:not(.pick) { transform: translateX(.75rem); }
+tr[data-chosen] td.name { box-shadow: inset 6px 0 0 var(--control), inset 8px 0 0 #101114; border-radius: 5px 0 0 5px; }
+tr[data-chosen] td.name a { padding-left: 1rem; }
+tr[data-chosen] td:last-child { border-radius: 0 5px 5px 0; }
+tr[data-chosen] td.pick { background: none; box-shadow: none; }
+tr[data-chosen] td.pick::before { content: ""; position: absolute; inset: 0 -.875rem 0 0; border-radius: 5px 0 0 5px; background: linear-gradient(#000, #15171b 40%, #0b0c0e); }
+.tiles tr[data-chosen] { background: color-mix(in oklab, var(--control) 22%, var(--sheet)); box-shadow: inset 0 6px 0 var(--control), inset 0 8px 0 #101114, 0 .5rem 0 #0b0c0e; transform: translateY(-.5rem); }
+.tiles tr[data-chosen] td { transform: none; border-radius: 0; }
+.tiles tr[data-chosen] td.name a { padding-left: .625rem; }
+.tiles tr[data-chosen] td.pick::before { content: none; }
 
 .archive { display: grid; gap: .5rem; }
 
@@ -642,6 +672,8 @@ dl code { font: 500 .875rem var(--mono); overflow-wrap: anywhere; }
 .vcr .knob { --on-case: #f5f2e9; }
 .vcr :is(a, button):focus-visible, .theatre :is(button, input):focus-visible { outline-color: #87dde9; }
 .video b > span { overflow: hidden; flex: 0 1 auto; max-width: 80%; font-size: .64em; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
+/* The second press of a double-click would mark the words on the set. */
+.cinema { user-select: none; -webkit-user-select: none; }
 /* With a tape inside, its name plate is lit. */
 .slot[data-loaded] .flap { color: #d7ff3e; text-shadow: 0 0 .5em rgb(215 255 62 / .7); }
 /* A long name takes two lines. */
@@ -967,9 +999,9 @@ dialog code { overflow-wrap: anywhere; }
 @media (hover: hover) {
   .key:not(:disabled):hover .face { background-image: linear-gradient(color-mix(in srgb, currentColor 9%, transparent) 0 0); }
   .key.primary:not(:disabled):hover .face { background-image: linear-gradient(rgb(255 255 255 / .28) 0 0); }
-  tr:not([data-tuned], :has(:checked)):hover td { background: var(--hover); }
+  tr:not([data-tuned], [data-chosen]):hover td { background: var(--hover); }
   .menu button:hover, .places button:hover, .icon:hover { background: color-mix(in oklab, currentColor 14%, transparent); }
-  .tiles tr:not([data-tuned], :has(:checked)):hover { background: var(--hover); }
+  .tiles tr:not([data-tuned], [data-chosen]):hover { background: var(--hover); }
   .above a:hover, .tab:hover a { color: var(--text); }
 }
 
@@ -991,8 +1023,8 @@ html:not([data-motion="reduce"]) {
   .name a:active { transform: translateX(2px) scale(.995); }
   .fresh tbody tr:nth-child(-n + 14) { animation: slot 300ms var(--ease) backwards; animation-delay: calc(min(sibling-index(), 7) * 20ms); }
   tr[data-tuned] .type { animation: pull 300ms cubic-bezier(.2, 1.4, .4, 1); }
-  .pick input:active { transform: scale(.86); }
-  .pick input { transition: transform 160ms var(--ease); }
+  /* It gives a little further than it rests, like a tape that comes loose. */
+  tbody:not([data-many]) :is(td:not(.pick), tr) { transition: transform 280ms cubic-bezier(.2, 1.45, .4, 1) var(--wait, 0ms); }
   .chosen { animation: rise 280ms var(--ease); }
   .pop, dialog { transition: opacity 140ms ease-in, transform 140ms ease-in, display 140ms allow-discrete, overlay 140ms allow-discrete; }
   .pop:not(:popover-open) { opacity: 0; transform: translateY(-4px) scale(.97); }

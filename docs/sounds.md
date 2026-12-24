@@ -49,7 +49,8 @@ Static is the voice of the set. It comes with a change of the picture, never wit
 | No signal, on the sign-in page | `static` | runs on, off unless switched on | Soft |
 
 - News about the same item, such as a folder that changed, renews the picture without tearing and without static.
-- Selecting many files does not change the picture, so it is silent.
+- An upload ends on the shelf: `door` and `glide` while the cassette is taken out and carried, `seat` when it is pushed into its slot, a `slot` for each one behind it.
+- Selecting many files does not change the picture, so the television is silent. The tape that is pulled out of its slot has the `pull` of the rack, and going back in the `push`. Several at once sound once.
 - A burst ends the one before it. While only pointing, one comes at most every 0.28 seconds, and each in a row is quieter, down to 40%.
 
 ## Families
@@ -96,7 +97,7 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `tick` | Checkbox | relay, keycap | controls | 0.05 s | 0.17 | 4 |
 | `detent` | Tabs, single choices, lists of options | steel catch, hollow plastic shell | controls | 0.06 s | 0.18 | 5 |
 | `turn` | Sliders, twenty steps from end to end | relay | controls | 0.03 s | 0.07 | 5 |
-| `pick` | Selecting a row, opening a file | keycap, friction | controls | 0.05 s | 0.12 | 4 |
+| `pick` | Opening a file | keycap, friction | controls | 0.05 s | 0.12 | 4 |
 | `open` | Opening a folder | steel catch, friction, hollow plastic shell | controls | 0.17 s | 0.22 | 3 |
 | `menu` | Menu or dialog opens | relay, hollow plastic shell | controls | 0.08 s | 0.12 | 3 |
 | `shut` | Menu or dialog closes without a key | hollow plastic shell, relay | controls | 0.08 s | 0.10 | 3 |
@@ -273,6 +274,9 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `charm.pendant` | `charmIn` | Part of it |
 | `charm.drop` | `charmSwing` | It falls into its swing |
 | `charm.swing` | `charmSwing` | A contact at each turn |
+| `charm.hover` | `charmSwing` | The pointer brushes against it. Softer or stronger with the speed of the pointer |
+| `charm.release` | `charmSwing` | Let go before the player is in |
+| `charm.drag` | `fetch` | Pulled far enough, or thrown: the player comes in |
 | `charm.settle` | `charmSwing` | Weaker each time, then silence |
 | `charm.press` | `charm` | Pressed |
 | `charm.pull` | `charm` | The strap gives under the press |
