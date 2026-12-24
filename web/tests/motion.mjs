@@ -145,7 +145,8 @@ async function pass() {
       const { frames, blocked, jump, from, props } = await stop.evaluate((end) => end());
       const slow = props.filter((prop) => !FREE.test(prop.split(" ").at(-1)) && !KNOWN.some((known) => known.test(prop)));
       const worst = Math.max(...frames.slice(1));
-      const problems = [blocked > (FILM.test(step) ? 250 : BLOCKED) && `blocked for ${Math.round(blocked)} ms`, jump > JUMP && `jumped by ${jump.toFixed(3)} (${from})`, slow.length && `paints ${slow.join(", ")}`].filter(Boolean);
+      const problems = [blocked > (FILM.test(step) ? 250 : BLOCKED) && `blocked for ${Math.round(blocked)} ms`, // Changing the television moves the files on purpose, and a view transition carries them there.
+        jump > JUMP && !/television$/.test(step) && `jumped by ${jump.toFixed(3)} (${from})`, slow.length && `paints ${slow.join(", ")}`].filter(Boolean);
       if (problems.length) failed.add(`${name} ${step}`);
       console.log(`${name.padEnd(8)}${step.padEnd(20)}${String(frames.length).padStart(4)} frames, slowest ${String(Math.round(worst)).padStart(3)} ms  ${problems.join("; ") || "ok"}`);
     }

@@ -1185,19 +1185,24 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 [data-diving]::view-transition { background: #000; }
 /* One television for another: the old one leaves to the left, the rack moves to its new height, and the other set
    is lifted up in front of it and put down */
-[data-swap] :not(.case, .rack) { view-transition-name: none !important; }
+[data-swap] :not(.case, .rack, .desk) { view-transition-name: none !important; }
 [data-swap] .case { view-transition-name: case; }
 [data-swap] .rack { view-transition-name: rack; }
-[data-swap]::view-transition-old(root), [data-swap]::view-transition-old(rack) { display: none; }
-[data-swap]::view-transition-new(root), [data-swap]::view-transition-new(rack), [data-swap]::view-transition-group(case) { animation: none; mix-blend-mode: normal; }
+[data-swap] .desk { view-transition-name: desk; }
+[data-swap]::view-transition-old(root), [data-swap]::view-transition-old(rack), [data-swap]::view-transition-old(desk) { display: none; }
+[data-swap]::view-transition-new(root), [data-swap]::view-transition-new(rack), [data-swap]::view-transition-new(desk), [data-swap]::view-transition-group(case) { animation: none; mix-blend-mode: normal; }
 [data-swap]::view-transition-group(case) { z-index: 2; }
 [data-swap]::view-transition-group(rack) { animation-duration: 340ms; animation-delay: 120ms; animation-timing-function: var(--ease); animation-fill-mode: both; }
 [data-swap]::view-transition-old(case) { animation: set-off 280ms linear forwards; mix-blend-mode: normal; }
 [data-swap]::view-transition-new(case) { animation: set-up 480ms 160ms linear backwards; mix-blend-mode: normal; }
+/* The files give way, or follow. */
+[data-swap]::view-transition-group(desk) { animation-duration: 340ms; animation-delay: 160ms; animation-timing-function: var(--ease); animation-fill-mode: both; }
+[data-swap]::view-transition-old(*), [data-swap]::view-transition-new(*) { width: auto; height: auto; } /* Never stretched */
 /* Under a larger set the rack keeps its cassettes until that set hides them. */
 [data-swap="larger"]::view-transition-old(rack) { display: block; animation: held 300ms step-end forwards; mix-blend-mode: normal; }
-[data-swap="larger"]::view-transition-new(rack) { animation: held 300ms step-end reverse backwards; }
+[data-swap="larger"]::view-transition-new(rack) { animation: awaited 300ms step-end backwards; }
 @keyframes held { to { opacity: 0; } }
+@keyframes awaited { from { opacity: 0; } }
 @keyframes set-off { 0% { animation-timing-function: ease-out; } 22% { transform: translate(6px, -10px); animation-timing-function: cubic-bezier(.5, 0, .85, .5); } 100% { transform: translate(-130%, -4px) rotate(-3deg); } }
 @keyframes set-up { 0% { transform: translateY(100vh); animation-timing-function: var(--ease); } 76% { transform: translateY(-14px); animation-timing-function: cubic-bezier(.5, 0, .9, .6); } 100% { transform: none; } }
 ::view-transition-group(*) { animation-duration: 300ms; animation-timing-function: var(--ease); }
