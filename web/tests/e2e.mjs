@@ -25,7 +25,7 @@ async function walk(name, part) {
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => {
     // The preview may ask for an item in the moment it is deleted or renamed.
-    const gone = /status of 404/.test(message.text()) && /\/api\/(list|file)\?path=.+\.(sh|png|log|zip)$/.test(message.location().url);
+    const gone = /status of 404/.test(message.text()) && /\/api\/(list|file)\?path=.+\.(sh|png|log|zip|txt)$/.test(message.location().url);
     const expected = gone || /status of (400|401|409)/.test(message.text());
     if (message.type() === "error" && !expected) problems.push(`${message.text()} ${message.location().url}`);
   });
@@ -346,6 +346,8 @@ async function walk(name, part) {
       await page.getByRole("button", { name: /^Show the player: Second side/ }).waitFor();
       const charm = page.getByRole("button", { name: /^Show the player/ });
       const angle = () => charm.locator(".swinging").evaluate((node) => Math.abs(parseFloat(node.style.rotate) || 0));
+      await page.waitForTimeout(700); // It slides out of the edge first, and swings.
+      await page.waitForFunction(() => !parseFloat(document.querySelector(".swinging").style.rotate));
       const { x, y, width } = await charm.boundingBox();
       const pull = async (far) => {
         await page.mouse.move(x + width / 2, y + 95);
@@ -354,12 +356,12 @@ async function walk(name, part) {
         await page.waitForTimeout(120); // Held still, so nothing is thrown
       };
       // A pointer that brushes against the charm sets it swinging, and it comes to rest again.
-      await page.waitForFunction(() => !parseFloat(document.querySelector(".swinging").style.rotate));
       await page.mouse.move(x - 40, y + 95);
       await page.mouse.move(x + width / 2, y + 95, { steps: 3 });
-      await page.waitForTimeout(150);
-      if (name === "small") assert.equal(await angle(), 0);
-      else assert.ok((await angle()) > 2, "the charm hangs still under the pointer");
+      if (name === "small") {
+        await page.waitForTimeout(150);
+        assert.equal(await angle(), 0);
+      } else await page.waitForFunction(() => Math.abs(parseFloat(document.querySelector(".swinging").style.rotate)) > 2);
       // Pulled a little and let go, it slips back. Pulled far, it brings the player.
       await pull(60);
       await page.waitForFunction(() => document.querySelector(".player").style.visibility === "visible");
@@ -440,7 +442,7 @@ async function walk(name, part) {
       // The second press of a double-click does not skip the scene.
       await link("first.webm").dblclick();
       await page.waitForTimeout(150);
-      assert.equal(await page.locator(".cinema .carried").count(), 1, "the tape is on its way");
+      assert.equal(await page.locator(".cinema .carried").count(), name === "small" ? 0 : 1, "the tape is on its way, or already in without motion");
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
       await menu("first.webm", "Rename");

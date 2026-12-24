@@ -361,6 +361,11 @@ label { font-weight: 600; }
 .keychain .cassette::before { content: ""; position: absolute; z-index: 1; top: -.1875rem; left: 50%; width: .75rem; height: .5rem; border: 2px solid #101114; border-radius: 4px 4px 2px 2px; background: linear-gradient(#f0f2f4, #8a9098); translate: -50%; }
 /* The last rows can be scrolled out from under it. */
 body:has(.keychain) .sheet { padding-bottom: 9rem; }
+/* Beside a wide list there is room for both, so the selection bar stays down: padding would lift it. */
+@media (min-width: 64.01rem) {
+  body:has(.keychain) .sheet { padding-bottom: 0; }
+  body:has(.keychain) .sheet::after { content: ""; flex: none; height: 9rem; }
+}
 .keychain .cassette::after { opacity: .6; }
 .keychain .written { display: none; }
 .keychain:focus-visible { outline-offset: -2px; border-radius: 8px; }
