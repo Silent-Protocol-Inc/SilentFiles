@@ -9,8 +9,8 @@ const EASE = "cubic-bezier(.16, 1, .3, 1)";
 const FALL = "cubic-bezier(.5, 0, .9, .6)";
 const OUT = "translateX(1.1em)";
 
-/** `enter` runs once the session is there. It gets a promise for the moment when the tape is in the recorder. */
-export function createDoor({ glass, cabinet, tube, enter }) {
+/** `known` holds the ways to sign in, from `signInWays`. `enter` runs once the session is there. It gets a promise for the moment when the tape is in the recorder. */
+export function createDoor({ glass, cabinet, tube, known, enter }) {
   const upper = h("span", { class: "video" }, h("b", {}, "Silent"));
   const tape = h("span", { class: "video lime" }, h("b", {}, icon("mark"), "Files"));
   const name = h("h1", { "aria-label": "SilentFiles" }, upper, tape);
@@ -91,6 +91,7 @@ export function createDoor({ glass, cabinet, tube, enter }) {
   }
 
   const form = signInForm({
+    known,
     done: () => enter(insert()),
     checking: () => slide(true),
     refused({ stay = false } = {}) {

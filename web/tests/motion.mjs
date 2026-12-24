@@ -7,7 +7,7 @@ import { startServer } from "./server.mjs";
 
 const BLOCKED = 50; // Milliseconds. Longer than this and a press waits.
 const JUMP = 0.02;
-const FREE = /^(transform|translate|rotate|opacity|filter|display|visibility|overlay|offset|computedOffset|easing|composite)$/;
+const FREE = /^(transform|translate|rotate|scale|opacity|filter|display|visibility|overlay|offset|computedOffset|easing|composite)$/;
 // Small things that are cheap to paint, and the browser's own page change.
 const KNOWN = [/^INPUT .*backgroundColor/, /^HTML ::view-transition/];
 
@@ -41,10 +41,13 @@ try {
         observer.observe({ type: "layout-shift" });
         let last = performance.now();
         let on = true;
+        const known = new WeakSet();
         const frame = (now) => {
           seen.frames.push(now - last);
           last = now;
           for (const { effect } of document.getAnimations()) {
+            if (known.has(effect)) continue; // Reading long movements again and again would itself cost frames.
+            known.add(effect);
             for (const step of effect.getKeyframes())
               for (const prop of Object.keys(step)) seen.props.add(`${effect.target.nodeName} ${effect.pseudoElement ?? effect.target.className} ${prop}`);
           }
@@ -60,14 +63,16 @@ try {
     });
     await page.goto(server.url);
     await page.getByLabel("Password").first().fill(server.password);
-    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     const link = (label) => page.locator("tbody").getByRole("link", { name: label, exact: true });
-    await link("shop").waitFor();
-    await page.waitForTimeout(500);
-
+    const switched = () => page.waitForFunction(() => !document.documentElement.hasAttribute("data-diving"));
     const menu = page.locator(".menu");
     const player = page.getByRole("group", { name: "Cassette player" });
     const steps = {
+      "signing in": async () => {
+        await page.getByRole("button", { name: "Sign in", exact: true }).click();
+        await link("shop").waitFor();
+        await switched();
+      },
       "opening a folder": async () => (await link("shop").click(), await link("main.rs").waitFor()),
       "sorting": async () => {
         for (let turn = 0; turn < 2; turn++) await page.getByRole("button", { name: /^Size/ }).first().click();
@@ -97,6 +102,12 @@ try {
       "opening settings": async () => page.getByRole("link", { name: "Settings", exact: true }).click(),
       "changing the theme": async () => page.getByRole("radio", { name: "Daylight" }).check(),
       "going home": async () => (await page.locator(".home:visible, .brand:visible").first().click(), await link("shop").waitFor()),
+      "signing out": async () => {
+        if (name === "phone") await page.getByRole("link", { name: "Settings", exact: true }).first().click();
+        await (name === "phone" ? page.locator("#account") : page).getByRole("button", { name: "Sign out", exact: true }).click();
+        await page.getByLabel("Password").waitFor();
+        await switched();
+      },
     };
     for (const [step, act] of Object.entries(steps)) {
       const stop = await page.evaluateHandle(() => window.watch());

@@ -2,7 +2,7 @@
 
 import { h, icon, iconButton, iconKey, face, isCalm, canTransition, transition, key, plain } from "./dom.js";
 import { GROUPS, fileIcon, kindOf, typeOf } from "./files.js";
-import { accessSheet } from "./account.js";
+import { accessSheet, signInWays } from "./account.js";
 import { activitySheet, move, problemCard, run, showMoved, uploadDeck } from "./activity.js";
 import { cloneInto, create as createRepository, gitKey, gitSheet, gitUrl } from "./git.js";
 import { COLORS, allTags, labelOf, labelPanel, loadLabels, marks } from "./labels.js";
@@ -1471,9 +1471,14 @@ function change(draw) {
   transition(() => void draw());
 }
 
-function showSignIn() {
-  // Unsaved text must survive an expired session, so the sign-in page does not replace it.
+/** The session is over. The page is ready to be shown in one piece before it takes the place of the old one. */
+async function signedOut() {
   if (shell) return shell.signedOut();
+  showSignIn(await signInWays());
+}
+
+function showSignIn(known) {
+  // Unsaved text must survive an expired session, so the sign-in page does not replace it.
   if (app.querySelector(".door") || here.dirty || panes.isDirty()) return;
   here = { path: here.path, dirty: false }; // Answers still on their way belong to the page that is gone.
   stopAudio();
@@ -1485,6 +1490,7 @@ function showSignIn() {
     glass,
     cabinet,
     tube,
+    known,
     async enter(taped) {
       listings.clear();
       const path = pathOfPage();
@@ -1507,10 +1513,10 @@ function showSignIn() {
 async function signOut() {
   if (!(await mayLeave())) return;
   if (panes.isDirty() && !(await ask({ title: "Leave without saving?", text: "Another pane has changes that are not saved.", action: "Sign out" }))) return;
-  await call("POST", "/api/logout").catch(() => {});
+  const [known] = await Promise.all([signInWays(), call("POST", "/api/logout").catch(() => {})]);
   listings.clear();
   here = { path: "", dirty: false };
-  await switchOff(showSignIn);
+  await switchOff(() => showSignIn(known));
 }
 
 /** Shows what others changed, unless that would disturb the owner. */
@@ -1535,10 +1541,10 @@ addEventListener("keydown", (event) => {
   (shell || panes).split(here.page ? "/" : urlOf(here.path));
 });
 
-window.silentfiles = { ...panes.shell, playAudio, pauseAudio, display, step, mayLeave, signedOut: showSignIn, isDirty: () => here.dirty };
+window.silentfiles = { ...panes.shell, playAudio, pauseAudio, display, step, mayLeave, signedOut, isDirty: () => here.dirty };
 if (shell) for (const type of ["pointerdown", "focusin"]) addEventListener(type, () => shell.activate(window));
 onChanges(renew);
-onSignedOut(showSignIn);
+onSignedOut(signedOut);
 open();
 // Ready before the first file is opened.
 // The editor is large, and its first use is its slowest. Both happen here, while nothing moves.

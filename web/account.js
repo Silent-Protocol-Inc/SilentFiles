@@ -28,7 +28,13 @@ async function withPasskey(how, options) {
  * The form on the sign-in page. It tells the page around it what happens: `checking`, `refused`, `waitForPasskey`,
  * `showCode` with what is typed, `step` when the form changes its content, and `done` once the session is there.
  */
-export function signInForm({ done, checking, refused, waitForPasskey, showCode, step }) {
+/** Asks which ways to sign in there are, but not for long: `now` is what is known by then, `later` the answer itself. */
+export async function signInWays() {
+  const later = json(call("GET", "/api/login")).catch(() => ({}));
+  return { later, now: (await Promise.race([later, new Promise((late) => setTimeout(late, 400))])) ?? {} };
+}
+
+export function signInForm({ known, done, checking, refused, waitForPasskey, showCode, step }) {
   // The display of the recorder. With nothing to report, the style sheet lets it say what the machine is doing.
   const error = h("p", { class: "error", role: "alert" });
   const clock = h("time", { "aria-hidden": "true" });
@@ -109,17 +115,12 @@ export function signInForm({ done, checking, refused, waitForPasskey, showCode, 
     code.focus();
   }
 
-  /** Waits a moment for the ways to sign in, so that the form does not grow while it is being read. */
-  async function start() {
-    const answer = json(call("GET", "/api/login")).catch(() => ({}));
-    askPassword((await Promise.race([answer, new Promise((late) => setTimeout(late, 400))])) ?? {});
-    const late = await answer;
-    if ((late.email && !ways.email) || (late.passkey && !ways.passkey)) {
-      if (form.elements.password?.value === "") askPassword(late);
-      ways = late;
-    }
-  }
-  start();
+  askPassword(known.now);
+  known.later.then((late) => {
+    if ((!late.email || ways.email) && (!late.passkey || ways.passkey)) return;
+    if (form.elements.password?.value === "") askPassword(late);
+    ways = late;
+  });
   return form;
 }
 
