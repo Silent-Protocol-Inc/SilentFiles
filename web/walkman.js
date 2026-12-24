@@ -183,7 +183,7 @@ export function createWalkman() {
         [
           down,
           () => {
-            play("key");
+            play("roll");
             started();
           },
         ],

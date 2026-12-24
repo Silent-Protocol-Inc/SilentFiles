@@ -18,5 +18,5 @@ The first version.
 - **Viewers** for pictures, a cassette player for music and a player for video.
 - **Other servers** over SFTP, FTP and FTPS.
 - **Security**: two-step sign-in, passkeys, signed-in devices, access log, activity log.
-- **Looks**: five themes, sounds, and a calm mode with less movement.
+- **Looks**: five themes, sounds computed in the browser without recordings, and a calm mode with less movement.
 - **Runs on** Linux, macOS, Windows, Termux and Docker, with a one-line install.

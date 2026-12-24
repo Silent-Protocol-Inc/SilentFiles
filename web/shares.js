@@ -15,7 +15,7 @@ async function copy(share) {
     await navigator.clipboard.writeText(addressOf(share));
     toast("Link copied.");
   } catch {
-    toast("The browser didn't allow copying. Select the link and copy it.");
+    toast("The browser didn't allow copying. Select the link and copy it.", undefined, "error");
   }
 }
 

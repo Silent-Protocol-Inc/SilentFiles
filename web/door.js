@@ -26,14 +26,14 @@ export function createDoor({ glass, cabinet, tube, known, enter }) {
   };
 
   let out = false;
-  function slide(next) {
+  function slide(next, sound = "vhsOut") {
     if (out === next) return;
     out = next;
     const from = getComputedStyle(tape).transform;
     tape.style.transform = out ? OUT : "";
     if (isCalm()) return;
     tape.animate({ transform: [from, out ? OUT : "none"] }, { duration: out ? 200 : 260, easing: EASE });
-    play(out ? "pull" : "push");
+    play(sound);
   }
 
   /** Into the recorder, at its own size: off the pile, across to the slot, in, and the flap falls shut behind it. */
@@ -85,11 +85,9 @@ export function createDoor({ glass, cabinet, tube, known, enter }) {
       ],
       { delay: 190, duration: 300, fill: "backwards" },
     );
-    play("glide");
-    const cue = (sound, after) => new Promise((done) => setTimeout(() => (play(sound), done()), after));
-    void cue("slot", 390);
-    void cue("seat", 440);
-    await cue("load", shut);
+    play("vhsIn"); // Has the contact, the way in and the flap at the times above.
+    await new Promise((done) => setTimeout(done, shut));
+    play("thread");
   }
 
   const form = signInForm({
@@ -97,7 +95,7 @@ export function createDoor({ glass, cabinet, tube, known, enter }) {
     done: () => enter(insert()),
     checking: () => slide(true),
     refused({ stay = false } = {}) {
-      if (!stay) slide(false);
+      if (!stay) slide(false, "vhsBack");
       void show(programs.testCard(true));
     },
     waitForPasskey: () => void show(programs.passkey()),
@@ -204,11 +202,13 @@ async function switchTube(sound, duration, draw, picture) {
     draw();
     document.body.append(...layers);
   });
-  const skip = () => change.skipTransition();
+  const heard = [];
+  const skip = () => (heard.forEach((silence) => silence()), change.skipTransition());
   const events = ["pointerdown", "keydown"];
   try {
     await change.ready;
-    play(sound);
+    heard.push(play(sound));
+    if (sound === "dark") heard.push(play("eject", 0.42)); // The tape comes out while the shelf comes into view.
     const steps = Math.round((duration / 1000) * 60);
     const pictures = Array.from({ length: steps + 1 }, (_, i) => picture((i / steps) * duration));
     for (const layer of Object.keys(pictures[0])) {

@@ -32,6 +32,8 @@ const WORDS = {
   server: ["Connecting to", "Connected", "Couldn't connect to"],
   folder: ["Creating folder", "Created folder", "Couldn't create folder"],
 };
+/** Which motor the tape deck runs for it. Everything else sounds like copying. */
+const KINDS = { move: "move", restore: "move", download: "download", clone: "download", pull: "download", push: "upload", compress: "compress", extract: "extract" };
 const STATES = { running: "Running", done: "Done", failed: "Failed" };
 const times = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 
@@ -50,7 +52,7 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 function deckFor({ action, item, to }, batch, stop) {
   const running = wordsFor({ action, item, to, state: "running" });
   const goal = action === "download" ? "This device" : to && placeOf(to);
-  const deck = createDeck({ title: `${running} ${nameOf(item) || item}`, item, from: placeOf(item), to: goal, leaves: action === "move", batch, stop });
+  const deck = createDeck({ kind: KINDS[action], title: `${running} ${nameOf(item) || item}`, item, from: placeOf(item), to: goal, leaves: action === "move", batch, stop });
   return deck;
 }
 const put = (deck, scene) => (area.append(deck.node), deck.start(scene));
@@ -96,14 +98,14 @@ export async function move(from, to) {
 export function showMoved(items, to) {
   const [{ path, size }] = items;
   const one = items.length === 1;
-  const deck = createDeck({ title: "", item: path, leaves: true, from: placeOf(one ? path : parentOf(path)), to: placeOf(one ? (to ? `${to}/${nameOf(path)}` : nameOf(path)) : to), batch: { at: items.length, of: items.length } });
+  const deck = createDeck({ kind: "move", title: "", item: path, leaves: true, from: placeOf(one ? path : parentOf(path)), to: placeOf(one ? (to ? `${to}/${nameOf(path)}` : nameOf(path)) : to), batch: { at: items.length, of: items.length } });
   put(deck, true);
   const total = items.some((item) => item.dir) ? 0 : items.reduce((sum, item) => sum + (item.size ?? 0), 0);
   deck.finish(`Moved ${one ? nameOf(path) : `${items.length} items`}`, { total: size === undefined ? 0 : total });
 }
 
 export function uploadDeck({ what, name, to, total, stop }) {
-  const deck = createDeck({ title: `Uploading ${what}`, item: to || name, from: "This device", to: placeOf(to), stop });
+  const deck = createDeck({ kind: "upload", title: `Uploading ${what}`, item: to || name, from: "This device", to: placeOf(to), stop });
   deck.update({ total });
   put(deck, true);
   return deck;

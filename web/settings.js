@@ -31,7 +31,7 @@ const DEFAULTS = {
   signal: "full",
   motion: "system",
   sound: "normal",
-  pointing: true,
+  pointing: false,
   static: true,
   hidden: true,
   remove: "ask",

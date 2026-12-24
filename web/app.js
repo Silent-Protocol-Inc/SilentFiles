@@ -353,8 +353,15 @@ let tuned;
 let shelf = [];
 /** What the television shows. Another pane may have asked for it. */
 let displayed;
+let signalled = setting("signal");
 onSettings(() => {
-  tube.setSignal(setting("signal"));
+  const signal = setting("signal");
+  if (signal !== signalled && glass.offsetWidth) {
+    if (signal === "standby") play("dark");
+    else if (signalled === "standby") play("warm");
+  }
+  signalled = signal;
+  tube.setSignal(signal);
   here.redraw?.();
 });
 
@@ -417,12 +424,15 @@ async function display(item, position) {
   glass.setAttribute("aria-label", `Open ${titleOf(item.path)} from the preview`);
   if (!glass.offsetWidth) return; // Phones have no television.
   try {
+    const asked = performance.now();
     const picture = await programs.draw(item, { fileUrl, load });
     if (displayed !== item) return;
-    if (!["off", "standby"].includes(setting("signal"))) play("channel");
+    // Static stands for a change of signal: a click of it when the picture is at hand, a search when it took a while.
+    if (!["off", "standby"].includes(setting("signal"))) play(performance.now() - asked > 350 ? "signal" : "channel");
     tube.show(picture);
   } catch (problem) {
     if (!(problem instanceof Problem)) throw problem;
+    if (displayed === item) play("glitch");
   }
 }
 
@@ -650,7 +660,7 @@ function folderSheet(path, entries, back) {
         if (mine !== turn) return;
         inside = "";
         list();
-        toast(problem.message);
+        toast(problem.message, undefined, "error");
       }
     },
   });
@@ -825,7 +835,7 @@ const picture = (item) => {
 function row(item, onpick) {
   return h(
     "tr",
-    { role: "row", "data-path": item.path, "data-tuned": item.path === tuned?.path },
+    { role: "row", "data-path": item.path, "data-dir": Boolean(item.dir), "data-tuned": item.path === tuned?.path },
     h("td", { role: "cell", class: "pick" }, h("input", { type: "checkbox", "aria-label": `Select ${item.label}`, onchange: onpick })),
     h("td", { role: "cell", class: "name" }, placeLink(item.path, {}, picture(item), h("span", { title: item.label }, item.label, item.hit && h("small", {}, h("b", {}, `Line ${item.hit.line}`), item.hit.text)), marks(item.path))),
     h("td", { role: "cell", class: "modified" }, dates.format(item.modified)),
@@ -1088,7 +1098,7 @@ async function edit(path, body, saveButton, onsaved) {
       listings.clear();
     } catch (problem) {
       if (problem.status === 409 || problem.status === 404) await saveCopy(body);
-      else toast(problem.message);
+      else toast(problem.message, undefined, "error");
     } finally {
       saving = false;
       changed();
@@ -1398,9 +1408,9 @@ async function trash(items) {
     toast(`${what} moved to trash.`, async () => {
       for (const [from, to] of gone) await move(from, to);
       refresh();
-    });
+    }, "trash");
   } catch (problem) {
-    toast(problem.message);
+    toast(problem.message, undefined, "error");
   }
   afterRemoval(items);
 }
@@ -1425,7 +1435,7 @@ async function eraseNow(items) {
       problemCard(`Couldn't delete ${nameOf(path)}`, problem.message);
     }
   }
-  if (gone) toast(gone === 1 ? "Deleted for good." : `${gone} items deleted for good.`);
+  if (gone) toast(gone === 1 ? "Deleted for good." : `${gone} items deleted for good.`, undefined, "trash");
   afterRemoval(items);
 }
 
@@ -1506,7 +1516,7 @@ addEventListener("drop", async (event) => {
   try {
     for (const item of items) await move(item.path, to(item)), done.push(item), moved(item.path, to(item));
   } catch (problem) {
-    toast(problem.message);
+    toast(problem.message, undefined, "error");
   }
   if (done.length) {
     toast(`${done.length === 1 ? nameOf(done[0].path) : `${done.length} items`} moved to ${titleOf(target.path)}.`, async () => {

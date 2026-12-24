@@ -47,11 +47,11 @@ function createDock(item) {
 }
 
 /**
- * `title` says what happens to `item`; `from` and `to` are the old and the new place, in words. Without `to` there is one bay. With
+ * `kind` is the sort of work, for its sound. `title` says what happens to `item`; `from` and `to` are the old and the new place, in words. Without `to` there is one bay. With
  * `leaves`, the item is gone from its old place at the end. `batch` is `{ at, of }` when several items go one after another. `stop`
  * stops the work.
  */
-export function createDeck({ title, item, from, to, leaves, batch, stop }) {
+export function createDeck({ kind = "copy", title, item, from, to, leaves, batch, stop }) {
   const source = createDock(item);
   const target = to && createDock(item);
   const docks = [source, target].filter(Boolean);
@@ -70,7 +70,7 @@ export function createDeck({ title, item, from, to, leaves, batch, stop }) {
     source.bay,
     target && [h("span", { class: "onward", "aria-hidden": "true" }, h("i"), h("i"), h("i")), target.bay],
   );
-  const foot = h("div", { class: "foot" }, h("div", { class: "readout" }, h("div", { class: "gauge" }, filled), details), stop && key("Stop", stop, { class: "halt" }));
+  const foot = h("div", { class: "foot" }, h("div", { class: "readout" }, h("div", { class: "gauge" }, filled), details), stop && key("Stop", stop, { class: "halt", "data-sound": "cancel" }));
   const node = h("div", { class: "winder", role: "group", "aria-label": title }, h("div", { class: "readout head" }, heading, counter.node), bays, ends, foot);
   let goal = 0;
   let shown = 0;
@@ -78,7 +78,7 @@ export function createDeck({ title, item, from, to, leaves, batch, stop }) {
   let speed = 0;
   let last;
   let frame;
-  let quiet = () => {};
+  let reel;
   let before;
   let drawn;
   let loaded = 0; // When both cassettes are in and the reels may turn
@@ -111,7 +111,6 @@ export function createDeck({ title, item, from, to, leaves, batch, stop }) {
     if (isCalm() || document.hidden) return away();
     move(source.hatch, { transform: [SHUT, OPEN, OPEN, SHUT], offset: [0, 0.22, 0.72, 1], easing: [OUT, "linear", FALL] }, { duration: 680 });
     move(source.node, departure(), { delay: 110, duration: 360, fill: "both" }).finished.then(away, away);
-    play("latch");
     cue(110, () => play("glide"));
     cue(680, () => play("door"));
   }
@@ -130,7 +129,7 @@ export function createDeck({ title, item, from, to, leaves, batch, stop }) {
       counter.roll(at * 100);
     }
     if (node.isConnected) frame = requestAnimationFrame(paint);
-    else quiet();
+    else reel?.stop();
   }
 
   const rows = {};
@@ -154,8 +153,8 @@ export function createDeck({ title, item, from, to, leaves, batch, stop }) {
       cancelAnimationFrame(frame);
       before = undefined;
       frame = requestAnimationFrame(paint);
+      reel = motor(kind, plays ? REELS / 1000 : 0);
       const turn = () => {
-        quiet = motor(plays);
         node.setAttribute("data-running", "");
         for (const dock of docks) dock.run(true);
       };
@@ -184,13 +183,16 @@ export function createDeck({ title, item, from, to, leaves, batch, stop }) {
       });
     },
     /** Says something in place of the title for a while. Without words, the title is back. */
-    say: (words = title) => (heading.textContent = words),
+    say(words) {
+      heading.textContent = words ?? title;
+      reel?.rest(Boolean(words));
+    },
     /** Winds to the end, says so, and leaves. */
     finish(words, { total, files, took, to: place = to } = {}) {
       known = true;
       goal = 1;
       setTimeout(() => {
-        quiet();
+        reel?.stop(true);
         node.removeAttribute("data-running");
         for (const dock of docks) dock.run(false);
         if (leaves && target && node.isConnected) takeOut();

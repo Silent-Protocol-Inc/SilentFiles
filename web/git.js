@@ -68,7 +68,7 @@ export async function gitSheet(path) {
         await draw();
         return true;
       } catch (problem) {
-        toast(problem.message);
+        toast(problem.message, undefined, "error");
       } finally {
         button?.removeAttribute("aria-busy");
       }
@@ -151,7 +151,7 @@ export async function create(path) {
     await postJson("/api/git/create", { path });
     return true;
   } catch (problem) {
-    toast(problem.message);
+    toast(problem.message, undefined, "error");
   }
 }
 

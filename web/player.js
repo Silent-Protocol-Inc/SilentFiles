@@ -25,11 +25,14 @@ const kept = () => {
 };
 const keep = (change) => localStorage.setItem(KEPT, JSON.stringify({ ...kept(), ...change }));
 
+const PRESSED = { Play: "resume", Pause: "pause" };
+
 /** Gives a key or button another picture and name. */
 const swap = (button, picture, label) => {
   (button.querySelector(".face") ?? button).replaceChildren(icon(picture));
   button.setAttribute("aria-label", label);
   button.title = label;
+  if (label in PRESSED) button.dataset.sound = PRESSED[label];
 };
 
 /**
@@ -47,11 +50,11 @@ function transport(media, { onload, ontime = () => {} }) {
   const status = h("p", { role: "status" });
   const seek = h("input", { type: "range", min: "0", max: "0", step: "any", value: "0", "aria-label": "Position", disabled: true });
   const volume = h("input", { type: "range", min: "0", max: "1", step: "0.05", "aria-label": "Volume" });
-  const back = iconKey("skip-back", "Previous", () => (media.currentTime > 3 || at === 0 ? jump(0) : load(at - 1)));
-  const rewind = iconKey("rewind", `Back ${SKIP} seconds`, () => jump(media.currentTime - SKIP));
-  const toggle = iconKey("play", "Play", () => (media.paused ? start() : media.pause()), { class: "primary" });
-  const forward = iconKey("fast-forward", `Forward ${SKIP} seconds`, () => jump(media.currentTime + SKIP));
-  const next = iconKey("skip-forward", "Next", () => load(at + 1));
+  const back = iconKey("skip-back", "Previous", () => (media.currentTime > 3 || at === 0 ? jump(0) : load(at - 1)), { "data-sound": noun === "video" ? "change" : "key" });
+  const rewind = iconKey("rewind", `Back ${SKIP} seconds`, () => jump(media.currentTime - SKIP), { "data-sound": "rewind" });
+  const toggle = iconKey("play", "Play", () => (media.paused ? start() : media.pause()), { class: "primary", "data-sound": "resume" });
+  const forward = iconKey("fast-forward", `Forward ${SKIP} seconds`, () => jump(media.currentTime + SKIP), { "data-sound": "wind" });
+  const next = iconKey("skip-forward", "Next", () => load(at + 1), { "data-sound": noun === "video" ? "change" : "key" });
   const pace = key("1×", () => setSpeed((speed + 1) % SPEEDS.length), { "aria-label": "Speed 1×", title: "Speed" });
   const mute = iconButton("volume", "Mute", () => (media.muted = !media.muted));
 
@@ -141,7 +144,7 @@ function transport(media, { onload, ontime = () => {} }) {
     if (toggle.title !== (media.paused ? "Play" : "Pause")) swap(toggle, media.paused ? "play" : "pause", media.paused ? "Play" : "Pause");
   };
   for (const type of ["play", "pause"]) media.addEventListener(type, show);
-  media.addEventListener("ended", () => load(at + 1));
+  media.addEventListener("ended", () => (at === paths.length - 1 ? play("autostop") : load(at + 1)));
   for (const type of ["timeupdate", "durationchange", "seeked", "progress"]) media.addEventListener(type, draw);
   media.addEventListener("volumechange", () => {
     volume.value = media.muted ? 0 : media.volume;
@@ -242,7 +245,7 @@ function createPlayer() {
   const node = h(
     "div",
     { class: "player", role: "group", "aria-label": "Cassette player" },
-    h("header", {}, h("i", { class: "lamp", "aria-hidden": "true" }), name, small, iconButton("close", "Close the player", () => close())),
+    h("header", {}, h("i", { class: "lamp", "aria-hidden": "true" }), name, small, iconButton("close", "Close the player", () => close(), { "data-sound": "stop" })),
     walkman.bay,
     controls.scrub,
     controls.status,

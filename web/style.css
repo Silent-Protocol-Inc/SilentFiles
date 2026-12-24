@@ -268,7 +268,8 @@ label { font-weight: 600; }
 .gauge { overflow: hidden; height: .625rem; border-radius: 1px; background: #24332a; mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px); }
 .gauge i { display: block; height: 100%; transform: scaleX(0); transform-origin: left; background: var(--control); }
 .winder .details { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 0 .75rem; margin: .375rem 0 0; font: 500 .75rem/1.6 var(--mono); }
-.winder .details:empty { display: none; }
+/* Room for two lines from the start, so the deck does not grow when the speed is known */
+.winder .details { align-content: start; min-height: 2.4rem; }
 .winder .details [hidden] { display: none; }
 .winder .details div:not([hidden]) { display: flex; gap: .5rem; min-width: 0; }
 .winder .details .long { grid-column: 1 / -1; }

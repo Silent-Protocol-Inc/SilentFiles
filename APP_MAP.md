@@ -70,7 +70,9 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | Requests, paths, news between panes | `web/server.js` |
 | File types, icons | `web/files.js`, `web/pictures.js`, `web/icons.svg` |
 | Choices of the owner, themes | `web/settings.js`, theme values at the top of `web/style.css` |
-| Sounds, and the static of the television | `web/sound.js` |
+| When a sound plays, how loud, the static, the motors | `web/sound.js` |
+| The sounds themselves, computed as samples | `web/foley.js`, prepared by `web/foley-worker.js` |
+| Sound measurements; before and after on one page | `web/tests/foley.mjs`; `web/tests/sounds/page.mjs` |
 | The cassette: drawing, look by name, flight into a machine | `web/cassette.js`, `web/walkman.js#createCassette`, `#arrival` |
 | Flight into the screen, switching off | `web/door.js#dive`, `#switchOff` |
 

@@ -18,7 +18,7 @@ function whenReleased(run) {
 }
 
 export function popUp(anchor, name, ...content) {
-  const pop = h("div", { class: `pop ${name}`, popover: "auto", ontoggle: (event) => event.newState === "closed" && gone(pop) }, content);
+  const pop = h("div", { class: `pop ${name}`, popover: "auto", ontoggle: (event) => event.newState === "closed" && (play("shut"), gone(pop)) }, content);
   document.body.append(pop);
   play("menu");
   const focus = () => (pop.querySelector("[autofocus]") ?? pop.querySelector("input:checked, button, select"))?.focus();
@@ -116,7 +116,7 @@ export function ask({ title, text, before, field, content, action, danger, run, 
       error,
       h("div", { class: "buttons" }, !only && key("Cancel", () => dialog.close()), second, confirm),
     );
-    const dialog = h("dialog", { "aria-labelledby": "ask", onclose: () => (gone(dialog, undefined, 180), resolve(confirmed)) }, form);
+    const dialog = h("dialog", { "aria-labelledby": "ask", onclose: () => (play("shut"), gone(dialog, undefined, 180), resolve(confirmed)) }, form);
     document.body.append(dialog);
     dialog.showModal();
     play("menu");
@@ -131,8 +131,9 @@ export function ask({ title, text, before, field, content, action, danger, run, 
 }
 
 let toastTimer;
-export function toast(message, undo) {
-  play("done");
+/** `sound` is what goes with it: "done" unless it says that something went wrong or away. */
+export function toast(message, undo, sound = "done") {
+  play(sound);
   clearTimeout(toastTimer);
   for (const moving of toastArea.getAnimations()) moving.cancel();
   const close = () => {
@@ -144,8 +145,9 @@ export function toast(message, undo) {
     close();
     try {
       await undo();
+      play("restore");
     } catch (problem) {
-      toast(problem.message);
+      toast(problem.message, undefined, "error");
     }
   };
   toastArea.replaceChildren(h("p", {}, message), undo ? plain("Undo", undoNow) : "", iconButton("close", "Dismiss", close));

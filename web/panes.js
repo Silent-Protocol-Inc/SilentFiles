@@ -91,7 +91,7 @@ const paneOf = (view) => panes.find((pane) => pane.frame?.contentWindow === view
 
 /** Opens an address next to what is already open. */
 export function split(url) {
-  if (panes.length >= MOST) return toast("Four panes fit on the screen. Close one first.");
+  if (panes.length >= MOST) return toast("Four panes fit on the screen. Close one first.", undefined, "reject");
   const pane = framed(url);
   panes.push(pane);
   glide(arrange);
@@ -230,7 +230,7 @@ const down = divider("y", "Height of the panes");
  */
 export function openLive(view, path, onclose) {
   live?.close();
-  if (panes.length > MOST - 2) return void toast("Four panes fit on the screen. Close one first.");
+  if (panes.length > MOST - 2) return void toast("Four panes fit on the screen. Close one first.", undefined, "reject");
   const frame = h("iframe", { class: "page", sandbox: "allow-scripts allow-forms allow-modals", title: `Preview of ${nameOf(path)}` });
   const lines = h("div", { class: "log-lines", role: "log", "aria-label": "Console", tabindex: "0" });
   let id;

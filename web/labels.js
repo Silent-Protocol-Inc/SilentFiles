@@ -71,7 +71,7 @@ export function labelPanel(anchor, items, ondone) {
       await loadLabels();
       ondone();
     } catch (problem) {
-      toast(problem.message);
+      toast(problem.message, undefined, "error");
       return false;
     }
   }

@@ -252,7 +252,7 @@ function securityPart(now, draw) {
             toast("Done. New entries show the country.");
             draw();
           } catch (problem) {
-            toast(problem.message);
+            toast(problem.message, undefined, "error");
           } finally {
             button.removeAttribute("aria-busy");
           }
@@ -328,7 +328,7 @@ async function addPasskey(draw) {
     await postJson("/api/account/passkey/confirm", { ticket: setup.ticket, name, credential });
     toast("Passkey added. Use it the next time you sign in.");
   } catch (problem) {
-    toast(problem.message);
+    toast(problem.message, undefined, "error");
   }
   draw();
 }
