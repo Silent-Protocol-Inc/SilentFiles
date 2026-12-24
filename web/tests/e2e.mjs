@@ -645,6 +645,7 @@ async function walk(name, part) {
       };
       /** The whole picture is on the glass, in its own shape. */
       const whole = async (shape) => {
+        await page.waitForFunction(() => document.querySelectorAll(".plate").length === 1);
         const [inner, outer] = [await dialog.locator(".plate img").boundingBox(), await dialog.locator(".stage").boundingBox()];
         assert.ok(inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1, "the picture is cut off");
         assert.ok(Math.abs(inner.width / inner.height / shape - 1) < 0.02, "the picture is stretched");
@@ -706,6 +707,33 @@ async function walk(name, part) {
       await control("Eject");
       await gone();
       await page.waitForFunction(() => document.activeElement?.dataset.path?.endsWith("b tall.png"));
+
+      // On a phone held upright a wide picture turns and fills the screen. A swipe along it changes the picture.
+      await link("a wide.png").click();
+      await lit("a wide.png");
+      await settled();
+      await page.keyboard.press("f");
+      await page.waitForFunction(() => document.querySelector(".darkroom[data-full]:not([data-passing])"));
+      if (options.viewport.width < 720) {
+        const upright = await dialog.locator(".plate img").boundingBox();
+        assert.ok(upright.height > upright.width && upright.height > options.viewport.height * 0.95 && upright.width <= options.viewport.width, `it fills the screen: ${JSON.stringify(upright)}`);
+        await shot("slides-turned");
+        const middle = options.viewport.width / 2;
+        await page.mouse.move(middle, 300);
+        await page.mouse.down();
+        await page.mouse.move(middle, 200, { steps: 4 });
+        await page.mouse.up();
+        await lit("b tall.png");
+        await whole(500 / 2400);
+        await page.keyboard.press("ArrowLeft");
+        await lit("a wide.png");
+      } else await whole(4.8);
+      await page.keyboard.press("f");
+      await page.waitForFunction(() => document.querySelector(".darkroom:not([data-full], [data-passing])"));
+      await page.waitForTimeout(100);
+      await whole(4.8);
+      await page.keyboard.press("Escape");
+      await gone();
 
       // Closed on its way in, at several moments
       for (const wait of [80, 450, 800, 1100]) {

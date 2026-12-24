@@ -99,6 +99,7 @@ edge. The display shows the name, the place in the folder, the size and the zoom
 - **←** and **→**, the two keys on the viewer or a swipe change the slide.
 - **+**, **-**, the wheel, a pinch or a double-click zoom. Drag to move. **0** fits the picture to the glass.
 - **F** goes through the glass: nothing but the picture on the whole screen. The keys come back when you move.
+  On a phone held upright, a wide picture turns on its side to fill the screen.
 - **Eject**, or Escape, brings the slide back to its file.
 
 Press anywhere to skip the scene. In calm mode the viewer opens at once.

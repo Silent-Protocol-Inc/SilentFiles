@@ -14,6 +14,7 @@ const SECOND = 500; // The second press of a double-click comes within this time
 const RIM = 14; // The mount around the picture, in pixels
 const SEAT = 380; // One slide is taken out and the next has locked, in milliseconds.
 const DARK = 0.78;
+const PHONE = matchMedia("(pointer: coarse) and (max-width: 45rem)");
 const STANDBY = "Optical standby"; // On the display while no slide is in
 
 let clear; // Ends the way home of the slide before
@@ -42,20 +43,26 @@ export function openViewer(items, at, { download, home }) {
     let zoom = 1;
     let x = 0;
     let y = 0;
+    /** On a phone held upright, a wide picture in full screen lies on its side: it fills the screen, also with the turning of the phone locked. */
+    const isTurned = () => room.hasAttribute("data-full") && PHONE.matches && stage.clientHeight > stage.clientWidth && image.offsetWidth > image.offsetHeight;
+    /** Width and height of the picture as they lie on the screen */
+    const lying = () => (isTurned() ? [image.offsetHeight, image.offsetWidth] : [image.offsetWidth, image.offsetHeight]);
     const smallest = () => {
+      const [wide, high] = lying();
       const rim = room.hasAttribute("data-full") ? 0 : 2 * RIM + 8;
-      return Math.min(1, (stage.clientWidth - rim) / (image.offsetWidth || 1), (stage.clientHeight - rim) / (image.offsetHeight || 1));
+      return Math.min(1, (stage.clientWidth - rim) / (wide || 1), (stage.clientHeight - rim) / (high || 1));
     };
     const isFit = () => zoom <= smallest() * 1.001;
-    const placed = (left, top, scale) => `translate(-50%, -50%) translate(${left}px, ${top}px) scale(${scale})`;
+    const placed = (left, top, scale, angle) => `translate(-50%, -50%) translate(${left}px, ${top}px) rotate(${angle}deg) scale(${scale})`;
 
     function draw(glide) {
       const inside = (length, shown) => Math.max(0, (length * zoom - shown) / 2);
-      const [wide, high] = [inside(image.offsetWidth, stage.clientWidth), inside(image.offsetHeight, stage.clientHeight)];
+      const [width, height] = lying();
+      const [wide, high] = [inside(width, stage.clientWidth), inside(height, stage.clientHeight)];
       x = Math.min(wide, Math.max(-wide, x));
       y = Math.min(high, Math.max(-high, y));
       plate.style.transition = glide && !isCalm() ? "transform 180ms cubic-bezier(.2, .8, .2, 1)" : "none";
-      plate.style.transform = placed(x, y, zoom);
+      plate.style.transform = placed(x, y, zoom, isTurned() ? 90 : 0);
       const whole = isFit(); // Before the display changes, which may move the edge of the glass.
       percent.textContent = `${Math.round(zoom * 100)}%`;
       smaller.disabled = whole;
@@ -194,7 +201,9 @@ export function openViewer(items, at, { download, home }) {
     const lift = (event) => {
       if (!pointers.delete(event.pointerId) || !start?.single || event.type !== "pointerup") return;
       const moved = { x: event.clientX - start.x, y: event.clientY - start.y };
-      if (start.fit && Math.abs(moved.x) > SWIPE && Math.abs(moved.x) > 2 * Math.abs(moved.y)) return step(-Math.sign(moved.x));
+      // Along a picture that lies on its side, a swipe goes up and down.
+      const [along, across] = isTurned() && Math.abs(moved.y) > Math.abs(moved.x) ? [moved.y, moved.x] : [moved.x, moved.y];
+      if (start.fit && Math.abs(along) > SWIPE && Math.abs(along) > 2 * Math.abs(across)) return step(-Math.sign(along));
       if (event.pointerType !== "touch" || Math.hypot(moved.x, moved.y) > 10) return;
       // Touch browsers send no double click where they leave touches to the page.
       if (event.timeStamp - lastTap < 300) toggle({ x: event.clientX, y: event.clientY }), (lastTap = 0);
@@ -291,27 +300,31 @@ export function openViewer(items, at, { download, home }) {
       full = on;
       swap(whole, on ? "unfull" : "full", on ? "Leave full screen" : "Full screen");
       stir();
-      const fitted = isFit();
+      const was = isFit();
       const layouts = [false, true].map((clean) => {
         room.toggleAttribute("data-full", clean);
-        return { box: stage.getBoundingClientRect(), zoom: fitted && ready ? smallest() : zoom };
+        return { box: stage.getBoundingClientRect(), fit: ready ? smallest() : 1, turned: ready && isTurned() };
       });
+      // Turning over a part that was looked at closely would lose it, so the whole picture is shown.
+      const fitted = was || layouts[1].turned;
       if (!isCalm() && ready) {
         room.removeAttribute("data-full");
         room.setAttribute("data-passing", "");
         const [near, clean] = layouts;
-        if (fitted) plate.style.setProperty("--rim", `${RIM / near.zoom}px`);
+        if (fitted) plate.style.setProperty("--rim", `${RIM / near.fit}px`);
         const cover = Math.max(clean.box.width / near.box.width, clean.box.height / near.box.height) * 1.04;
         const middle = { width: near.box.width * cover, left: (clean.box.width - near.box.width * cover) / 2, top: (clean.box.height - near.box.height * cover) / 2 };
         const still = lens(near.box, middle);
         const [vx, vy] = [still.x - innerWidth / 2, still.y - innerHeight / 2];
         const eye = on ? growth(1, cover) : growth(cover, 1);
-        const sizes = on ? growth(near.zoom, clean.zoom) : growth(clean.zoom, near.zoom);
+        const sizes = growth(zoom, fitted ? (on ? clean : near).fit : zoom);
+        const angle = (part) => (clean.turned ? 90 * (on ? part : 1 - part) : 0);
+        const left = (part) => (fitted ? 1 - part : 1); // What remains of the shift
         const timing = { duration, fill: "both" };
         passing = [
           view.animate({ transform: eye.map((s) => `translate(${vx * (1 - s)}px, ${vy * (1 - s)}px) scale(${s})`) }, timing),
           // Seen from the eye, the picture only grows as far as it fits.
-          plate.animate({ transform: eye.map((s, i) => placed(x / s, y / s, sizes[i] / s)) }, timing),
+          plate.animate({ transform: eye.map((s, i) => placed((x * left(i / 40)) / s, (y * left(i / 40)) / s, sizes[i] / s, angle(i / 40))) }, timing),
           // Glass and mount stay behind.
           stage.lastChild.animate({ opacity: on ? [1, 0, 0] : [0, 0, 1] }, timing),
           plate.animate({ opacity: on ? [1, 1, 0] : [0, 1, 1] }, { ...timing, pseudoElement: "::before" }),
