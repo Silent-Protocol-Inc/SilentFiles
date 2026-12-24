@@ -200,7 +200,7 @@ label { font-weight: 600; }
 .tab a:focus-visible, .tab .icon:focus-visible { outline-offset: -4px; }
 .tab .icon { flex: none; width: 2.75rem; margin-right: -.5rem; }
 .tabs .add { flex: none; }
-.above { display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: none; margin: 0 0 -.5rem -.25rem; }
+.above { flex: none; display: flex; gap: .25rem; overflow-x: auto; scrollbar-width: none; margin: 0 0 -.5rem -.25rem; }
 .above[hidden] { display: none; }
 .above a { flex: none; display: flex; align-items: center; max-width: 14rem; min-height: 2.75rem; padding: 0 .25rem; color: var(--muted); font-weight: 600; text-decoration: none; }
 .above a::after { content: "/"; margin-left: .5rem; color: var(--field); }

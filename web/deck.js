@@ -154,14 +154,14 @@ export function createDeck({ title, name, from, to, batch, stop }) {
       for (const label in rows) delete rows[label];
       show({ Done: total && amount(total), Took: took !== undefined && duration(took / 1000), Files: files > 1 && `${files}`, Items: batch?.of > 1 && `${batch.at} of ${batch.of}` });
       // Long enough to read both paths, unless the next item is waiting. It stays while someone points at it.
-      const leave = () => (node.matches(":hover") ? setTimeout(leave, 1000) : gone(node, SINK));
+      const leave = () => (matchMedia("(hover: hover)").matches && node.matches(":hover") ? setTimeout(leave, 1000) : gone(node, SINK));
       // It lies over the list, so the next press elsewhere puts it away.
       const elsewhere = (event) => {
         if (node.isConnected && !node.contains(event.target)) gone(node, SINK);
         if (!node.isConnected) removeEventListener("pointerdown", elsewhere);
       };
       addEventListener("pointerdown", elsewhere);
-      setTimeout(leave, batch && batch.at < batch.of ? 700 : 6000);
+      setTimeout(leave, batch && batch.at < batch.of ? 700 : innerWidth < 720 ? 3500 : 6000); // On a phone it covers half the list.
     },
   };
 }
