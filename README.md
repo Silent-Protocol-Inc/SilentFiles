@@ -82,13 +82,13 @@ same test for every change and fails when a limit is passed.
 
 | | Measured |
 |---|---:|
-| Start | 119 ms |
-| List 1,000 files | 26 ms |
-| Search 10,000 files | 151 ms |
-| Upload | 165 MB/s |
-| Download | 413 MB/s |
-| 200 clients at once | 802 requests/s |
-| Memory after that | 25 MB |
+| Start | 55 ms |
+| List 1,000 files | 14 ms |
+| Search 10,000 files | 133 ms |
+| Upload | 190 MB/s |
+| Download | 358 MB/s |
+| 200 clients at once | 755 requests/s |
+| Memory after that | 27 MB |
 
 Every button also has to answer within 500 ms, on a phone and on a desktop screen. `web/tests/press.mjs` presses them all.
 

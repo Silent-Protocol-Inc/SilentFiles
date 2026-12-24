@@ -57,7 +57,7 @@ if (!cfg.baseUrl) {
 let chromium;
 for (const m of ["playwright", "@playwright/test", "playwright-core"]) {
   try {
-    ({ chromium } = await import(m));
+    ({ [process.env.ENGINE ?? "chromium"]: chromium } = await import(m));
     break;
   } catch {}
 }
