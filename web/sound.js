@@ -6,9 +6,9 @@ import { onSettings, setting } from "./settings.js";
 const LEVELS = { off: 0, quiet: 0.25, normal: 0.6, loud: 1 };
 const UNDER_MUSIC = 0.35; // What is left of all sounds while music or a film plays
 const MOST = 8; // Sounds at the same time
-const FAINT = new Set(["over", "turn", "slot", "pick", "channel", "pull", "push", "charmSwing"]); // Left out first when it gets crowded
+const FAINT = new Set(["over", "turn", "slot", "pick", "channel", "pull", "push", "charmSwing", "micro"]); // Left out first when it gets crowded
 /** The same sound again within this many seconds is left out. */
-const PAUSES = { error: 0.4, channel: 0.12, turn: 0.045, glitch: 0.6 };
+const PAUSES = { error: 0.4, turn: 0.045, glitch: 0.6, pull: 0.07, push: 0.07 };
 
 let context;
 let out;
@@ -89,7 +89,7 @@ function balance() {
   air();
 }
 
-/** While `player` plays, everything else steps back and the static is silent. */
+/** While `player` plays, everything else steps back, the static too. */
 export function hushFor(player) {
   const listen = () => (player.paused || player.ended ? playing.delete(player) : playing.add(player), balance());
   for (const type of ["play", "pause", "ended", "emptied"]) player.addEventListener(type, listen);
@@ -166,7 +166,7 @@ function loop(name, level, rate = 1) {
 let loudness = 0;
 let tube;
 function air() {
-  const level = ready() && setting("static") && !["off", "standby"].includes(setting("signal")) && !playing.size ? loudness : 0;
+  const level = hasStatic() ? loudness : 0;
   if (!level) {
     if (context) tube?.stop(0.12);
     tube = undefined;
@@ -177,6 +177,29 @@ function air() {
 export function television(level) {
   loudness = level;
   air();
+}
+
+const hasStatic = () => ready() && setting("static") && !["off", "standby"].includes(setting("signal"));
+
+/**
+ * Static for a change of the picture, called together with it. Whoever leafs through files fast hears less and less of it:
+ * a burst ends the one before, follows it after a pause at the earliest, and is quieter when many come in a row.
+ */
+let last = { at: -9, row: 0, end() {} };
+export function burst(name, level = 1) {
+  if (!hasStatic() || "diving" in document.documentElement.dataset) return; // The flight into the screen has its own.
+  const at = context.currentTime;
+  const gap = at - last.at;
+  // Something that was only pointed at never keeps a larger event silent.
+  if (gap < (name === "micro" ? 0.28 : 0.12) && (name === "micro" || last.name !== "micro")) return;
+  const row = gap < 1.1 ? last.row + 1 : 0;
+  last.end();
+  last = { name, at, row, end: play(name, 0, level * Math.max(0.4, 1 - row * 0.15)) };
+}
+/** Interference while a picture is on its way. Returns what ends it. */
+export function searching() {
+  const voice = hasStatic() && loop("seekRun", 1);
+  return () => voice && voice.stop(0.05);
 }
 
 // Motors of the tape deck. However much work runs, one motor is heard: that of the newest.
@@ -298,7 +321,7 @@ function byHand({ type, screenX, screenY }) {
 // The choice under the pointer or the keyboard focus. Rows of files count as one.
 let over;
 let ticking = 0; // When the pointer last came to something else
-let slid = 0; // When a cassette or the rack last moved
+let slid = 0; // When the rack last scrolled
 function point(target, hand) {
   const node = target.closest?.(`tr[data-path], .tape, ${CHOICE}`);
   if (node === over) return;
@@ -314,7 +337,6 @@ const slide = (tape, hand) => {
   pulled = tape;
   // Scrolling runs the rack past the pointer. That has its own sound, below.
   if (hand && performance.now() - slid > 70) play(tape ? "pull" : "push");
-  slid = performance.now();
 };
 const reach = (event) => {
   const hand = byHand(event);

@@ -10,7 +10,7 @@ touched and no signal changes, there is silence.
 - **One cause, one sound.** A control with a sound of its own never adds the common click.
 - **The picture leads.** Sounds of a scene hang on the clock of its animations (`cue` in `web/dom.js`), not on a separate timer.
 - **Silence is the default.** Things in the air, history that updates by itself, meters, idle machines and a resting pointer make no sound.
-- **Music first.** While music or a film plays, all other sounds drop to a third and the static stops. No sound ever pauses the music.
+- **Music first.** While music or a film plays, all other sounds drop to a third, the static too. No sound ever pauses the music.
 - **Never a crowd.** Eight sounds at most, one motor at most, and a repeated sound waits its turn.
 
 ## Machines
@@ -18,7 +18,7 @@ touched and no signal changes, there is silence.
 | Machine | Material | What is heard |
 |---|---|---|
 | Video recorder (sign-in) | Heavy tape, flap, gears | The tape leaves the pile, goes in, the flap falls, the tape is threaded. With a wrong password it is pushed back. |
-| Television | Tube, relay, coil; raised buttons, rotary knob | Static while there is no signal, on the sign-in page. A short click of it when the picture changes because of a press. Nothing when an item is only pointed at. |
+| Television | Tube, relay, coil; raised buttons, rotary knob | Static, its own kind for each event. See below. |
 | Cassette player | Thin hollow plastic, small springs | The cassette lands, the door shuts, the play key goes down. The flight is silent. |
 | Keychain charm | Strap, ring, links, small cassette | It appears, swings out with a contact at each turn, then hangs in silence. |
 | Tape deck (work on files) | Two bays, a motor for each kind of work | Engages, runs, ends. |
@@ -27,6 +27,27 @@ touched and no signal changes, there is silence.
 
 The sign-in scene is the same on phones and computers. Only the distances differ, so its sound is the same too. On phones there is no
 television among the files, so no picture changes are heard there.
+
+## Static of the television
+
+Static is the voice of the set. It comes with every change of the picture, starts with it and fades as fast as the picture stops
+tearing. The bigger the event, the more of it. There is no endless hiss in front of the files.
+
+| Event | Sound | Weight |
+|---|---|---|
+| Pointing at a file | `micro` | A breath |
+| Opening a folder or file | `preview` | Soft |
+| The item keys of the set | `channel` | Clear |
+| A picture is on its way for more than 0.35 seconds | `seekRun`, then `signal` | Quiet, then clear |
+| A damaged file, or one that can't be shown | `broken` | Unstable |
+| No signal yet, on the sign-in page | `static` | Steady, soft |
+| Passkey or code wanted; wrong password | `ask`; `denied` | Soft; unstable |
+| Switching on, at sign-in or in the settings | `dive`, `warm` | Strong |
+| Switching off, at sign-out or in the settings | `dark` | Strong |
+
+A burst ends the one before it. While browsing fast, `micro` comes at most every 0.28 seconds, and each burst in a row is quieter,
+down to 40%. The switch "Static of the television" in the settings turns off all of it except switching on and off. The picture
+settings Clean and Switched off do the same.
 
 ## Change a sound
 
@@ -111,15 +132,21 @@ Earlier sounds stay in `web/tests/sounds/original.js` and `first.js`, so any of 
 
 | Sound | Heard when | Made of | Length | Peak | Takes |
 |---|---|---|---|---|---|
-| `dive` | Into the screen | charge, friction, coil, relay, static, mains hum | 1.60 s | 0.36 | 1 |
-| `dark` | The tube switches off | relay, coil, static, charge | 0.80 s | 0.34 | 1 |
-| `warm` | The television is switched on in the settings | relay, coil, mains hum, charge, static | 1.50 s | 0.34 | 1 |
-| `channel` | Another picture | relay, static | 0.13 s | 0.10 | 5 |
-| `signal` | A picture that took a while | static, mains hum, relay | 0.36 s | 0.13 | 3 |
-| `glitch` | A preview fails | mains hum, static | 0.24 s | 0.10 | 3 |
+| `dive` | Into the screen, and the tube switches on | charge, friction, coil, relay, static, tearing static, mains hum | 1.60 s | 0.36 | 1 |
+| `dark` | The tube switches off | relay, coil, tearing static, static, charge | 0.80 s | 0.34 | 1 |
+| `warm` | The television is switched on in the settings | relay, coil, mains hum, charge, tearing static, static | 1.50 s | 0.34 | 1 |
+| `micro` | The picture follows the pointer or the arrow keys | tearing static | 0.17 s | 0.03 | 8 |
+| `preview` | A folder or file is opened and its picture comes up | tearing static, mains hum | 0.27 s | 0.07 | 6 |
+| `channel` | The two item keys of the television | relay, tearing static, mains hum | 0.31 s | 0.13 | 7 |
+| `signal` | A picture that took a while is found | tearing static, mains hum, relay | 0.36 s | 0.12 | 5 |
+| `seekRun` | A picture is on its way, after 0.35 seconds | static, mains hum, tearing static | runs on | 0.04 | 1 |
+| `broken` | A damaged file, or one the browser can't show | mains hum, tearing static, relay | 0.60 s | 0.13 | 5 |
+| `ask` | Sign-in: the set asks for a passkey or a code | tearing static, charge, relay | 0.30 s | 0.08 | 3 |
+| `denied` | Sign-in: the red card after a wrong password | relay, tearing static, mains hum | 0.42 s | 0.12 | 3 |
+| `glitch` | The item is out of reach, the old picture stays | mains hum, static | 0.24 s | 0.10 | 3 |
 | `panel` | Raised buttons of the television | keycap, cabinet, steel catch | 0.12 s | 0.25 | 5 |
 | `tune` | The volume knob | steel catch, hollow plastic shell | 0.16 s | 0.24 | 4 |
-| `static` | The set on the sign-in page, without a signal | static, mains hum | runs on | 0.05 | 1 |
+| `static` | No signal yet, on the sign-in page | static, mains hum | runs on | 0.05 | 1 |
 
 ### Work on files
 

@@ -240,7 +240,7 @@ export async function code(text) {
   return pen.canvas;
 }
 
-/** `item` is a listing entry with its `path`; a folder can bring its `entries`. */
+/** `item` is a listing entry with its `path`; a folder can bring its `entries`. The picture has `broken` when the file couldn't be read as what it says it is. */
 export async function draw(item, { fileUrl, load }) {
   await ready;
   if (item.dir) {
@@ -249,6 +249,7 @@ export async function draw(item, { fileUrl, load }) {
     return shelf(entries.toSorted((a, b) => b.dir - a.dir).filter((entry) => item.path || entry.name !== ".trash"));
   }
   const kind = kindOf(item.name);
+  let broken = false;
   try {
     if (kind === "image" && item.size < 20e6) {
       const image = Object.assign(new Image(), { src: fileUrl(item.path) });
@@ -273,7 +274,7 @@ export async function draw(item, { fileUrl, load }) {
       if (response.ok && text.trim() && !text.includes("\0")) return lines(text);
     }
   } catch {
-    // The file cannot be shown, so its type is.
+    broken = true; // The file cannot be shown, so its type is.
   }
-  return kind === "audio" ? cassette(item) : emblem(item.name);
+  return Object.assign(kind === "audio" ? cassette(item) : emblem(item.name), { broken });
 }

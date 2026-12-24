@@ -3,7 +3,7 @@
 import { gone, h, icon, iconButton, iconKey, isCalm, key } from "./dom.js";
 import { opened } from "./rack.js";
 import { call, fileUrl, nameOf } from "./server.js";
-import { hushFor, play } from "./sound.js";
+import { burst, hushFor, play } from "./sound.js";
 import { createKeychain } from "./keychain.js";
 import { createWalkman } from "./walkman.js";
 
@@ -160,7 +160,9 @@ function transport(media, { onload, ontime = () => {} }) {
       () => `This browser can't play this kind of ${noun}. Download it to open it.`,
       (problem) => (problem.status === 404 ? "This file is no longer here. It may have been moved or deleted." : problem.message),
     );
-    if (path === paths[at]) status.textContent = reason;
+    if (path !== paths[at]) return;
+    status.textContent = reason;
+    if (noun === "video") burst("broken");
   });
   seek.addEventListener("input", () => {
     dragging = true;

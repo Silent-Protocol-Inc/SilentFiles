@@ -3,7 +3,7 @@
 import { signInForm } from "./account.js";
 import { cue, h, icon, isCalm, canTransition, transition } from "./dom.js";
 import * as programs from "./programs.js";
-import { play } from "./sound.js";
+import { burst, play } from "./sound.js";
 
 const EASE = "cubic-bezier(.16, 1, .3, 1)";
 const FALL = "cubic-bezier(.5, 0, .9, .6)";
@@ -17,12 +17,12 @@ export function createDoor({ glass, cabinet, tube, known, enter }) {
   const set = h("div", { class: "case" }, glass, h("div", { class: "base", "aria-hidden": "true" }, h("i", { class: "vent" }), h("i", { class: "power" })));
 
   let asked = 0; // Only the newest picture is shown, whichever is ready first.
-  const show = async (picture, how = "show") => {
+  const show = async (picture, sound, how = "show") => {
     const turn = ++asked;
     const ready = await picture;
     if (turn !== asked || !node.isConnected) return;
-    if (how === "show" && turn > 1) play("channel");
     tube[how](ready);
+    if (how === "show" && turn > 1) burst(sound);
   };
 
   let out = false;
@@ -96,16 +96,16 @@ export function createDoor({ glass, cabinet, tube, known, enter }) {
     checking: () => slide(true),
     refused({ stay = false } = {}) {
       if (!stay) slide(false, "vhsBack");
-      void show(programs.testCard(true));
+      void show(programs.testCard(true), "denied");
     },
-    waitForPasskey: () => void show(programs.passkey()),
-    showCode: (code, how) => void show(programs.code(code), how),
+    waitForPasskey: () => void show(programs.passkey(), "ask"),
+    showCode: (code, how) => void show(programs.code(code), "ask", how),
     /** The next step comes in from the right, the one before from the left. The machine grows or shrinks to its form. */
     step(build, forward) {
       const moving = [set, name];
       const tops = moving.map((part) => part.getBoundingClientRect().top);
       build();
-      if (!forward) slide(false), void show(programs.testCard());
+      if (!forward) slide(false), void show(programs.testCard(), "channel");
       if (isCalm()) return;
       moving.forEach((part, i) => {
         const by = tops[i] - part.getBoundingClientRect().top;

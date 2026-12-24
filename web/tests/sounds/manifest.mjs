@@ -2,14 +2,14 @@
 import { RATE, loops, names, render, takesOf } from "../../foley.js";
 import { GROUPS } from "./about.js";
 
-const MADE = { cap: "keycap", shell: "hollow plastic shell", cartridge: "video tape", case: "cabinet", steel: "steel catch", relay: "relay", spring: "spring", chain: "chain", magnet: "coil", rub: "friction", motor: "motor", mains: "mains hum", snow: "static", charge: "charge" };
+const MADE = { cap: "keycap", shell: "hollow plastic shell", cartridge: "video tape", case: "cabinet", steel: "steel catch", relay: "relay", spring: "spring", chain: "chain", magnet: "coil", rub: "friction", motor: "motor", mains: "mains hum", snow: "static", burst: "tearing static", charge: "charge" };
 const source = await Deno.readTextFile(new URL("../../foley.js", import.meta.url));
 /** Everything an entry of foley.js strikes, rubs or turns, in the order of the text */
 function madeOf(name) {
   const from = source.search(new RegExp(`^  ${name}: `, "m"));
   const next = source.slice(from + 3).search(/^  (\w+: |\/\*\*|\/\/)|^};/m);
   const text = source.slice(from, from + 3 + next).replaceAll("clunk(", 'lever t.strike(0, "shell") t.strike(0, "case") t.strike(0, "steel")').replaceAll("reel(", "t.motor(").replace(/hiss: \S+/, "t.snow(").replace(/flap: \S+/, '"shell"');
-  return [...new Set([...text.matchAll(/"(\w+)"|t\.(rub|motor|mains|snow|charge)\(/g)].map(([, body, way]) => MADE[body ?? way]).filter(Boolean))].join(", ");
+  return [...new Set([...text.matchAll(/"(\w+)"|t\.(rub|motor|mains|snow|burst|charge)\(/g)].map(([, body, way]) => MADE[body ?? way]).filter(Boolean))].join(", ");
 }
 let table = "";
 for (const [group, sounds] of Object.entries(GROUPS)) {
