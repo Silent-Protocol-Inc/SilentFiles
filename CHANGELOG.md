@@ -8,7 +8,8 @@ The first version.
 
 - **Files**: upload, download, copy, move, rename, duplicate, trash with undo. Four views, sorting, groups, filters, hidden
   files, tabs, colors, flags and tags. Select mode, right-click menus and shortcuts.
-- **Uploads** of files and whole folders, which go on after a broken connection. The finished cassette is put into its
+- **Uploads** of files and whole folders, by a key or dragged from the device onto the page or onto one folder. They go on
+  after a broken connection. The finished cassette is put into its
   place in the list.
 - **Search** in names and inside text files, in all files or one folder.
 - **Share links** to a file or folder, with an end date.
@@ -22,6 +23,8 @@ The first version.
 - **Security**: two-step sign-in, passkeys, signed-in devices, access log, activity log.
 - **Television** in five sizes, chosen by the screen or by you, and five models: Classic, Walnut, Studio, Space age and
   See-through.
+- **Standby picture**: after a minute without anybody, the television shows the logo and a retro desktop with the time and
+  the date.
 - **Archive machine** around the files, in the shell of the television: a display with the connection, tabs as index
   dividers, a slot for every record, and a display that counts records, selection and size.
 - **Looks**: five themes, sounds computed in the browser without recordings, and a calm mode with less movement.

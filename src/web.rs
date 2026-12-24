@@ -602,6 +602,8 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("pictures.js", "text/javascript", include_bytes!("../web/pictures.js")),
     ("deck.js", "text/javascript", include_bytes!("../web/deck.js")),
     ("rope.js", "text/javascript", include_bytes!("../web/rope.js")),
+    ("idle.js", "text/javascript", include_bytes!("../web/idle.js")),
+    ("landing.js", "text/javascript", include_bytes!("../web/landing.js")),
     ("shelve.js", "text/javascript", include_bytes!("../web/shelve.js")),
     ("vcr.js", "text/javascript", include_bytes!("../web/vcr.js")),
     ("knob.js", "text/javascript", include_bytes!("../web/knob.js")),

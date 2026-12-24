@@ -177,8 +177,8 @@ export async function fromDrop(items) {
     for (let some; (some = await ask((done, failed) => reader.readEntries(done, failed))).length; ) for (const inner of some) await walk(inner, `${path}/${inner.name}`);
   }
   for (const { entry, file } of dropped) {
-    if (entry) await walk(entry, entry.name);
-    else if (file) found.push({ path: file.name, file });
+    if (file && !entry?.isDirectory) found.push({ path: file.name, file });
+    else if (entry) await walk(entry, entry.name);
   }
   return found;
 }

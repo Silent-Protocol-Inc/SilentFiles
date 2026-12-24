@@ -141,7 +141,14 @@ impl Storage {
 
     pub fn list(&self, path: &str) -> io::Result<Listing> {
         let path = self.clean(path)?;
-        let meta = self.root.metadata(or_root(&path))?;
+        let meta = match self.root.metadata(or_root(&path)) {
+            // The trash is made with the first deletion. Until then it is empty.
+            Err(e) if path == TRASH && e.kind() == ErrorKind::NotFound => {
+                let entry = Entry::new(TRASH.into(), &self.root.metadata(or_root(""))?);
+                return Ok(Listing { entry, entries: Some(Vec::new()) });
+            }
+            meta => meta?,
+        };
         let entry = Entry::new(name_of(&path).into(), &meta);
         if !entry.dir {
             return Ok(Listing { entry, entries: None });
@@ -871,6 +878,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let storage = Arc::new(Storage::open(folder.path()).unwrap());
         storage.create_folder("a").unwrap();
+        assert_eq!(storage.list(TRASH).unwrap().entries.unwrap().len(), 0, "empty before the first deletion");
         assert!(storage.rename("a", TRASH).is_err());
         assert!(storage.upload(TRASH).is_err());
     }

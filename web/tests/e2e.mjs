@@ -772,6 +772,133 @@ async function walk(name, part) {
       await fits("clone");
     },
 
+    async idle() {
+      // A minute without anybody: the television shows the logo and the time, and its picture again at the first move
+      await page.addInitScript(() => {
+        const real = window.setTimeout;
+        const now = performance.now.bind(performance);
+        window.setTimeout = (run, time, ...rest) => real(run, time > 5000 ? 1500 : time, ...rest);
+        window.skipped = 0;
+        performance.now = () => now() + window.skipped;
+        const draw = CanvasRenderingContext2D.prototype.fillText;
+        window.written = [];
+        CanvasRenderingContext2D.prototype.fillText = function (text, ...at) {
+          window.written.push(text);
+          return draw.call(this, text, ...at);
+        };
+      });
+      await writeFile(`${server.folder}/idle.txt`, "Nobody is here");
+      await page.reload();
+      await link("idle.txt").waitFor();
+      await page.mouse.move(700, 300);
+      const clocks = () => page.evaluate(() => window.written.filter((text) => text === "SilentFiles").length);
+      assert.equal(await clocks(), 0);
+      await page.waitForTimeout(700);
+      await shot("idle-before");
+      await page.evaluate(() => (window.skipped = 60000));
+      if (!(await page.locator(".glass").isVisible())) {
+        await page.waitForTimeout(2500);
+        return assert.equal(await clocks(), 0); // It has no television next to the files.
+      }
+      await page.waitForFunction(() => window.written.includes("SilentFiles"));
+      await page.waitForTimeout(700);
+      await shot("idle-logo");
+      await page.waitForFunction(() => window.written.includes("Trash"));
+      await page.waitForTimeout(700);
+      await shot("idle-desktop");
+      await page.locator(".glass").screenshot({ path: `${process.env.SHOTS ?? server.outside}/${name}-idle-glass.png` });
+      const time = await page.evaluate(() => new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(new Date()).slice(0, 2));
+      assert.ok(await page.evaluate((time) => window.written.some((text) => text.startsWith(time)), time));
+      await page.mouse.move(720, 320);
+      await page.waitForTimeout(700);
+      await shot("idle-after");
+      const shown = await clocks();
+      await page.waitForTimeout(1800);
+      assert.equal(await clocks(), shown);
+    },
+
+    async drop() {
+      // Files and folders dragged in from the device, the way the browser gets them from the system
+      const device = `${server.outside}/device`;
+      await mkdir(`${device}/Album/one`, { recursive: true });
+      await Promise.all([writeFile(`${device}/Album/one/song.txt`, "la"), writeFile(`${device}/dropped.txt`, "from the desk"), mkdir(`${server.folder}/Landing`, { recursive: true })]);
+      await page.reload();
+      await link("Landing").waitFor();
+      const sign = page.locator(".landing");
+      const middle = async (node) => {
+        const { x, y, width, height } = await node.boundingBox();
+        return { x: Math.round(x + width / 2), y: Math.round(y + height / 2) };
+      };
+      const real = page.context().browser().browserType().name() === "chromium";
+      const cdp = real && (await page.context().newCDPSession(page));
+      /** Chromium takes true paths, folders too. Elsewhere the page gets the same events with a file made in it. */
+      const drag = async (type, node, files) => {
+        const at = await middle(node);
+        if (real) {
+          // The first move onto something else only enters it; a hand that rests goes on telling the page.
+          for (let times = type === "dragOver" ? 2 : 1; times; times--) await cdp.send("Input.dispatchDragEvent", { type, ...at, data: { items: [], files, dragOperationsMask: 1 } });
+          return;
+        }
+        await page.evaluate(([type, { x, y }, name]) => {
+          const dataTransfer = new DataTransfer();
+          dataTransfer.items.add(new File(["from the desk"], name));
+          document.elementFromPoint(x, y).dispatchEvent(new DragEvent(type.toLowerCase(), { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer }));
+        }, [type, at, nameOf(files[0])]);
+      };
+      const nameOf = (path) => path.split("/").pop();
+      const heading = page.getByRole("heading", { name: "Files", exact: true });
+      const one = [`${device}/dropped.txt`];
+      // Over the page, then over a folder, then out of the window again
+      await drag("dragEnter", heading, one);
+      await drag("dragOver", heading, one);
+      await sign.getByText("into Files").waitFor();
+      await page.waitForTimeout(350);
+      await shot("drop-page");
+      await drag("dragOver", link("Landing"), one);
+      await sign.getByText("into Landing").waitFor();
+      assert.equal(await page.locator("[data-drop]").count(), 1);
+      await shot("drop-folder");
+      if (real) await cdp.send("Input.dispatchDragEvent", { type: "dragCancel", x: 0, y: 0, data: { items: [], files: one, dragOperationsMask: 1 } });
+      else await page.evaluate(() => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File([""], "x"));
+        document.body.dispatchEvent(new DragEvent("dragleave", { bubbles: true, dataTransfer }));
+      });
+      await sign.waitFor({ state: "detached" });
+      assert.equal(await page.locator("[data-drop]").count(), 0);
+      // Let go over the folder: it goes in there
+      const all = real ? [...one, `${device}/Album`] : one;
+      await drag("dragEnter", link("Landing"), all);
+      await drag("dragOver", link("Landing"), all);
+      await drag("drop", link("Landing"), all);
+      await page.getByText(/^Uploaded /).first().waitFor();
+      await sign.waitFor({ state: "detached" });
+      assert.equal(await readFile(`${server.folder}/Landing/dropped.txt`, "utf8"), "from the desk");
+      if (real) assert.equal(await readFile(`${server.folder}/Landing/Album/one/song.txt`, "utf8"), "la");
+      await assert.rejects(readFile(`${server.folder}/dropped.txt`));
+      await clear();
+      // Let go over the page: it goes into the folder that is open, and shows in the list
+      await drag("dragEnter", heading, one);
+      await drag("dragOver", heading, one);
+      await drag("drop", heading, one);
+      await link("dropped.txt").waitFor();
+      await clear();
+      // The trash refuses, and says why
+      await page.getByRole("link", { name: "Trash", exact: true }).first().click();
+      const trash = page.getByRole("heading", { name: "Trash", exact: true });
+      await trash.waitFor();
+      await page.getByText("The trash is empty.").waitFor();
+      await drag("dragEnter", trash, one);
+      await drag("dragOver", trash, one);
+      await sign.getByText("The trash takes no new files").waitFor();
+      for (let i = 0; i < 6; i++) await drag("dragOver", trash, one), await page.waitForTimeout(80); // A hand that rests
+      assert.equal(await sign.evaluate((node) => getComputedStyle(node).opacity), "1");
+      await shot("drop-refused");
+      if (real) await cdp.detach();
+      await page.locator(".above").getByRole("link", { name: "Files" }).click();
+      await heading.waitFor();
+    },
+
     async bring() {
       // A whole folder from the device, twice: the second gets a number
       const trip = `${server.outside}/device/Trip`;
@@ -1278,7 +1405,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "read", "share"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

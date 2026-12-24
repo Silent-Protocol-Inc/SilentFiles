@@ -26,6 +26,8 @@ import { createTube } from "./tube.js";
 import { turnable } from "./knob.js";
 import { createSlot } from "./vcr.js";
 import { createDoor, dive, switchOff } from "./door.js";
+import { createIdle, watchActions } from "./idle.js";
+import { createLanding } from "./landing.js";
 import { ask, openMenu, popUp, route, toast } from "./ui.js";
 import { share, sharesSheet } from "./shares.js";
 import { fromDrop, fromPicker, isUploading, upload } from "./upload.js";
@@ -316,7 +318,8 @@ async function showPage(name, direction) {
   if (shell) return;
   tuned = undefined;
   onScreen = {};
-  tube.show(await programs.testCard());
+  idle.stir();
+  tube.show((program = await programs.testCard()));
   burst("preview");
   readout("Test card", `SilentFiles ${app.dataset.version}`, "");
 }
@@ -378,6 +381,16 @@ function crumbs(path) {
 
 const screen = h("canvas", { "aria-hidden": "true" });
 const tube = createTube(screen);
+let program; // What the glass shows, or showed before the set was left alone
+const idle = createIdle({
+  may: () => Boolean(glass.offsetWidth && program && app.querySelector(".desk")) && setting("signal") !== "standby",
+  change(clock) {
+    tube.show(clock ?? program);
+    burst(clock ? "micro" : "preview", { minor: true, level: 0.55 });
+  },
+  update: (clock) => tube.update(clock),
+});
+watchActions(() => (shell || window.silentfiles)?.stir());
 const label = h("strong");
 const facts = h("span");
 const counter = h("span", { class: "counter" });
@@ -494,11 +507,13 @@ async function display(item, position, how) {
     const picture = await programs.draw(item, { fileUrl, load });
     if (displayed !== item) return;
     settle();
+    program = picture;
     const kind = item.dir ? "folder" : kindOf(item.name).replace("code", "text");
     const { path, kind: before } = onScreen;
     onScreen = { path: item.path, kind };
     // The same item with news from the server is still the same channel.
-    if (path === item.path) return tube.update(picture);
+    if (path === item.path) return idle.isResting() || tube.update(picture);
+    if (idle.isResting()) return idle.stir(); // Brings the new picture.
     tube.show(picture);
     const minor = how === "micro";
     const sound = picture.broken ? "broken" : found ? "signal" : how === "channel" ? how : kind === "file" ? "unsupported" : kind === before ? "micro" : "preview";
@@ -672,7 +687,7 @@ function folderSheet(path, entries, back) {
       if (visible.length) return "Nothing here matches these filters.";
       if (all.length) return ["Everything here is hidden.", key("Show hidden files", () => choose({ hidden: true }))];
       if (found) return reading ? "No name matches so far." : `“${search.value.trim()}” is in no name and in no text file here.`;
-      return trashed ? "The trash is empty." : "Nothing here yet. Drop files on this page, or press Upload.";
+      return trashed ? "The trash is empty." : "Nothing here yet. Drag files here from your device, or press Upload.";
     };
     body.replaceChildren(
       ...(active.length ? [activeFilters(active, shown.length, visible.length)] : []),
@@ -1569,19 +1584,46 @@ async function bring(folder, items) {
 }
 
 const canDrop = () => app.querySelector(".search") && !inTrash(here.path) && here.path !== SERVERS;
+// Files from the device go into the folder under the pointer, or into the one that is open
+
+const landing = createLanding();
+let ours = false; // A picture of the page itself also counts as a file for the browser.
+addEventListener("dragstart", () => (ours = true), true);
+addEventListener("dragend", () => (ours = false), true);
+const hasFiles = (event) => event.dataTransfer.types.includes("Files");
+const refusal = () => (inTrash(here.path) ? "The trash takes no new files" : here.path === SERVERS ? "Open a server first" : "Open a folder first");
+let gone;
+function dragEnds() {
+  unmark();
+  landing.hide();
+}
 addEventListener("dragover", (event) => {
-  if (!event.dataTransfer.types.includes("Files")) return;
-  event.preventDefault();
-  document.body.classList.toggle("dropping", Boolean(canDrop()));
+  if (!hasFiles(event)) return;
+  event.preventDefault(); // Otherwise the browser would leave the page and open the file.
+  clearTimeout(gone);
+  gone = setTimeout(dragEnds, 3000); // Some browsers say nothing when a drag is called off. A resting hand is reported all the time.
+  const target = ours ? undefined : folderUnder(event);
+  event.dataTransfer.dropEffect = target ? "copy" : "none";
+  if (!target?.node.hasAttribute("data-drop")) unmark(), target?.node.setAttribute("data-drop", "");
+  const desk = app.querySelector(".desk");
+  if (desk && !ours) landing.show(desk, { into: target && titleOf(target.path), refusal: target ? undefined : refusal(), count: [...event.dataTransfer.items].filter((item) => item.kind === "file").length });
 });
-addEventListener("dragleave", (event) => event.relatedTarget ?? document.body.classList.remove("dropping"));
+// Out of the window, or called off, when nothing says any more what was dragged. Safari also says this on the way from one
+// part of the page to the next; the next move follows at once.
+addEventListener("dragleave", (event) => {
+  if (event.relatedTarget) return;
+  clearTimeout(gone);
+  gone = setTimeout(dragEnds, 150);
+});
 addEventListener("drop", (event) => {
-  if (!event.dataTransfer.types.includes("Files")) return;
+  if (!hasFiles(event)) return;
   event.preventDefault();
-  document.body.classList.remove("dropping");
-  if (!canDrop()) return;
-  const folder = here.path;
-  fromDrop(event.dataTransfer.items).then((items) => bring(folder, items), () => toast("The browser couldn't read what you dropped. Use Upload instead."));
+  clearTimeout(gone);
+  const target = ours ? undefined : folderUnder(event);
+  if (!target) return dragEnds();
+  unmark();
+  landing.take();
+  fromDrop(event.dataTransfer.items).then((items) => bring(target.path, items), () => toast("The browser couldn't read what you dropped. Use Upload instead."));
 });
 
 // Rows can be dragged onto folders, also into another pane
@@ -1613,7 +1655,6 @@ addEventListener("dragover", (event) => {
   event.dataTransfer.dropEffect = copies(event) ? "copy" : "move";
   target.node.setAttribute("data-drop", "");
 });
-addEventListener("dragleave", (event) => event.relatedTarget ?? unmark());
 addEventListener("drop", async (event) => {
   unmark();
   const paths = event.dataTransfer.types.includes(ROWS) && JSON.parse(event.dataTransfer.getData(ROWS));
@@ -1663,6 +1704,8 @@ function showSignIn(known) {
   onScreen = {};
   glass.removeAttribute("href");
   glass.removeAttribute("aria-label");
+  idle.stir();
+  program = undefined;
   const door = createDoor({
     glass,
     cabinet,
@@ -1719,7 +1762,7 @@ addEventListener("keydown", (event) => {
   (shell || panes).split(here.page ? "/" : urlOf(here.path));
 });
 
-window.silentfiles = { ...panes.shell, playAudio, pauseAudio, display, step, mayLeave, signedOut, isDirty: () => here.dirty };
+window.silentfiles = { ...panes.shell, playAudio, pauseAudio, stir: idle.stir, display, step, mayLeave, signedOut, isDirty: () => here.dirty };
 if (shell) for (const type of ["pointerdown", "focusin"]) addEventListener(type, () => shell.activate(window));
 onChanges(renew);
 onSignedOut(signedOut);

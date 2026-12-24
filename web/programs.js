@@ -1,7 +1,7 @@
 // What the picture tube shows for a file or folder: the thing itself where possible, never made-up content.
 
 import { BARE, FULL, HUBS, HUB_Y, PACK, PANE, hubOf, layersOf, lookOf, paint } from "./cassette.js";
-import { CORNER, SHEET, SPINE, face, kindOf, typeOf } from "./files.js";
+import { CORNER, FOLDER_BACK, FOLDER_FRONT, SHEET, SPINE, face, kindOf, typeOf } from "./files.js";
 
 const WIDTH = 640;
 const HEIGHT = 480;
@@ -201,6 +201,125 @@ export async function testCard(trouble = false) {
   pen.translate(236, 158);
   pen.scale(5.2, 5.2);
   pen.fill(new Path2D("M2 2h6v26H2zM11 2h6v26h-6zM20 2h7l5 5v21H20z"));
+  return pen.canvas;
+}
+
+const MARK = new Path2D("M2 2h6v26H2zM11 2h6v26h-6zM20 2h2l5 5v21h-7z");
+const STRIPES = ["#ed6440", "#e0a83f", "#4aa3b0"];
+function mark(pen, x, y, scale, color) {
+  pen.save();
+  pen.translate(x, y);
+  pen.scale(scale, scale);
+  pen.fillStyle = color;
+  pen.fill(MARK);
+  pen.restore();
+}
+
+/** What a set that nobody uses shows first: the logo, like a computer that starts. */
+export async function logo() {
+  await ready;
+  const pen = sheet("#0a0d0e");
+  mark(pen, 229, 70, 6.3, "#d6ff3f");
+  pen.textAlign = "center";
+  write(pen, "SilentFiles", 320, 338, '400 74px "Archivo Black", sans-serif', PAPER, 540);
+  STRIPES.forEach((color, i) => {
+    pen.fillStyle = color;
+    pen.fillRect(96, 368 + i * 15, 448, 9);
+  });
+  return pen.canvas;
+}
+
+const hours = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+const weekdays = new Intl.DateTimeFormat(undefined, { weekday: "long" });
+const days = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long", year: "numeric" });
+const PLASTIC = "#d2cebf";
+/** A raised or pressed plate, lit from the upper left. */
+function plate(pen, x, y, width, height, color = PLASTIC, raised = true) {
+  const [light, dark] = raised ? ["#fbf9f0", "#6f6c61"] : ["#6f6c61", "#fbf9f0"];
+  pen.fillStyle = INK;
+  pen.fillRect(x - 2, y - 2, width + 4, height + 4);
+  pen.fillStyle = dark;
+  pen.fillRect(x, y, width, height);
+  pen.fillStyle = light;
+  pen.fillRect(x, y, width - 4, height - 4);
+  pen.fillStyle = color;
+  pen.fillRect(x + 4, y + 4, width - 8, height - 8);
+}
+function shortcut(pen, y, name, shapes) {
+  pen.save();
+  pen.translate(62, y);
+  pen.scale(1.75, 1.75);
+  for (const [path, color] of shapes) {
+    const shape = new Path2D(path);
+    pen.fillStyle = color;
+    pen.fill(shape);
+    pen.strokeStyle = INK;
+    pen.lineWidth = 1.6;
+    pen.stroke(shape);
+  }
+  pen.restore();
+  pen.textAlign = "center";
+  write(pen, name, 98, y + 96, '700 27px "Barlow Condensed", sans-serif', PAPER, 110);
+  pen.textAlign = "left";
+}
+
+/** The desktop of an old computer, with the time and the date of this device. */
+export async function desktop(now) {
+  await ready;
+  const pen = sheet("#1f6470");
+  pen.fillStyle = "#1a5661"; // Two inks make the third color, as screens with few colors did it.
+  for (let y = 0; y < HEIGHT; y += 4) for (let x = (y / 4) % 2 ? 4 : 0; x < WIDTH; x += 8) pen.fillRect(x, y, 4, 4);
+
+  shortcut(pen, 52, "Files", [[FOLDER_BACK, "#a8741d"], [FOLDER_FRONT, "#e0a83f"]]);
+  shortcut(pen, 172, "Tapes", [["M2 9h36v23H2z", "#2b3037"], ["M8 13h24v10H8z", PAPER], ["M8 16h24v3H8z", "#ed6440"], ["M10 26h20v3H10z", "#6d7278"]]);
+  shortcut(pen, 292, "Trash", [["M8 12h24l-3 25H11z", "#8a9098"], ["M5 7h30v5H5z", PLASTIC], ["M15 3h10v4H15z", "#8a9098"]]);
+
+  // The window, with a hard shadow
+  pen.fillStyle = "rgb(0 0 0 / .4)";
+  pen.fillRect(178, 60, 412, 322);
+  plate(pen, 168, 50, 412, 322);
+  pen.fillStyle = INK;
+  pen.fillRect(176, 58, 396, 42);
+  STRIPES.forEach((color, i) => {
+    pen.fillStyle = color;
+    pen.fillRect(338, 67 + i * 9, 148, 5);
+  });
+  write(pen, "SilentFiles", 188, 89, '700 32px "Barlow Condensed", sans-serif', PAPER, 150);
+  for (const [x, sign] of [[498, "M8 20h12v4H8z"], [534, "M8 9l3-3 4 5 4-5 3 3-5 5 5 5-3 3-4-5-4 5-3-3 5-5z"]]) {
+    plate(pen, x, 64, 30, 30);
+    pen.save();
+    pen.translate(x, 64);
+    pen.fillStyle = INK;
+    pen.fill(new Path2D(sign));
+    pen.restore();
+  }
+  plate(pen, 180, 108, 388, 252, "#0c1510", false);
+  mark(pen, 200, 128, 2.1, "#d6ff3f");
+  write(pen, weekdays.format(now), 272, 176, '700 50px "Barlow Condensed", sans-serif', "#d6ff3f", 280);
+  pen.textAlign = "center";
+  // Some regions write AM and PM, so the size follows the words.
+  const time = hours.format(now);
+  pen.font = '700 100px "Barlow Condensed", sans-serif';
+  const large = Math.min(122, Math.floor(35200 / pen.measureText(time).width));
+  write(pen, time, 374, 246 + large * 0.35, `700 ${large}px "Barlow Condensed", sans-serif`, PAPER, 360);
+  write(pen, days.format(now), 374, 340, '700 42px "Barlow Condensed", sans-serif', PHOSPHOR, 356);
+  pen.textAlign = "left";
+
+  // The bar along the lower edge. The glass is round there, so its keys keep away from the corners.
+  pen.fillStyle = INK;
+  pen.fillRect(0, 404, WIDTH, 76);
+  pen.fillStyle = "#fbf9f0";
+  pen.fillRect(0, 406, WIDTH, 4);
+  pen.fillStyle = PLASTIC;
+  pen.fillRect(0, 410, WIDTH, 70);
+  plate(pen, 58, 418, 122, 42);
+  mark(pen, 70, 424, 1, INK);
+  write(pen, "Start", 108, 450, '700 32px "Barlow Condensed", sans-serif', INK, 66);
+  plate(pen, 192, 418, 190, 42, "#b9b5a6", false);
+  write(pen, "SilentFiles", 206, 450, '700 30px "Barlow Condensed", sans-serif', INK, 164);
+  plate(pen, 456, 418, 128, 42, PLASTIC, false);
+  pen.textAlign = "center";
+  write(pen, hours.format(now), 520, 450, '700 30px "Barlow Condensed", sans-serif', INK, 112);
   return pen.canvas;
 }
 

@@ -6,6 +6,9 @@ On a large screen the television shows the selected item: the first lines of a t
 cassette rack below holds what you opened lately and what you pinned. On a phone, a recorder at the bottom takes the place of
 both.
 
+When you leave the files alone for a minute, the television shows the logo and then the desktop of an old computer with the
+time and the date. The next move of the pointer, press or key brings the picture back.
+
 The television comes in five sizes: micro, compact, medium, big and large. It picks the one that leaves room for the rack of
 cassettes on your screen. The key with a small television changes to the next size that fits, and at the size the screen would
 pick, the screen decides again. Under a big or large set without room for the rack, only the storage stays.
@@ -25,7 +28,8 @@ machine makes room for the files, and the display of the television counts them.
 
 ## Upload
 
-**Upload** takes files or a whole folder, and you can drop both onto the page. A name that is taken gets a number, so nothing is
+**Upload** takes files or a whole folder. You can also drag both from your device onto the page: a slot comes up that says where
+they will go, which is the folder under the pointer, or else the one that is open. A name that is taken gets a number, so nothing is
 overwritten.
 
 If the connection breaks, the tape deck waits and goes on from where it was. Files over 8 MB continue in the middle. After you
