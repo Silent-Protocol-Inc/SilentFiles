@@ -1,0 +1,33 @@
+# Security
+
+## Report a problem
+
+Please report it privately and not in a public issue: open the **Security** tab of this repository and choose **Report a
+vulnerability**. Say what you did, what happened and which version you used.
+
+Fixes go into the latest version.
+
+## What SilentFiles protects against
+
+- **Strangers.** Every address except the pages themselves, sign-in, previews with their secret id and `/health` needs a session.
+  Ten wrong passwords in a minute stop an address, a hundred stop everyone. Fifty wrong two-step codes stop codes for a day.
+- **Other websites.** Changes need a header that other sites can't send, and the cookie is `SameSite=Strict`.
+- **Paths that lead out.** The served folder is an open handle ([ADR-002](docs/decisions/ADR-002-capability-folder.md)).
+- **Files as weapons.** Stored web pages come back as downloads. Previews run apart from SilentFiles
+  ([ADR-006](docs/decisions/ADR-006-panes-are-frames.md)). Archives and repositories are checked before they are used.
+- **A lost data folder, in part.** The password is an Argon2id hash, and sessions are stored as hashes. Tokens and passwords of
+  other servers are not encrypted.
+
+`web/tests/attack.mjs` tries this against the running program. CI also checks every package for known faults.
+
+## What it does not protect against
+
+- **Someone with your session or your computer.** The owner may do everything with the files, so whoever becomes the owner may too.
+  Serve only the folder you need.
+- **A network without HTTPS.** SilentFiles speaks plain HTTP. Use it on the same computer, through a tunnel, or behind a proxy with
+  HTTPS.
+- **A hostile page in the live preview** that tells its own folder's content to someone over WebRTC.
+
+## Good habits
+
+Turn on two-step sign-in or add a passkey. Look at the access log now and then. Keep `SILENTFILES_ADDR` on `127.0.0.1`.

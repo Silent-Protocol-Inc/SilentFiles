@@ -1,0 +1,63 @@
+# How SilentFiles is built
+
+One Rust program serves a page, and the page talks to it over a small HTTP interface. Everything the browser needs is inside the
+program.
+
+```
+browser ── web/*.js, style.css ──┐
+                                 │ HTTP
+src/web.rs ── routes, sign-in check, headers
+  ├── web/account.rs   sign-in, two-step, passkeys, devices
+  ├── web/git.rs       Git and GitHub
+  ├── web/live.rs      preview of HTML files
+  └── web/servers.rs   other servers
+        │
+        ├── auth.rs      the account, one JSON file
+        ├── activity.rs  long work, its progress and the log
+        ├── disk.rs      one tree over the folder and other servers
+        │     ├── storage.rs  the served folder, through cap-std
+        │     │     └── archive.rs
+        │     └── remote.rs   SFTP, FTP, FTPS
+        ├── git.rs       runs the git program
+        └── labels.rs, visitor.rs, github.rs, problem.rs
+```
+
+## Rules that hold everywhere
+
+**Only `storage.rs` touches the served folder.** It resolves every path inside an open folder handle (cap-std), so `..`, absolute
+paths and links can't lead out. `git.rs` is the exception: it starts `git` in a folder that it has checked itself.
+
+**A file is never half written.** New content goes to a hidden file next to its place and takes the name in one step.
+
+**Nothing is overwritten by accident.** Reading a file gives its version. Saving names that version and fails if the file has
+another one by now.
+
+**Long work does not hold a request.** It starts a job, and the page asks `/api/activity` how it goes.
+
+**Every private route is behind one layer.** `web/tests/attack.mjs` reads the routes from the source and tries each of them
+without a session.
+
+**Errors say what happened.** `problem.rs` turns system errors into sentences for the owner.
+
+## The page
+
+Plain JavaScript modules without a framework. `dom.js` builds elements, `server.js` talks to the program, `app.js` holds the file
+views. Only the editor is bundled: `deno task build` packs CodeMirror into `web/dist/editor.js`, which is committed, so building
+the program needs no JavaScript tools.
+
+Files are served as `/assets/<version>/<name>`, so a new version has new addresses.
+
+Movement uses only transforms and `opacity`. CSS filters are not used: Safari's engine stopped for more than a second when one was
+repainted.
+
+## Tests
+
+| | |
+|---|---|
+| `scripts/check.sh` | Format, lint and the Rust tests |
+| `deno task test:e2e` | Every feature in a real browser, on desktop, tablet, phone and 320 px. `ENGINE=webkit` for Safari's engine |
+| `deno task test:press` | Presses every button; each must answer within 500 ms |
+| `deno task test:load` | Benchmark, 200 clients at once, races, broken uploads, crashes while saving |
+| `deno task test:attack` | Strangers, other websites, paths that lead out, guesses, floods |
+| `deno task test:servers` | Real SFTP, FTP and FTPS servers, from `web/tests/servers/` |
+| `web/tests/motion.mjs` | Dropped frames and jumps in every movement |

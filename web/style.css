@@ -850,6 +850,7 @@ dialog code { overflow-wrap: anywhere; }
 @media (max-height: 30rem) and (min-width: 45.01rem) { #app:not([data-pane]):has(.desk) { overflow-y: auto; } }
 @media (hover: hover) {
   .key:not(:disabled):hover .face { background-image: linear-gradient(color-mix(in srgb, currentColor 9%, transparent) 0 0); }
+  .key.primary:not(:disabled):hover .face { background-image: linear-gradient(rgb(255 255 255 / .28) 0 0); }
   tr:not([data-tuned], :has(:checked)):hover td { background: var(--hover); }
   .menu button:hover, .places button:hover, .icon:hover { background: color-mix(in oklab, currentColor 14%, transparent); }
   .tiles tr:not([data-tuned], :has(:checked)):hover { background: var(--hover); }

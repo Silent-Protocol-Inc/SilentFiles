@@ -1,0 +1,13 @@
+# Decisions
+
+Why SilentFiles is built the way it is. A decision that changes gets a new record that replaces the old one.
+
+| | |
+|---|---|
+| [ADR-001](ADR-001-one-program-one-owner.md) | One program, one owner, no database |
+| [ADR-002](ADR-002-capability-folder.md) | The served folder is an open handle, not a path |
+| [ADR-003](ADR-003-no-framework.md) | An interface without a framework |
+| [ADR-004](ADR-004-the-git-program.md) | Git through the git program |
+| [ADR-005](ADR-005-archives-in-rust.md) | Archives in Rust libraries |
+| [ADR-006](ADR-006-panes-are-frames.md) | Panes are frames, previews are strangers |
+| [ADR-007](ADR-007-other-servers-as-folders.md) | Other servers as folders |

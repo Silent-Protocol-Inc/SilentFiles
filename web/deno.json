@@ -5,7 +5,8 @@
     "test:e2e": "deno run -A tests/e2e.mjs",
     "test:press": "deno run -A tests/press.mjs",
     "test:attack": "deno run -A tests/attack.mjs",
-    "test:load": "deno run -A tests/load.mjs"
+    "test:load": "deno run -A tests/load.mjs",
+    "test:servers": "deno run -A tests/servers.mjs"
   },
   "imports": {
     "@codemirror/autocomplete": "npm:@codemirror/autocomplete@6.20.4",

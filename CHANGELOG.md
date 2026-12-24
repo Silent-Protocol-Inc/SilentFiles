@@ -1,0 +1,19 @@
+# Changelog
+
+This project follows [semantic versioning](https://semver.org).
+
+## [1.0.0]
+
+The first version.
+
+- **Files**: upload, download, copy, move, rename, duplicate, trash with undo, search. Four views, sorting, groups, filters, hidden
+  files, tabs, colors, flags and tags. Select mode, right-click menus and shortcuts.
+- **Archives**: extract ZIP, 7Z, RAR and TAR; make ten kinds; download folders as any of them.
+- **Editor**: ten themes. Live preview and console for HTML files.
+- **Split screen** with up to four panes.
+- **Git**: changes, differences, commits, branches, pull, push, clone, and a GitHub account.
+- **Viewers** for pictures, a cassette player for music and a player for video.
+- **Other servers** over SFTP, FTP and FTPS.
+- **Security**: two-step sign-in, passkeys, signed-in devices, access log, activity log.
+- **Looks**: five themes, sounds, and a calm mode with less movement.
+- **Runs on** Linux, macOS, Windows, Termux and Docker, with a one-line install.
