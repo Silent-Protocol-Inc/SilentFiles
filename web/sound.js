@@ -6,7 +6,7 @@ import { onSettings, setting } from "./settings.js";
 const LEVELS = { off: 0, quiet: 0.25, normal: 0.6, loud: 1 };
 const UNDER_MUSIC = 0.35; // What is left of all sounds while music or a film plays
 const MOST = 8; // Sounds at the same time
-const FAINT = new Set(["over", "turn", "slot", "pick", "channel", "pull", "push"]); // Left out first when it gets crowded
+const FAINT = new Set(["over", "turn", "slot", "pick", "channel", "pull", "push", "charmSwing"]); // Left out first when it gets crowded
 /** The same sound again within this many seconds is left out. */
 const PAUSES = { error: 0.4, channel: 0.12, turn: 0.045, glitch: 0.6 };
 
@@ -54,7 +54,7 @@ function bufferOf(name) {
   }
   return all[take];
 }
-const LONG = /^(vhsIn|thread|eject|warm|dive|dark|static|.*Run)$/; // Too much to compute during a press
+const LONG = /^(vhsIn|thread|warm|dive|dark|static|.*Run)$/; // Too much to compute during a press
 
 /** Opening the sound of the computer takes a while, so it happens before the first press needs it. */
 function prepare() {
@@ -97,8 +97,8 @@ export function hushFor(player) {
 
 // Playing
 
-/** Plays a sound, `after` seconds from now. Returns what silences it. */
-export function play(name, after = 0) {
+/** Plays a sound, `after` seconds from now, at a part of its `level`. Returns what silences it. */
+export function play(name, after = 0, level = 1) {
   const nothing = () => {};
   if (!ready()) return nothing;
   const now = context.currentTime;
@@ -116,6 +116,7 @@ export function play(name, after = 0) {
   lastAt.set(name, at);
   heardAt = now;
   const gain = context.createGain();
+  gain.gain.value = level;
   gain.connect(out);
   const source = context.createBufferSource();
   source.buffer = buffer;
@@ -246,8 +247,11 @@ const nameFor = (node) => node.getAttribute("aria-label") ?? node.textContent.tr
 function soundOf(node) {
   if (node.dataset.sound) return node.dataset.sound !== "none" && node.dataset.sound;
   if (node.matches(".tape")) return "load";
-  if (node.matches(".turn, .glass")) return "tune";
+  if (node.matches(".knob")) return "tune";
+  if (node.matches(".glass")) return "pick";
   if (node.matches("label, select")) return; // Sounds when its value changes.
+  if (node.closest(".front")) return "panel"; // The buttons of the television
+  if (node.closest(".player")) return "walkey";
   if (node.matches(".primary, .danger")) return "confirm";
   if (BACK.test(nameFor(node))) return "back";
   if (node.closest(".tab")) return "detent";
@@ -282,30 +286,43 @@ addEventListener("dragstart", () => play("grab"));
 addEventListener("dragend", ({ dataTransfer }) => play(dataTransfer.dropEffect === "none" ? "reject" : "drop"));
 addEventListener("keydown", (event) => event.key === "Escape" && !event.repeat && document.querySelector("dialog[open], :popover-open") && play("back"), true);
 
+/** Whether the hand moved, and not the page under a pointer that rests */
+const seenAt = [];
+function byHand({ type, screenX, screenY }) {
+  if (type === "focusin") return true;
+  const moved = seenAt[0] !== screenX || seenAt[1] !== screenY;
+  [seenAt[0], seenAt[1]] = [screenX, screenY];
+  return moved;
+}
+
 // The choice under the pointer or the keyboard focus. Rows of files count as one.
 let over;
-let slid = 0;
-function point(target) {
+let ticking = 0; // When the pointer last came to something else
+let slid = 0; // When a cassette or the rack last moved
+function point(target, hand) {
   const node = target.closest?.(`tr[data-path], .tape, ${CHOICE}`);
   if (node === over) return;
   over = node;
-  if (node && !node.matches(".tape") && setting("pointing") && performance.now() - slid > 45) play("over");
-  if (!node?.matches(".tape")) slid = performance.now();
+  if (hand && node && !node.matches(".tape") && setting("pointing") && performance.now() - ticking > 45) play("over");
+  ticking = performance.now();
 }
-addEventListener("pointerover", (event) => event.pointerType === "mouse" && point(event.target));
-addEventListener("focusin", (event) => event.target.matches?.(":focus-visible") && point(event.target));
 
 // A cassette slides out when it is pointed at, or reached with the keyboard, and back when it is left.
 let pulled;
-const slide = (tape) => {
+const slide = (tape, hand) => {
   if (tape === pulled) return;
   pulled = tape;
   // Scrolling runs the rack past the pointer. That has its own sound, below.
-  if (performance.now() - slid > 70) play(tape ? "pull" : "push");
+  if (hand && performance.now() - slid > 70) play(tape ? "pull" : "push");
   slid = performance.now();
 };
-addEventListener("pointerover", (event) => event.pointerType === "mouse" && slide(event.target.closest?.(".tape") ?? undefined));
-addEventListener("focusin", (event) => event.target.matches?.(".tape:focus-visible") && slide(event.target));
+const reach = (event) => {
+  const hand = byHand(event);
+  point(event.target, hand);
+  if (event.type === "pointerover" || event.target.matches?.(".tape")) slide(event.target.closest?.(".tape") ?? undefined, hand);
+};
+addEventListener("pointerover", (event) => event.pointerType === "mouse" && reach(event));
+addEventListener("focusin", (event) => event.target.matches?.(":focus-visible") && reach(event));
 document.documentElement.addEventListener("pointerleave", () => (pulled = undefined));
 
 // Scrolling the rack ticks once for every slot that passes, like a finger along the cassettes.

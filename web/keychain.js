@@ -1,7 +1,8 @@
 // What stays of the cassette player when it is put aside: a keychain at the edge of the screen. Its charm is a small
 // copy of the cassette in the player, and its reels turn as long as the music plays.
 import { light, picture } from "./cassette.js";
-import { h, isCalm } from "./dom.js";
+import { cue, h, isCalm } from "./dom.js";
+import { SWING } from "./foley.js";
 import { nameOf } from "./server.js";
 import { play } from "./sound.js";
 import { createCassette } from "./walkman.js";
@@ -45,13 +46,18 @@ const CHAIN = [
 export function createKeychain(open) {
   const cassette = createCassette();
   const swinging = h("span", { class: "swinging" }, picture(CHAIN, "chain", VIEW), cassette.node);
-  const node = h("button", { type: "button", class: "keychain", onclick: open }, picture(HOLDER, "holder", VIEW), swinging);
+  const node = h("button", { type: "button", class: "keychain", "data-sound": "charm", onclick: open }, picture(HOLDER, "holder", VIEW), swinging);
+
+  let quiet = () => {}; // Ends the sound of the last swing
+  let coming = () => {};
 
   /** Hangs still in the end, like anything on a chain: every swing is smaller than the one before. */
   function swing(strength = 1) {
     if (isCalm()) return;
-    const angles = [0, 13, -10, 7, -4.5, 2.5, -1, 0];
-    swinging.animate({ rotate: angles.map((angle) => `${angle * strength}deg`), easing: "ease-in-out" }, { duration: 1500 });
+    const { angles, seconds } = SWING;
+    swinging.animate({ rotate: angles.map((angle) => `${angle * strength}deg`), easing: "ease-in-out" }, { duration: seconds * 1000 });
+    quiet();
+    quiet = play("charmSwing", 0, strength);
   }
 
   return {
@@ -62,7 +68,6 @@ export function createKeychain(open) {
       node.setAttribute("aria-label", node.title);
       if (!node.isConnected) return;
       swing(0.7);
-      play("jingle");
     },
     wind: cassette.wind,
     run: cassette.run,
@@ -71,8 +76,13 @@ export function createKeychain(open) {
       place.append(node);
       if (isCalm()) return;
       node.animate({ transform: ["translateX(110%)", "none"] }, { duration: 300, delay: 190, easing: OUT, fill: "backwards" });
-      setTimeout(() => node.isConnected && (swing(), play("jingle")), 260);
+      const cues = [cue(node, 190, () => play("charmIn")), cue(node, 260, () => swing())];
+      coming = () => cues.forEach((stop) => stop());
     },
-    takeDown: () => node.remove(),
+    takeDown() {
+      coming();
+      quiet();
+      node.remove();
+    },
   };
 }

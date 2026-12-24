@@ -50,11 +50,11 @@ function transport(media, { onload, ontime = () => {} }) {
   const status = h("p", { role: "status" });
   const seek = h("input", { type: "range", min: "0", max: "0", step: "any", value: "0", "aria-label": "Position", disabled: true });
   const volume = h("input", { type: "range", min: "0", max: "1", step: "0.05", "aria-label": "Volume" });
-  const back = iconKey("skip-back", "Previous", () => (media.currentTime > 3 || at === 0 ? jump(0) : load(at - 1)), { "data-sound": noun === "video" ? "change" : "key" });
+  const back = iconKey("skip-back", "Previous", () => (media.currentTime > 3 || at === 0 ? jump(0) : load(at - 1)), { "data-sound": noun === "video" ? "change" : "walkey" });
   const rewind = iconKey("rewind", `Back ${SKIP} seconds`, () => jump(media.currentTime - SKIP), { "data-sound": "rewind" });
   const toggle = iconKey("play", "Play", () => (media.paused ? start() : media.pause()), { class: "primary", "data-sound": "resume" });
   const forward = iconKey("fast-forward", `Forward ${SKIP} seconds`, () => jump(media.currentTime + SKIP), { "data-sound": "wind" });
-  const next = iconKey("skip-forward", "Next", () => load(at + 1), { "data-sound": noun === "video" ? "change" : "key" });
+  const next = iconKey("skip-forward", "Next", () => load(at + 1), { "data-sound": noun === "video" ? "change" : "walkey" });
   const pace = key("1×", () => setSpeed((speed + 1) % SPEEDS.length), { "aria-label": "Speed 1×", title: "Speed" });
   const mute = iconButton("volume", "Mute", () => (media.muted = !media.muted));
 
@@ -240,7 +240,7 @@ function createPlayer() {
     },
     ontime: (part) => (walkman.wind(part), keychain.wind(part)),
   });
-  const small = iconButton("minus", "Put the player aside", () => setSmall(true));
+  const small = iconButton("minus", "Put the player aside", () => setSmall(true), { "data-sound": "none" }); // Its press is part of the sound of putting aside.
   const keychain = createKeychain(() => setSmall(false));
   const node = h(
     "div",
@@ -263,7 +263,7 @@ function createPlayer() {
     if (on) keychain.hang(node.parentNode);
     else keychain.takeDown();
     (on ? keychain.node : small).focus({ preventScroll: true });
-    play("glide");
+    play(on ? "stow" : "fetch");
     if (isCalm()) return;
     const from = on && transform === "none" ? "translateX(0)" : transform;
     slide = node.animate(

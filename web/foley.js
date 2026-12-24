@@ -26,7 +26,7 @@ const BODIES = {
   steel: { pitch: 1080, modes: [[1, 0.02, 0.7], [2.32, 0.016, 0.5], [3.87, 0.011, 0.3], [5.6, 0.007, 0.16]], contact: [0.0016, 5200, 0.8] },
   relay: { pitch: 1420, modes: [[1, 0.007, 0.9], [1.87, 0.005, 0.6], [3.05, 0.0035, 0.3]], contact: [0.0012, 4600, 1] },
   spring: { pitch: 610, modes: [[1, 0.034, 0.4], [2.07, 0.04, 0.42], [3.19, 0.032, 0.3], [4.47, 0.02, 0.16]], contact: [0.001, 3600, 0.35] },
-  link: { pitch: 2350, modes: [[1, 0.045, 0.5], [1.43, 0.036, 0.5], [2.17, 0.026, 0.3], [2.93, 0.016, 0.16]], contact: [0.0012, 5600, 0.5] },
+  chain: { pitch: 2050, modes: [[1, 0.014, 0.5], [1.47, 0.011, 0.5], [2.23, 0.008, 0.3], [3.1, 0.005, 0.15]], contact: [0.0014, 4800, 0.7] },
   magnet: { pitch: 52, modes: [[1, 0.09, 1], [1.96, 0.055, 0.45], [3.3, 0.025, 0.15]], contact: [0.006, 500, 0.3] },
 };
 
@@ -174,6 +174,9 @@ function tape(length, seed) {
   };
 }
 
+/** How the charm of the keychain swings out: keychain.js moves it by these angles, and its sound has a contact at each. */
+export const SWING = { seconds: 1.5, angles: [0, 13, -10, 7, -4.5, 2.5, -1, 0] };
+
 // The sounds. `peak` is how loud the largest sample is, `takes` how many versions there are, `loop` marks what runs on.
 // Times inside the scenes match the pictures in door.js, walkman.js and deck.js.
 const SOUNDS = {
@@ -257,17 +260,34 @@ const SOUNDS = {
   pull: { length: 0.2, peak: 0.19, takes: 4, make: (t) => (t.rub(0, 0.15, { from: 700, to: 1900, level: 0.3, grip: 85, peak: 0.6 }), t.strike(0.128, "shell", 0.45, { hard: 0.8 })) },
   push: { length: 0.17, peak: 0.16, takes: 4, make: (t) => (t.rub(0, 0.11, { from: 1500, to: 620, level: 0.24, grip: 85, peak: 0.3 }), t.strike(0.098, "shell", 0.5, { size: 1.25, hard: 0.6 })) },
   slot: { length: 0.05, peak: 0.12, takes: 6, make: (t) => t.strike(0, "shell", 0.5, { size: 0.8 + t.random() * 0.25, hard: 0.8 }) },
-  jingle: {
-    length: 0.75, peak: 0.1, takes: 3,
+  /** The strap gives, the ring takes the weight, the links fall into line one by one, the small cassette comes last. */
+  charmIn: {
+    length: 0.5, peak: 0.085, takes: 3,
     make(t) {
-      let at = 0;
-      for (const level of [0.5, 0.36, 0.42, 0.22, 0.28, 0.14, 0.08]) {
-        t.strike(at, "link", level, { size: 0.9 + t.random() * 0.5 });
-        at += 0.035 + t.random() * 0.075 + at * 0.1;
-      }
-      t.strike(0.03, "shell", 0.16, { hard: 0.6 });
+      t.rub(0, 0.17, { from: 950, to: 480, level: 0.12, grip: 34, width: 0.6 });
+      t.strike(0.085, "chain", 0.42, { size: 1.5, hard: 0.7 });
+      let at = 0.12;
+      for (const level of [0.3, 0.2, 0.26, 0.12]) t.strike((at += 0.018 + t.random() * 0.045), "chain", level, { size: 0.9 + t.random() * 0.4 });
+      t.strike(0.24, "shell", 0.34, { size: 0.6, hard: 0.7 });
+      t.strike(0.31, "chain", 0.08);
     },
   },
+  /** Contacts where the charm turns around, weaker with every swing. In between it hangs free and is silent. */
+  charmSwing: {
+    length: SWING.seconds, peak: 0.055, takes: 3,
+    make(t) {
+      SWING.angles.forEach((angle, i) => {
+        const force = Math.abs(angle) / 13;
+        if (force < 0.1) return;
+        const at = (i / (SWING.angles.length - 1)) * SWING.seconds;
+        t.rub(at - 0.07, 0.09, { from: 700, to: 460, level: 0.05 * force, grip: 30, width: 0.6 });
+        t.strike(at, "chain", 0.4 * force, { size: 1.1 + t.random() * 0.4, hard: 0.8 });
+        if (force > 0.25) t.strike(at + 0.014 + t.random() * 0.03, "chain", 0.24 * force, { size: 0.9 + t.random() * 0.3 });
+        if (force > 0.5) t.strike(at + 0.03, "shell", 0.26 * force, { size: 0.6, hard: 0.6 });
+      });
+    },
+  },
+  charm: { length: 0.2, peak: 0.11, takes: 4, make: (t) => (t.strike(0, "shell", 0.4, { size: 0.6, hard: 0.8 }), t.rub(0.004, 0.06, { from: 800, to: 500, level: 0.08, grip: 34, width: 0.6 }), t.strike(0.022, "chain", 0.3, { size: 1.3 }), t.strike(0.05 + t.random() * 0.02, "chain", 0.14), t.strike(0.09 + t.random() * 0.03, "chain", 0.07)) },
 
   // The cassette player and the tape deck. Small, tight, dry.
   glide: { length: 0.36, peak: 0.055, takes: 3, make: (t) => t.rub(0, 0.35, { from: 380, to: 900, level: 0.3, grip: 26, peak: 0.55, width: 0.7 }) },
@@ -289,7 +309,25 @@ const SOUNDS = {
       t.strike(0.042, "shell", 0.12);
     },
   },
-  latch: { length: 0.22, peak: 0.24, takes: 3, make: (t) => (t.strike(0, "steel", 0.45), t.strike(0.005, "spring", 0.35), t.rub(0.02, 0.12, { from: 640, to: 1300, level: 0.13, grip: 70 }), t.strike(0.13, "shell", 0.32, { size: 1.2, hard: 0.6 })) },
+  /** The door springs open until 0.15, and the old cassette leaves the hubs at 0.09. */
+  latch: { length: 0.26, peak: 0.25, takes: 3, make: (t) => (t.strike(0, "steel", 0.45), t.strike(0.005, "spring", 0.36), t.strike(0.088, "shell", 0.26, { hard: 0.8 }), t.rub(0.09, 0.09, { from: 1000, to: 1800, level: 0.16, grip: 95, peak: 0.3 }), t.strike(0.148, "shell", 0.4, { size: 1.35, hard: 0.6 })) },
+  /** The last 40 ms of its fall the cassette runs along the sides of the bay, then it lands: one edge, the other, the hubs. */
+  dock: {
+    length: 0.21, peak: 0.32, takes: 4,
+    make(t) {
+      t.rub(0, 0.045, { from: 1100, to: 2100, level: 0.2, grip: 110, peak: 0.8 });
+      t.strike(0.04, "shell", 0.8);
+      t.strike(0.042, "case", 0.22, { size: 0.7 });
+      t.strike(0.061, "shell", 0.45, { size: 1.25, hard: 0.7 });
+      t.strike(0.088, "steel", 0.13, { size: 1.3 });
+      t.strike(0.09, "spring", 0.1);
+    },
+  },
+  /** A key of the player: thin plastic on a spring */
+  walkey: { length: 0.1, peak: 0.21, takes: 5, make: (t) => (t.strike(0, "cap", 0.6, { size: 1.1 }), t.strike(0.005, "shell", 0.3, { size: 0.7, hard: 0.8 }), t.strike(0.007, "spring", 0.16), t.strike(0.056, "cap", 0.12, { size: 0.9, hard: 0.7 })) },
+  /** The player is taken in the hand and put aside. It touches nothing on its way, so there is only the hand on its shell. */
+  stow: { length: 0.28, peak: 0.12, takes: 2, make: (t) => (t.strike(0, "cap", 0.4, { size: 1.1 }), t.strike(0.022, "shell", 0.24, { size: 1.5, hard: 0.5 }), t.rub(0.03, 0.22, { from: 340, to: 620, level: 0.12, grip: 20, peak: 0.75, width: 0.6 })) },
+  fetch: { length: 0.42, peak: 0.1, takes: 2, make: (t) => (t.rub(0, 0.3, { from: 620, to: 320, level: 0.13, grip: 20, peak: 0.15, width: 0.6 }), t.strike(0.3, "shell", 0.24, { size: 1.5, hard: 0.5 }), t.strike(0.312, "case", 0.12, { size: 0.7, hard: 0.5 })) },
   load: { length: 0.2, peak: 0.3, takes: 3, make: (t) => (t.strike(0, "shell", 0.6), t.strike(0.05, "steel", 0.3), t.strike(0.053, "shell", 0.65, { size: 1.5 })) },
   roll: { length: 0.42, peak: 0.34, takes: 2, make: (t) => (clunk(t, 0, 1), t.strike(0.03, "steel", 0.22, { size: 1.4 }), t.motor(0.035, 0.34, { speed: [6, 26], level: 0.13, edge: 0.05 }), t.strike(0.085, "shell", 0.15)) },
   pause: { length: 0.16, peak: 0.22, takes: 3, make: (t) => (t.strike(0, "cap", 0.55, { size: 1.3 }), t.strike(0.018, "steel", 0.2, { size: 1.6, hard: 0.6 }), t.motor(0.004, 0.12, { speed: [24, 5], level: 0.1, edge: 0.03 })) },
@@ -342,17 +380,6 @@ const SOUNDS = {
       t.strike(0.572, "relay", 0.4, { size: 1.3 });
     },
   },
-  eject: {
-    length: 0.62, peak: 0.3, takes: 1,
-    make(t) {
-      t.strike(0, "steel", 0.3, { size: 1.8 });
-      t.strike(0.006, "spring", 0.2, { size: 1.6 });
-      t.motor(0.03, 0.36, { speed: [10, 24], teeth: 13, level: 0.18, edge: 0.05 });
-      t.rub(0.08, 0.3, { from: 460, to: 980, level: 0.3, grip: 42, peak: 0.6, width: 0.8 });
-      t.strike(0.4, "cartridge", 0.75);
-      t.strike(0.412, "case", 0.4);
-    },
-  },
 
   // The television. Electric, not mechanical, apart from its relays.
   warm: {
@@ -387,7 +414,7 @@ const SOUNDS = {
     length: 0.8, peak: 0.34, takes: 1,
     make(t) {
       t.strike(0, "relay", 0.5, { size: 1.5 });
-      t.strike(0.006, "magnet", 0.9);
+      t.strike(0.006, "magnet", 0.75, { size: 0.72 });
       t.snow(0.006, 0.17, { level: [0.3, 0.1], low: 600, high: 3000, crackle: 110 });
       t.charge(0.02, 0.44, { from: 620, to: 48, level: 0.17, peak: 0.08 });
       t.snow(0.33, 0.13, { level: [0.1, 0.01], low: 1600, crackle: 260 });
@@ -397,6 +424,8 @@ const SOUNDS = {
   channel: { length: 0.13, peak: 0.1, takes: 5, make: (t) => (t.strike(0, "relay", 0.3, { size: 1.6 }), t.snow(0.006, 0.075, { level: [0.4, 0.12], crackle: 130 }), t.strike(0.084, "relay", 0.14, { size: 1.9, hard: 0.7 })) },
   signal: { length: 0.36, peak: 0.13, takes: 3, make: (t) => (t.snow(0, 0.27, { level: [0.42, 0.05], crackle: 70, edge: 0.012 }), t.mains(0.02, 0.25, { level: [0.12, 0.02] }), t.strike(0.272, "relay", 0.34, { size: 1.2 })) },
   glitch: { length: 0.24, peak: 0.1, takes: 3, make: (t) => (t.mains(0, 0.2, { level: [0.4, 0.05], bright: 1.4, shake: 0.9 }), t.snow(0, 0.17, { level: [0.18, 0.02], low: 500, high: 2400, crackle: 34 })) },
+  /** A raised button in the front of the set, with the cabinet behind it */
+  panel: { length: 0.12, peak: 0.25, takes: 5, make: (t) => (t.strike(0, "cap", 0.65, { size: 1.45 }), t.strike(0.004, "case", 0.4, { size: 0.6 }), t.strike(0.009, "steel", 0.13, { size: 1.6, hard: 0.7 }), t.strike(0.066, "cap", 0.15, { size: 1.3, hard: 0.7 })) },
   tune: { length: 0.16, peak: 0.24, takes: 4, make: (t) => (t.strike(0, "steel", 0.4, { size: 1.7 }), t.strike(0.004, "shell", 0.6, { size: 1.2 }), t.strike(0.058, "steel", 0.14, { size: 1.5, hard: 0.6 })) },
   /** The set while it is on: the coil, and snow far behind the picture. Runs on. */
   static: { length: 3.6, peak: 0.05, loop: 0.4, make: (t) => (t.snow(0, 4, { level: 0.3, low: 1100, high: 2800, crackle: 19, edge: 0 }), t.mains(0, 4, { level: 0.16, bright: 0.5, edge: 0 })) },

@@ -1,7 +1,7 @@
 // The sign-in page: one shelf with two video tapes and a television on its recorder. The lower tape is the key. It is
 // pulled out while the server checks who is there, goes into the recorder when the answer is yes, and back when it is no.
 import { signInForm } from "./account.js";
-import { h, icon, isCalm, canTransition, transition } from "./dom.js";
+import { cue, h, icon, isCalm, canTransition, transition } from "./dom.js";
 import * as programs from "./programs.js";
 import { play } from "./sound.js";
 
@@ -85,8 +85,8 @@ export function createDoor({ glass, cabinet, tube, known, enter }) {
       ],
       { delay: 190, duration: 300, fill: "backwards" },
     );
-    play("vhsIn"); // Has the contact, the way in and the flap at the times above.
-    await new Promise((done) => setTimeout(done, shut));
+    cue(flap, 0, () => play("vhsIn")); // Has the contact, the way in and the flap at the times above.
+    await new Promise((done) => cue(flap, shut, done));
     play("thread");
   }
 
@@ -208,7 +208,6 @@ async function switchTube(sound, duration, draw, picture) {
   try {
     await change.ready;
     heard.push(play(sound));
-    if (sound === "dark") heard.push(play("eject", 0.42)); // The tape comes out while the shelf comes into view.
     const steps = Math.round((duration / 1000) * 60);
     const pictures = Array.from({ length: steps + 1 }, (_, i) => picture((i / steps) * duration));
     for (const layer of Object.keys(pictures[0])) {

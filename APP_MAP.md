@@ -73,6 +73,8 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | When a sound plays, how loud, the static, the motors | `web/sound.js` |
 | The sounds themselves, computed as samples | `web/foley.js`, prepared by `web/foley-worker.js` |
 | Sound measurements; before and after on one page | `web/tests/foley.mjs`; `web/tests/sounds/page.mjs` |
+| Rules and table of all sounds, written by `web/tests/sounds/manifest.mjs` | `docs/sounds.md` |
+| Ties a sound to the clock of an animation | `web/dom.js` `cue` |
 | The cassette: drawing, look by name, flight into a machine | `web/cassette.js`, `web/walkman.js#createCassette`, `#arrival` |
 | Flight into the screen, switching off | `web/door.js#dive`, `#switchOff` |
 

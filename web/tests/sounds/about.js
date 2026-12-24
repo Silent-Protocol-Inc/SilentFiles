@@ -1,4 +1,5 @@
-// What each sound is for and what changed, for the comparison page. `was` is what was heard there before: [name, after] pairs.
+// What each sound is for and what changed, for the comparison page. `was` is what was heard there before the first round: [name, after] pairs,
+// or, as plain text, the name of a sound of the first round that the second one replaced.
 const one = (name) => [[name, 0]];
 export const GROUPS = {
   "Keys and choices": {
@@ -21,17 +22,23 @@ export const GROUPS = {
     error: [one("error"), "Something failed", "The two low notes are gone. A short disturbance in the coil that a relay cuts off."],
     over: [one("over"), "Pointing at things. Now off unless switched on", "The blip is gone. A faint relay tick."],
   },
-  "Rack and keychain": {
+  "Rack and keychain charm": {
     pull: [one("pull"), "A cassette comes out under the pointer", "Uneven friction of plastic, then it stops at its edge."],
     push: [one("push"), "It goes back", "The same way back, duller, with a soft landing."],
     slot: [one("slot"), "Scrolling the rack", "One plastic edge per slot, never twice the same."],
-    jingle: [one("jingle"), "The keychain", "Metal links with uneven overtones and irregular timing."],
+    charmIn: ["jingle", "The charm appears", "Round 2. Strap, ring, links and pendant one after the other, dry, in place of a jingle."],
+    charmSwing: ["jingle", "It swings out", "Round 2. One contact at each turn of the swing, weaker every time, then silence."],
+    charm: ["key", "The charm is pressed", "Round 2. The pendant, the strap, two links, in place of the common key."],
   },
-  "Cassette player": {
-    glide: [one("glide"), "A cassette flies in", "Quieter. It was easy to tire of."],
-    latch: [one("latch"), "The old cassette is let go", "Steel catch, spring, and the door that swings."],
-    seat: [one("seat"), "The cassette lands in the bay", "Two edges of a hollow shell land one after the other."],
-    door: [one("door"), "The door shuts", "Shell, frame and a small steel catch."],
+  "Cassette player and tape deck": {
+    dock: ["seat", "The cassette lands in the player", "Round 2. It runs along the bay, then two edges and the hubs. The flight before it is silent now."],
+    walkey: ["key", "Keys of the player", "Round 2. Thin plastic on a spring, in place of the common key."],
+    stow: ["glide", "The player is put aside", "Round 2. A hand on its shell. Nothing slides, because it touches nothing."],
+    fetch: ["glide", "The player comes back", "Round 2. Light movement, then it comes to rest."],
+    latch: ["latch", "The door opens, the old cassette leaves", "Round 2. Catch, spring, the shell off the hubs, the door at its stop."],
+    glide: [one("glide"), "Tape deck: a cassette flies in", "Kept. Only the deck uses it now."],
+    seat: [one("seat"), "Tape deck: the cassette lands", "Two edges of a hollow shell land one after the other."],
+    door: [one("door"), "The door shuts, player and tape deck", "Shell, frame and a small steel catch."],
     roll: [one("key"), "Play goes down", "New. A transport key, then the motor takes up the tape."],
     pause: [one("confirm"), "Pause", "New. The motor runs down for a moment."],
     resume: [one("confirm"), "Play again", "New. The motor takes up again."],
@@ -47,17 +54,17 @@ export const GROUPS = {
     vhsIn: [[["glide", 0], ["slot", 0.39], ["seat", 0.44], ["load", 0.68]], "The tape goes in", "New. Contact, slide, guide, first gears, flap and lock, at the times of the picture."],
     thread: [undefined, "The flight to the screen begins", "New. Gears, motor, tape around the head, the head goes in."],
     vhsBack: [one("push"), "Wrong password", "New. A short run of the motor backwards."],
-    eject: [undefined, "Signing out, the shelf comes into view", "New. Catch, motor, and the tape comes to a stop."],
   },
   Television: {
     dive: [one("dive"), "Into the screen", "Electric now: charge builds up, a thump in the dark, the line cracks, snow clears."],
-    dark: [one("dark"), "The tube switches off", "The falling whistle is gone. Relay, thump, the charge drains, the glass ticks."],
+    dark: ["dark", "The tube switches off", "Round 2. Less bass. No eject after it, because no tape comes out in the picture."],
     warm: [undefined, "The television is switched on in the settings", "New. Relay, the coil that clears the mask, charge."],
     channel: [one("channel"), "Another picture", "Half as long, with a relay before and after."],
     signal: [one("channel"), "A picture that took a while", "New. Snow that thins out and ends in a tick."],
     glitch: [undefined, "A preview fails", "New. A brief unsteady hum."],
-    tune: [one("tune"), "The two channel keys", "A rotary switch in place of a sweep of noise."],
-    static: [one("static"), "The set while it is on. Runs on", "Snow that wavers and no longer repeats every second."],
+    panel: ["tune", "Raised buttons of the television", "Round 2. A button with the cabinet behind it, in place of a rotary switch."],
+    tune: [one("tune"), "The volume knob", "A rotary switch in place of a sweep of noise."],
+    static: [one("static"), "The set on the sign-in page, without a signal. Runs on", "Snow that wavers and no longer repeats every second."],
   },
   "Work on files": Object.fromEntries(
     [["copy", "Copying", "Two keys, dubbing. Two reels that are not quite in step."], ["move", "Moving", "A lever. Reels at a higher speed. A firm lock."], ["upload", "Uploading", "The record key. A slow motor with a little hiss of tape."], ["download", "Packing and downloading", "The winder. Fast and smooth, then it runs down."], ["compress", "Compressing", "A press that comes down again and again."], ["extract", "Extracting", "A catch opens. Tape unwinds and its loose end slaps by."]].flatMap(([kind, use, change]) => [

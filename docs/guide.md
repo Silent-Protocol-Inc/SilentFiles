@@ -102,8 +102,9 @@ an address then happens on your own computer.
 
 ## Sounds and motion
 
-The television hisses softly wherever it is in view, and stops for music and films. Settings can switch that off. Browsers allow
-sound only after the first press, so a page that has just opened is silent.
+On the sign-in page the television has no signal yet and hisses softly. Settings can switch that off. In front of your files it is
+quiet, apart from a short click when the picture changes. Browsers allow sound only after the first press, so a page that has just
+opened is silent. [All sounds and the rules behind them](sounds.md).
 
 Every kind of work has its own motor: copying runs two reels, moving is faster, downloads wind at high speed, archives are pressed
 or unwound. Only one motor is heard at a time, it gets quieter after a few seconds, and it stops when the work stops. While music

@@ -4,7 +4,7 @@
 // Everything rests in its final place in the style sheet. The scene only plays towards it, so it can end at any moment.
 import { BARE, FULL, HUBS, PACK, hubOf, layersOf, lookOf, picture } from "./cassette.js";
 import { nameOf } from "./server.js";
-import { h, isCalm } from "./dom.js";
+import { cue, h, isCalm } from "./dom.js";
 import { typeOf } from "./files.js";
 import { play } from "./sound.js";
 import { ticker } from "./ui.js";
@@ -98,12 +98,12 @@ export function createWalkman() {
 
   /** Plays one scene. `cues` are [milliseconds, what happens]; the last one ends it. */
   function run(moves, cues, extra) {
-    const timers = cues.map(([time, happen]) => setTimeout(happen, time));
+    const clocks = cues.map(([time, happen]) => cue(bay, time, happen));
     const now = {
       end() {
         if (scene !== now) return;
         scene = undefined;
-        for (const timer of timers) clearTimeout(timer);
+        for (const stop of clocks) stop();
         for (const move of moves) move.cancel();
         extra?.remove();
       },
@@ -177,8 +177,7 @@ export function createWalkman() {
       move(playKey, { transform: ["none", "translateY(3px)", "translateY(3px)"], offset: [0, 0.6, 1] }, { delay: down - 60, duration: 100 });
 
       const cues = [
-        [at.in, () => play("glide")],
-        [at.seated, () => play("seat")],
+        [at.seated - 40, () => play("dock")], // In the air the cassette is silent.
         [shut, () => play("door")],
         [
           down,

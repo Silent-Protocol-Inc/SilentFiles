@@ -104,8 +104,8 @@ async function walk(name, part) {
       await press("Sign in");
       if (options.viewport.width < 720) await page.locator(".home").click();
       await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
-      // It goes on wherever the television is. Phones have none among the files.
-      await page.waitForFunction((loops) => window.loops === loops, options.viewport.width < 720 ? 0 : 1);
+      // With a signal the television is quiet.
+      await page.waitForFunction(() => window.loops === 0);
 
       // Make a folder, go in, upload the same name twice
       await press("New");

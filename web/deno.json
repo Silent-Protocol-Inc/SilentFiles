@@ -2,7 +2,8 @@
   "nodeModulesDir": "auto",
   "tasks": {
     "build": "deno bundle --minify --platform=browser --output=dist/editor.js editor.js",
-    "test:sounds": "deno run tests/foley.mjs",
+    "test:sounds": "deno run --allow-read tests/foley.mjs && deno run --allow-read tests/sounds/manifest.mjs --check",
+    "sounds": "deno run --allow-read --allow-write tests/sounds/manifest.mjs",
     "test:e2e": "deno run -A tests/e2e.mjs",
     "test:press": "deno run -A tests/press.mjs",
     "test:attack": "deno run -A tests/attack.mjs",

@@ -33,6 +33,16 @@ export const iconKey = (name, label, onclick, props = {}) =>
 export const iconButton = (name, label, onclick, props = {}) =>
   plain(icon(name), onclick, { "aria-label": label, title: label, class: "icon", ...props });
 
+/**
+ * Calls `happen` once `time` milliseconds of the animations that start now have passed. It runs on the clock of the
+ * pictures, so a late frame moves the sound with it. Returns what calls it off.
+ */
+export function cue(node, time, happen) {
+  const clock = node.animate([], { duration: time });
+  clock.finished.then(happen, () => {});
+  return () => clock.cancel();
+}
+
 export const isCalm = () => document.documentElement.dataset.motion === "reduce";
 
 /**

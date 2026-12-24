@@ -346,8 +346,8 @@ const label = h("strong");
 const facts = h("span");
 const counter = h("span", { class: "counter" });
 const glass = placeLink("", { class: "glass" }, screen);
-// The static follows the television: a little louder on the sign-in page, silent where the set is hidden.
-new ResizeObserver(() => television(!glass.offsetWidth ? 0 : app.querySelector(".door") ? 1 : 0.5)).observe(glass);
+// The set on the sign-in page has no signal yet, so it hisses. In front of the files static only marks a change of signal.
+new ResizeObserver(() => television(glass.offsetWidth && app.querySelector(".door") ? 1 : 0)).observe(glass);
 /** The item on the screen, and the items around it that the two arrow keys step through. */
 let tuned;
 let shelf = [];
@@ -405,18 +405,18 @@ function readout(name, about, position) {
   counter.textContent = position;
 }
 
-/** Shows an item on the television. The words change at once; the picture follows when it is ready. */
-async function tune(item) {
+/** Shows an item on the television. The words change at once; the picture follows when it is ready. `quiet` when it was only pointed at. */
+async function tune(item, quiet) {
   if (tuned && tuned.path === item.path && tuned.modified === item.modified && tuned.entries === item.entries) return;
   tuned = item;
   const index = shelf.findIndex((other) => other.path === item.path);
   const position = index < 0 ? "" : `${String(index + 1).padStart(2, "0")}/${String(shelf.length).padStart(2, "0")}`;
   app.querySelector("tr[data-tuned]")?.removeAttribute("data-tuned");
   rowOf(item.path)?.setAttribute("data-tuned", "");
-  await (shell || window.silentfiles).display(item, position);
+  await (shell || window.silentfiles).display(item, position, quiet);
 }
 
-async function display(item, position) {
+async function display(item, position, quiet) {
   displayed = item;
   readout(titleOf(item.path), item.dir ? (item.entries ? count(item.entries.length) : "Folder") : size(item.size), position);
   glass.href = urlOf(item.path);
@@ -428,11 +428,11 @@ async function display(item, position) {
     const picture = await programs.draw(item, { fileUrl, load });
     if (displayed !== item) return;
     // Static stands for a change of signal: a click of it when the picture is at hand, a search when it took a while.
-    if (!["off", "standby"].includes(setting("signal"))) play(performance.now() - asked > 350 ? "signal" : "channel");
+    if (!quiet && !["off", "standby"].includes(setting("signal"))) play(performance.now() - asked > 350 ? "signal" : "channel");
     tube.show(picture);
   } catch (problem) {
     if (!(problem instanceof Problem)) throw problem;
-    if (displayed === item) play("glitch");
+    if (displayed === item && !quiet) play("glitch");
   }
 }
 
@@ -478,7 +478,7 @@ let dwell;
 const tuneRow = (row, wait) => {
   clearTimeout(dwell);
   const item = row && shelf.find((item) => item.path === row.dataset.path);
-  if (item) dwell = setTimeout(() => row.isConnected && tune(item), wait);
+  if (item) dwell = setTimeout(() => row.isConnected && tune(item, true), wait);
 };
 addEventListener("pointerover", (event) => event.pointerType === "mouse" && tuneRow(event.target.closest?.("tr[data-path]"), 90));
 addEventListener("focusin", (event) => event.target.closest("tr[data-path] a") && tuneRow(event.target.closest("tr"), 0));
