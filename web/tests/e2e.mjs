@@ -464,6 +464,17 @@ async function walk(name, part) {
       // Settings hold after a reload
       await page.getByRole("link", { name: "Settings" }).click();
       await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+      // Safari's engine once needed two seconds here.
+      const layout = await page.evaluate(() => {
+        const sheet = document.querySelector(".sheet");
+        sheet.style.display = "none";
+        document.body.offsetHeight;
+        const from = performance.now();
+        sheet.style.display = "";
+        document.body.offsetHeight;
+        return performance.now() - from;
+      });
+      assert.ok(layout < 300, `Settings takes ${Math.round(layout)} ms to lay out`);
       for (const theme of ["Daylight", "Rental night", "Night bus", "Amber"]) {
         await page.getByRole("radio", { name: theme }).check();
         await fits(`theme-${theme}`);

@@ -512,7 +512,10 @@ tr[data-chosen] td, tr[data-chosen] :is(td.modified, td.size) { background: colo
 .stop { justify-self: end; min-height: 2.75rem; padding: 0 .75rem; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: .2em; }
 
 /* Settings */
-.settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; max-width: 62rem; }
+/* Safari's engine measures grids in a flex column again for every level: this page took two seconds. */
+.sheet:has(> .settings) { display: block; }
+.settings { max-width: 62rem; }
+.settings > * + * { margin-top: 2.5rem; }
 .settings .pickers { max-width: 40rem; }
 .servers { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .servers li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; padding: 1rem 0; border-top: 2px solid var(--line); }
@@ -522,7 +525,7 @@ tr[data-chosen] td, tr[data-chosen] :is(td.modified, td.size) { background: colo
 .server-form summary { min-height: 2.75rem; align-content: center; font-weight: 600; cursor: pointer; }
 .server-form textarea { width: 100%; font: 500 .8125rem/1.5 var(--mono); }
 .print { display: block; padding: .625rem .75rem; border-radius: 6px; background: #0c1510; color: #c3edaa; font: 500 .875rem/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
-.settings section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.settings section > * + * { margin-top: 1.5rem; }
 .settings h2 { padding-top: 1.25rem; border-top: 2px solid var(--line); }
 .kept { color: var(--muted); }
 legend { margin-bottom: .625rem; font-family: var(--body); font-size: 1rem; }
