@@ -514,6 +514,7 @@ async function save(doc = active, { asks = true } = {}) {
     doc.fresh = true;
     doc.item = { ...doc.item, size: new Blob([body]).size, modified: Date.now() };
     listings.clear();
+    if (doc === active) hooks.stored(doc.item);
     play("diskSaved", Math.max(0, 0.34 - (performance.now() - began) / 1000));
     return true;
   } catch (problem) {

@@ -230,6 +230,11 @@ pc.connect({
     else if (isVideo(item)) watch(item.path, link);
     else go(item.path, link);
   },
+  /** The television shows the file as it is stored now. */
+  stored(item) {
+    shelf = shelf.map((other) => (other.path === item.path ? { ...other, ...item } : other));
+    tuneFile(item);
+  },
   /** Another document is on the display. */
   turned(path, item) {
     here = { path, file: true };

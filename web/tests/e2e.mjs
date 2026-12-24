@@ -1750,6 +1750,7 @@ async function walk(name, part) {
       release();
       await says("Saved");
       assert.equal(await stored("a.js"), "const a = 1;\n// mine!");
+      await page.locator(".station .readout").getByText("21 B").waitFor(); // The other display knows it too.
       await page.unroute("**/api/file?path=pc%2Fa.js");
       await page.route("**/api/file?path=pc%2Fnotes.txt", (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 507, contentType: "application/json", body: '{"error":"The disk is full."}' }) : route.continue()));
       await pc.locator(".docs").getByRole("button", { name: /^notes\.txt/ }).click();

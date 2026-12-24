@@ -154,7 +154,7 @@ export function createScene({ pc, gate, shade, work }) {
       move(shade, { opacity: [0, 1] }, { duration: 90 });
       move(within, { transform: [inside(1), inside(-0.04), inside(0)], offset: [0, 0.7, 1], easing: ["cubic-bezier(.2, .8, .3, 1)", "ease-in-out"] }, { delay: 40, duration: wait - 40 });
       change(wait, within, flyer);
-      const held = { x: slot.x - size * 0.7, y: Math.max(size * 0.7, slot.y + size * 0.9) };
+      const held = { x: Math.max(size * 0.6, slot.x - size * 0.7), y: Math.max(size * 0.7, slot.y + size * 0.9) };
       move(flyer, [
         { transform: pose(size, slot.x, slot.y, slot.scale, TILT), opacity: 1, easing: "cubic-bezier(.3, 0, .2, 1)" },
         { offset: part(RETURN - 40), transform: pose(size, held.x, held.y, 0.95, 0, -4), opacity: 1, easing: "cubic-bezier(.45, 0, .15, 1)" },
