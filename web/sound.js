@@ -7,19 +7,23 @@ let context;
 let out;
 let hiss;
 
+/** Opening the sound of the computer takes a while, so it happens before the first press needs it. */
+function prepare() {
+  if (context || !LEVELS[setting("sound")] || !window.AudioContext) return;
+  context = new AudioContext({ latencyHint: "interactive" });
+  out = context.createGain();
+  const limit = context.createDynamicsCompressor();
+  out.connect(limit).connect(context.destination);
+  hiss = context.createBuffer(1, context.sampleRate, context.sampleRate);
+  const samples = hiss.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+}
+(window.requestIdleCallback ?? setTimeout)(prepare);
+
 /** Browsers allow sound only after the first press on the page. */
 function wake() {
-  if (!LEVELS[setting("sound")] || !window.AudioContext) return;
-  if (!context) {
-    context = new AudioContext({ latencyHint: "interactive" });
-    out = context.createGain();
-    const limit = context.createDynamicsCompressor();
-    out.connect(limit).connect(context.destination);
-    hiss = context.createBuffer(1, context.sampleRate, context.sampleRate);
-    const samples = hiss.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-  }
-  if (context.state === "suspended" && !document.hidden) context.resume().catch(() => {});
+  prepare();
+  if (context?.state === "suspended" && LEVELS[setting("sound")] && !document.hidden) context.resume().catch(() => {});
 }
 for (const type of ["pointerdown", "pointerup", "keydown"]) addEventListener(type, wake, true);
 document.addEventListener("visibilitychange", () => (document.hidden ? context?.suspend() : context?.resume()));
