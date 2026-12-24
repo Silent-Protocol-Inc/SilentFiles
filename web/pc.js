@@ -181,11 +181,15 @@ export async function open(item, reading, { from, line, still }) {
   if (!document.querySelector("dialog[open]")) (doc.view === "text" && !matchMedia("(pointer: coarse)").matches ? editor : title).focus({ preventScroll: true });
 }
 
+/** Lets the page draw and answer before the next piece of work. The disk is on its way meanwhile. */
+const breath = () => new Promise((resolve) => setTimeout(resolve));
+
 async function fill(doc, reading) {
   try {
     const [found, tools] = await Promise.all([reading, import("./editor.js")]);
     kit = tools;
     editor ??= kit.createEditor(letters);
+    await breath();
     if (!found) throw new Error("This file isn't text, so it can't be shown here. Download it to open it.");
     doc.version = found.version;
     doc.state = await kit.createDocument({ text: found.text, name: nameOf(doc.path), settings: looksOf(doc), plain: isPlain(doc), locked: doc.locked }, calls);
@@ -193,6 +197,7 @@ async function fill(doc, reading) {
   } catch (problem) {
     doc.problem = problem.message;
   }
+  await breath();
   doc.busy = false;
   if (doc === active) present();
 }

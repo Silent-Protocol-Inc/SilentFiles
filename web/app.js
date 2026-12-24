@@ -174,7 +174,7 @@ async function write(item, reading, before, from) {
       await setSheet(folder, folderSheet(folder, entries));
       if (here !== before) return;
     }
-    behind = { here: before, shelf, address: before.address ?? urlOf(before.path) };
+    behind = { here: before, shelf, address: before.address ?? urlOf(before.path), scrolled: before.sheet?.scrollTop ?? 0 };
   }
   app.toggleAttribute("data-file", true);
   await pc.open(item, reading, { from, line, still });
@@ -185,11 +185,13 @@ const homeOf = (path) => rowOf(path)?.querySelector("a");
 
 /** The terminal goes, and the archive comes back as it was left. */
 async function uncover() {
-  const { here: was, shelf: items, address } = behind;
+  const { here: was, shelf: items, address, scrolled } = behind;
   if (location.pathname !== address) history.pushState(null, "", address);
   const last = here.path;
   [here, shelf] = [was, items];
   app.toggleAttribute("data-file", false);
+  // Behind the terminal the list can be taller, and near its end that moves it.
+  if (was.sheet) was.sheet.scrollTop = scrolled;
   named(was.page ? PAGES[was.page].title : titleOf(was.path));
   const gone = pc.leave(homeOf);
   (homeOf(last) ?? app.querySelector("h1")).focus({ preventScroll: true, focusVisible: false });

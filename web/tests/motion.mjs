@@ -93,8 +93,8 @@ async function pass() {
       "opening a menu": async () => page.getByRole("button", { name: "Actions for main.rs" }).click(),
       "opening a dialog": async () => menu.getByRole("button", { name: "Copy" }).first().click(),
       "closing a dialog": async () => page.getByRole("button", { name: "Cancel" }).click(),
-      "opening a file": async () => (await link("main.rs").click(), await page.locator(".cm-content").waitFor()),
-      "going back": async () => (await page.goBack(), await link("main.rs").waitFor()),
+      "opening a file": async () => (await link("main.rs").click(), await page.locator(".cm-content").waitFor(), await page.locator(".flight").waitFor({ state: "detached" })),
+      "going back": async () => (await page.goBack(), await link("main.rs").waitFor(), await page.locator(".flight").waitFor({ state: "detached" })),
       ...(name === "desktop" && {
         "pointing at rows": async () => {
           for (const row of (await page.locator("tbody tr").all()).slice(0, 8)) await row.hover();
