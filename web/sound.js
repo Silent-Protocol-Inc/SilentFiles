@@ -328,6 +328,7 @@ addEventListener("input", ({ target }) => {
   play(target.closest(".knob") ? "detent" : "turn");
 });
 addEventListener("dragstart", () => play("grab"));
+addEventListener("set-swap", () => play("setDown", 0.62)); // When the other television stands on the rack
 addEventListener("dragend", ({ dataTransfer }) => play(dataTransfer.dropEffect === "none" ? "reject" : "drop"));
 addEventListener("keydown", (event) => event.key === "Escape" && !event.repeat && document.querySelector("dialog[open]:not(.cinema), :popover-open") && play("back"), true);
 

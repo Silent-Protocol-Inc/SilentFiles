@@ -55,6 +55,8 @@
 [hidden] { display: none !important; }
 ::selection { background: var(--control); color: var(--on-control); }
 html { scrollbar-color: var(--field) transparent; background: var(--bg); }
+/* On very large screens everything grows along, up to where 2560 by 1312 would fill them. A pane takes the size of its page. */
+html { font-size: max(100%, min(100vw / 160, 100vh / 83)); }
 body { margin: 0; overflow: hidden; background: var(--bg); color: var(--text); font: 1rem/1.5 var(--body); }
 h1, h2, h3, p, dl, dd, fieldset { margin: 0; padding: 0; border: 0; }
 h1, h2, legend { font-family: var(--display); font-weight: 700; line-height: 1.05; }
@@ -99,16 +101,16 @@ label { font-weight: 600; }
 
 /* The room */
 #app { height: 100dvh; }
-#app:not([data-pane]):has(.desk) { display: grid; grid-template-columns: clamp(20rem, 31vw, 29rem) minmax(0, 1fr); gap: clamp(1rem, 2.4vw, 2.5rem); padding: clamp(1rem, 2vw, 2rem); padding-bottom: 0; }
+#app:not([data-pane]):has(.desk) { display: grid; grid-template-columns: clamp(23.5rem, 31vw, 29rem) minmax(0, 1fr); gap: clamp(1rem, 2.4vw, 2.5rem); padding: clamp(1rem, 2vw, 2rem); padding-bottom: 0; }
 .desk { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 
 /* The television */
 .station { view-transition-name: station; align-self: start; }
 .case {
-  position: relative; padding: 1rem 1rem .75rem; border-radius: 28px 28px 20px 20px; color: var(--on-case);
+  position: relative; padding: 1rem 1rem .75rem; border-radius: var(--corners, 28px 28px 20px 20px); color: var(--on-case);
   /* Light on the left shoulder, shade to the right and below, and the seam between the two halves of the shell */
-  background: linear-gradient(90deg, rgb(255 255 255 / .22), transparent 5% 90%, rgb(0 0 0 / .16)), linear-gradient(168deg, rgb(255 255 255 / .3), transparent 34% 72%, rgb(0 0 0 / .12)), var(--case);
-  box-shadow: inset 0 0 0 2px rgb(0 0 0 / .5), inset 0 4px 0 rgb(255 255 255 / .35), 0 9px 0 var(--case-low), 0 11px 0 2px #000, 0 34px 34px -12px rgb(0 0 0 / .55);
+  background: linear-gradient(90deg, rgb(255 255 255 / .22), transparent 5% 90%, rgb(0 0 0 / .16)), linear-gradient(168deg, rgb(255 255 255 / .3), transparent 34% 72%, rgb(0 0 0 / .12)), var(--shell, linear-gradient(transparent 0 0)), var(--case);
+  box-shadow: inset 0 0 0 2px rgb(0 0 0 / .5), var(--trim, 0 0 #0000), inset 0 4px 0 rgb(255 255 255 / .35), 0 9px 0 var(--case-low), 0 11px 0 2px #000, 0 34px 34px -12px rgb(0 0 0 / .55);
   margin-bottom: 2.25rem;
 }
 .case::before, .case::after { content: ""; position: absolute; bottom: -23px; width: 3.5rem; height: 13px; border-radius: 0 0 8px 8px; background: repeating-linear-gradient(90deg, transparent 0 4px, #000 4px 6px), linear-gradient(#6b7077, #1b1e22 45%, #000); }
@@ -135,14 +137,39 @@ label { font-weight: 600; }
 .knob { position: relative; flex: none; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: radial-gradient(circle at 21% 73%, var(--on-case) 0 2px, transparent 2.5px), radial-gradient(circle at 26% 20%, var(--on-case) 0 2px, transparent 2.5px), radial-gradient(circle at 74% 20%, var(--on-case) 0 2px, transparent 2.5px), radial-gradient(circle at 79% 73%, var(--on-case) 0 2px, transparent 2.5px); cursor: pointer; }
 .knob[data-turning] { cursor: grabbing; }
 .knob i { display: block; width: 1.75rem; height: 1.75rem; border: 2px solid #000; border-radius: 50%; background: linear-gradient(#f5f2e9 0 0) 50% 1px / 3px 7px no-repeat, radial-gradient(circle, #4b5159 0 48%, #16181c 52% 54%, transparent 55%), repeating-conic-gradient(#0d0f11 0 9deg, #3c4148 9deg 18deg); box-shadow: 0 0 0 1px rgb(255 255 255 / .35); rotate: var(--turn); }
+/* A steel handle on two mounts in the color of the shell */
+.handle { display: none; position: absolute; top: -.9375rem; left: 26%; right: 26%; height: .9375rem; border: solid #4b5159; border-width: .4375rem .5625rem 0; border-radius: .875rem .875rem 0 0; box-shadow: 0 0 0 2px #000, inset 0 2px 0 #000, inset 2px 0 0 #000, inset -2px 0 0 #000; }
+.handle::before { content: ""; position: absolute; inset: -.4375rem -.25rem auto; height: 2px; border-radius: 1px; background: rgb(255 255 255 / .5); }
 .brand { display: flex; align-items: center; gap: .5rem; margin-right: auto; min-height: 2.75rem; padding: 0 .25rem; font: 400 1rem/1 "Archivo Black", sans-serif; letter-spacing: -.03em; text-decoration: none; }
 .brand svg { width: 1rem; }
-@media (max-width: 86rem) { .deck .brand span { display: none; } }
+@container (max-width: 26.9rem) { .deck .brand span { display: none; } }
 .case :is(a, button):focus-visible { outline-color: var(--on-case); }
+
+/* The models. A model dresses the television, its rack and the room of a film; the classic one follows the theme. */
+:root[data-model="walnut"] :is(.case, .rack, .theatre), .model[data-model="walnut"] {
+  --case: #74431f; --case-low: #331a0a; --on-case: #fff3df; --shell: url(walnut.svg); --corners: 12px 12px 10px 10px; --trim: inset 0 0 0 5px #c9a24b, inset 0 0 0 6px #4d3510, inset 0 0 0 7px rgb(255 226 150 / .35);
+}
+:root[data-model="studio"] :is(.case, .rack, .theatre), .model[data-model="studio"] {
+  --case: #3f444b; --case-low: #15171a; --on-case: #f5f2e9; --corners: 8px; --trim: inset 0 0 0 4px #2a2e34, inset 0 0 0 5px rgb(255 255 255 / .14);
+  --shell: repeating-linear-gradient(90deg, rgb(255 255 255 / .035) 0 1px, transparent 1px 3px, rgb(0 0 0 / .09) 3px 4px, transparent 4px 7px);
+}
+:root[data-model="space"] :is(.case, .rack, .theatre), .model[data-model="space"] {
+  --case: #f3b53a; --case-low: #96610c; --on-case: #101114; --corners: 52px 52px 44px 44px; --trim: inset 0 -14px 22px -8px rgb(120 60 0 / .45), inset 0 10px 14px -4px rgb(255 255 255 / .6);
+  --shell: radial-gradient(ellipse 60% 9% at 42% 2.5%, rgb(255 255 255 / .75), transparent);
+}
+:root[data-model="clear"] :is(.case, .rack, .theatre), .model[data-model="clear"] {
+  --case: #2f5661; --case-low: #17323a; --on-case: #ffffff; --trim: inset 0 0 0 6px rgb(190 240 255 / .16), inset 0 0 26px rgb(170 235 255 / .3);
+  --shell: linear-gradient(rgb(38 92 108 / .5), rgb(20 60 74 / .62)), url(board.svg);
+}
+:is([data-model="walnut"], [data-model="clear"]) .deck .brand { text-shadow: 0 0 3px #000, 0 0 8px #000, 0 1px 14px #000; svg { filter: drop-shadow(0 0 3px #000) drop-shadow(0 0 6px #000); } }
+/* The space age stands on one chrome foot */
+[data-model="space"] .case::before { left: 24%; width: 52%; background: linear-gradient(90deg, #40464e, #dfe5ea 22%, #69717a 46%, #f4f7f9 64%, #343940); }
+[data-model="space"] .case::after { display: none; }
+[data-model="space"] .station .glass { border-radius: 36px; }
 
 /* The rack that the television stands on */
 .rack { display: none; }
-@media (min-width: 62.01rem) {
+@media (min-width: 62.01rem), (min-width: 45.01rem) and (min-height: 56rem) {
   .station:has(.rack) { align-self: stretch; display: flex; flex-direction: column; min-height: 0; }
   .station:has(.rack) .case { flex: none; z-index: 1; margin-bottom: 0; }
   .rack {
@@ -599,6 +626,11 @@ legend { margin-bottom: .625rem; font-family: var(--body); font-size: 1rem; }
 .choice:has(:checked) .name::before { content: ""; display: inline-block; width: .3em; height: .7em; margin: 0 .5em .1em .15em; border: solid; border-width: 0 .18em .18em 0; rotate: 45deg; }
 .choice:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 3px; }
 .set { display: grid; place-items: center; height: 5.5rem; border-radius: 4px; background: var(--bg); }
+.set-note { margin: 0; color: var(--muted); }
+.model { display: grid; place-items: center; height: 5.5rem; border-radius: 4px; background: linear-gradient(#2b3037 82%, #101114 0); }
+.model i { display: block; width: 6rem; height: 4.25rem; padding: .375rem 1.5rem .5rem .375rem; border-radius: var(--corners, 12px 12px 8px 8px); background: radial-gradient(circle at 5.25rem 1.25rem, var(--on-case) 0 4px, transparent 5px), radial-gradient(circle at 5.25rem 2.5rem, var(--on-case) 0 4px, transparent 5px), linear-gradient(168deg, rgb(255 255 255 / .3), transparent 40%), var(--shell, linear-gradient(transparent 0 0)) 0 0 / 14rem, var(--case); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .5), 0 4px 0 var(--case-low), 0 5px 0 1px #000; }
+.model i::before { content: ""; display: block; height: 100%; border: 3px solid #15171a; border-radius: 10px; background: linear-gradient(135deg, rgb(255 255 255 / .35), transparent 40%), #24505a; }
+.model[data-model="walnut"] { --corners: 4px; } .model[data-model="studio"] { --corners: 2px; } .model[data-model="space"] { --corners: 22px; }
 .set i { width: 4.75rem; height: 3.5rem; border: 6px solid var(--case); border-bottom-width: 13px; border-radius: 10px; background: linear-gradient(var(--control) 0 0) 50% 68% / 60% 9px no-repeat, #24505a; box-shadow: 0 3px 0 var(--case-low); }
 .set b { display: none; }
 .editors code { display: block; overflow: hidden; padding: .625rem .75rem; border-radius: 4px; background: var(--sheet); color: var(--text); font: 500 .8125rem/1.5 var(--mono); white-space: pre; }
@@ -998,6 +1030,84 @@ dialog code { overflow-wrap: anywhere; }
   [data-split] .pane:not([data-active]), [data-split] .divider { display: none; }
   .next-pane { display: inline-grid; }
 }
+/* The medium, compact and micro sets, chosen or because the screen is too low for the big one: the controls stand beside the
+   tube, the maker's name below it, and each display needs one line. The tube follows the height of the window, so the rack
+   keeps its room. What never does anything here, two keys and the holes of the loudspeaker, is left out. */
+@media (min-width: 45.01rem) {
+  #app:is([data-set="medium"], [data-set="compact"], [data-set="micro"]):not([data-pane], [data-split]):has(.desk) {
+    --keys: 6.25rem; /* Two keys side by side */
+    --rest: 35rem; /* The height that everything but the tube takes, with a good part of the rack */
+    --badge: 2.75rem;
+    --least: 14rem; /* With the badge as high as the keys */
+    --tube: min(100cqi - var(--keys) - .75rem, max(var(--least), (100dvh - var(--rest)) * 4 / 3));
+    .case { container-type: inline-size; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem; }
+    .front { display: contents; }
+    .glass { align-self: start; width: var(--tube); margin-bottom: var(--badge); }
+    .deck { grid-area: 1 / 2; display: grid; grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr)); gap: .5rem; align-content: space-between; }
+    .deck .key { width: auto; }
+    .deck .turn { display: inline-flex; margin: 0; }
+    .deck .brand { position: absolute; display: flex; justify-content: center; top: calc(1rem + var(--tube) * .75); left: 1rem; width: var(--tube); height: var(--badge); margin: 0; }
+    .deck .brand span { display: inline; }
+    .vcr { --tape: min(1.43rem, (100cqi - 9rem) / 11.46); display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto auto; padding: .625rem .75rem .75rem; }
+    .vcr .vent, .vcr .keys > :not(.start) { display: none; }
+    .vcr .keys { display: flex; grid-column: auto; }
+    .vcr .knob { display: grid; }
+    .readout { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; padding: .25rem .875rem .375rem; }
+    .readout strong { min-height: 0; font-size: 1.25rem; }
+    .readout .counter { grid-area: auto; font-size: .8125rem; }
+    .space { grid-template-columns: auto auto minmax(3rem, 1fr); align-items: center; padding: .375rem .75rem .5rem; }
+    .space meter { grid-column: auto; }
+  }
+}
+/* The compact set: three keys side by side on a dark panel, the maker's mark as the ninth, and a handle to carry it by */
+@media (min-width: 45.01rem) {
+  #app[data-set="compact"]:not([data-pane], [data-split]):has(.desk) {
+    --keys: 10.25rem;
+    --rest: 27.5rem;
+    --badge: 0rem;
+    --least: 9.5rem;
+    .case { margin-top: .25rem; }
+    .handle { display: block; }
+    .glass { align-self: center; }
+    .deck { gap: .375rem; padding: .5rem .5rem .625rem; border-radius: 10px; background: repeating-linear-gradient(rgb(255 255 255 / .03) 0 1px, transparent 1px 3px), linear-gradient(#17191d, #33373e); box-shadow: inset 0 3px 5px #000, inset 0 0 0 2px #000, 0 2px 0 rgb(255 255 255 / .4); }
+    .deck .brand { position: static; width: auto; height: auto; color: #f5f2e9; }
+    .deck .brand span { display: none; }
+  }
+}
+/* The micro set: a tube as high as two rows of keys, and one display. It has no recorder; a film brings its own. */
+@media (min-width: 45.01rem) {
+  #app[data-set="micro"]:not([data-pane], [data-split]):has(.desk) {
+    --tube: 8.75rem;
+    --badge: 0rem;
+    .case { padding: .75rem .75rem .625rem; border-radius: 20px 20px 14px 14px; }
+    .glass { padding: .4375rem; border-radius: 14px; }
+    .glass::before, .vcr, .deck .brand { display: none; }
+    .deck { gap: .375rem; grid-template-columns: repeat(4, minmax(2.75rem, 1fr)); align-content: center; }
+  }
+}
+/* The big set and the large one: as large as the height allows. Where no good part of the rack is left, it is a stand that shows only the storage. */
+@media (min-width: 62.01rem) {
+  #app[data-set="big"]:not([data-pane], [data-split]):has(.desk) { grid-template-columns: clamp(23.5rem, min(38vw, (100dvh - 26.5rem) * 4 / 3 + 2rem), 29rem) minmax(0, 1fr); }
+  #app[data-set="large"]:not([data-pane], [data-split]):has(.desk) {
+    grid-template-columns: clamp(23.5rem, min(40vw, (100dvh - 27.5rem) * 4 / 3 + 2rem), 36rem) minmax(0, 1fr);
+    .vcr { --tape: 1.75rem; }
+  }
+  :is([data-set="big"], [data-set="large"]) .rack { container-type: size; }
+}
+@container (max-height: 15rem) {
+  :is([data-set="big"], [data-set="large"]) .tapes { display: none; }
+  :is([data-set="big"], [data-set="large"]) .space { flex: 1; align-content: center; padding-block: .5rem; border-top: 0; }
+}
+.set-key { display: none; }
+@media (min-width: 45.01rem) { #app:not([data-split], [data-set="slim"]) .set-key { display: inline-flex; } }
+/* A tablet held upright: the rack stands beside the television, unless a file needs the room. */
+@media (min-width: 45.01rem) and (max-width: 62rem) and (min-height: 56rem) {
+  #app:not([data-pane], [data-split], [data-file]):has(.desk) .station { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1.125rem; }
+  #app:not([data-pane], [data-split], [data-file]):has(.desk) .case { margin: 0; }
+  #app:not([data-pane], [data-split], [data-file]):has(.desk) .rack { display: flex; height: 0; min-height: 100%; margin: 0; }
+  #app[data-file]:not([data-pane], [data-split]):has(.desk) .deck { grid-area: auto; display: flex; }
+  #app[data-file]:not([data-pane], [data-split]):has(.desk) :is(.vcr, .rack) { display: none; }
+}
 @media (max-height: 30rem) and (min-width: 45.01rem) { #app:not([data-pane]):has(.desk) { overflow-y: auto; } }
 @media (hover: hover) {
   .key:not(:disabled):hover .face { background-image: linear-gradient(color-mix(in srgb, currentColor 9%, transparent) 0 0); }
@@ -1073,6 +1183,23 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 [data-diving]::view-transition-new(flash), [data-diving]::view-transition-new(scan) { animation: none; mix-blend-mode: normal; transform-origin: 0 0; }
 [data-diving]::view-transition-old(root), [data-diving]::view-transition-new(root) { animation: none; mix-blend-mode: normal; transform-origin: 0 0; }
 [data-diving]::view-transition { background: #000; }
+/* One television for another: the old one leaves to the left, the rack moves to its new height, and the other set
+   is lifted up in front of it and put down */
+[data-swap] :not(.case, .rack) { view-transition-name: none !important; }
+[data-swap] .case { view-transition-name: case; }
+[data-swap] .rack { view-transition-name: rack; }
+[data-swap]::view-transition-old(root), [data-swap]::view-transition-old(rack) { display: none; }
+[data-swap]::view-transition-new(root), [data-swap]::view-transition-new(rack), [data-swap]::view-transition-group(case) { animation: none; mix-blend-mode: normal; }
+[data-swap]::view-transition-group(case) { z-index: 2; }
+[data-swap]::view-transition-group(rack) { animation-duration: 340ms; animation-delay: 120ms; animation-timing-function: var(--ease); animation-fill-mode: both; }
+[data-swap]::view-transition-old(case) { animation: set-off 280ms linear forwards; mix-blend-mode: normal; }
+[data-swap]::view-transition-new(case) { animation: set-up 480ms 160ms linear backwards; mix-blend-mode: normal; }
+/* Under a larger set the rack keeps its cassettes until that set hides them. */
+[data-swap="larger"]::view-transition-old(rack) { display: block; animation: held 300ms step-end forwards; mix-blend-mode: normal; }
+[data-swap="larger"]::view-transition-new(rack) { animation: held 300ms step-end reverse backwards; }
+@keyframes held { to { opacity: 0; } }
+@keyframes set-off { 0% { animation-timing-function: ease-out; } 22% { transform: translate(6px, -10px); animation-timing-function: cubic-bezier(.5, 0, .85, .5); } 100% { transform: translate(-130%, -4px) rotate(-3deg); } }
+@keyframes set-up { 0% { transform: translateY(100vh); animation-timing-function: var(--ease); } 76% { transform: translateY(-14px); animation-timing-function: cubic-bezier(.5, 0, .9, .6); } 100% { transform: none; } }
 ::view-transition-group(*) { animation-duration: 300ms; animation-timing-function: var(--ease); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
 ::view-transition-group(opened) { z-index: 2; }

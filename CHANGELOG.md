@@ -20,5 +20,7 @@ The first version.
   videos as tapes.
 - **Other servers** over SFTP, FTP and FTPS.
 - **Security**: two-step sign-in, passkeys, signed-in devices, access log, activity log.
+- **Television** in five sizes, chosen by the screen or by you, and five models: Classic, Walnut, Studio, Space age and
+  See-through.
 - **Looks**: five themes, sounds computed in the browser without recordings, and a calm mode with less movement.
 - **Runs on** Linux, macOS, Windows, Termux and Docker, with a one-line install.

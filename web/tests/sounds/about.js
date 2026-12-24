@@ -59,6 +59,8 @@ export const GROUPS = {
     vhsIn: [[["glide", 0], ["slot", 0.39], ["seat", 0.44], ["load", 0.68]], "The tape goes in", "New. Contact, slide, guide, first gears, flap and lock, at the times of the picture."],
     thread: [undefined, "The flight to the screen begins", "New. Gears, motor, tape around the head, the head goes in."],
     vhsBack: [one("push"), "Wrong password", "New. A short run of the motor backwards."],
+    setAway: [undefined, "The key that changes the television: the old set slides off the rack", "New. A key, the case, and feet that rub over the shelf."],
+    setDown: [undefined, "The other television stands on the rack", "New. Two feet, the case and the metal of the shelf."],
     vhsEject: ["vhsBack", "A film is over: the television gives the tape back", "Round 5. Latch, flap, carriage, stop, and the flap again."],
   },
   Television: {

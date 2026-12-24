@@ -154,6 +154,8 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `vhsIn` | The tape goes in | friction, video tape, hollow plastic shell, steel catch, motor, cabinet | hardware | 0.95 s | 0.42 | 2 |
 | `thread` | The flight to the screen begins | relay, motor, steel catch, friction, cabinet | hardware | 0.86 s | 0.24 | 1 |
 | `vhsBack` | Wrong password | relay, motor, friction, video tape | hardware | 0.42 s | 0.28 | 2 |
+| `setAway` | The key that changes the size of the television: the old set slides off the rack | keycap, steel catch, cabinet, friction | hardware | 0.36 s | 0.30 | 2 |
+| `setDown` | The other television stands on the rack | cabinet, hollow plastic shell, steel catch, friction | hardware | 0.34 s | 0.34 | 2 |
 | `vhsEject` | A film is over: the television gives the tape back | relay, steel catch, motor, hollow plastic shell, friction, video tape | hardware | 0.90 s | 0.34 | 2 |
 
 ### Television

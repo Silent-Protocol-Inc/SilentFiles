@@ -37,6 +37,8 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | Control | Interface | Server |
 |---|---|---|
 | Television: display, previous, next, split, trash, activity, settings, sign out | `web/app.js#station`, `#step`, `#tune`; picture in `web/tube.js`, `web/programs.js` | none |
+| Size of the television: micro, compact, medium, big, large, automatic; its key and its settings | `web/set.js`; layouts under `data-set` in `web/style.css` | none |
+| Model of the television: classic, walnut, studio, space age, see-through | `web/settings.js#MODELS`, `data-model` in `web/style.css`, `web/walnut.svg`, `web/board.svg` | none |
 | Cassette rack: pinned, opened lately, free space | `web/rack.js` | `/api/space` |
 | Tabs, their menu, names and colors | `web/tabs.js` | none |
 | Search, Select, View, New, Upload | `web/app.js#folderSheet`, `web/settings.js#viewControls`, `web/app.js#create` | `/api/search`, `/api/folder`, `/api/file` |

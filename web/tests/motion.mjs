@@ -91,6 +91,8 @@ async function pass() {
           for (const row of (await page.locator("tbody tr").all()).slice(0, 8)) await row.hover();
         },
         "pulling a cassette": async () => page.locator(".tape").first().hover(),
+        "a larger television": async () => (await page.locator(".set-key").click(), await page.waitForTimeout(500)),
+        "a smaller television": async () => (await page.locator(".set-key").click(), await page.waitForTimeout(500)),
       }),
       "copying": async () => {
         await page.getByRole("button", { name: "Actions for main.rs" }).click();

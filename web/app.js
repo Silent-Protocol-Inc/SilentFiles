@@ -11,6 +11,7 @@ import * as panes from "./panes.js";
 import { openCinema, prepare } from "./cinema.js";
 import { pauseAudio, playAudio, stopAudio } from "./player.js";
 import * as programs from "./programs.js";
+import { setKey } from "./set.js";
 import { choose, dressEditor, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
 import { isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
 import {
@@ -40,6 +41,12 @@ let jump;
 /** The page around this one, when this one is a pane of a split screen. */
 const shell = parent !== window && parent.silentfiles;
 app.toggleAttribute("data-pane", Boolean(shell));
+if (shell) {
+  // A pane is smaller than the screen, but its letters are as large as those around it.
+  const follow = () => (document.documentElement.style.fontSize = parent.getComputedStyle(parent.document.documentElement).fontSize);
+  follow();
+  addEventListener("resize", follow);
+}
 
 /** The first sheet needs the furniture around it. */
 function furnish() {
@@ -391,8 +398,9 @@ showKnob = turnable(knob, {
 
 const slot = createSlot();
 /** Puts the film on the screen into the recorder. */
-const starter = iconKey("play", "Insert the shown video", () => watch(displayed.path), { disabled: true });
+const starter = iconKey("play", "Insert the shown video", () => watch(displayed.path), { class: "start", disabled: true });
 const cabinet = h("section", { class: "station", "aria-label": "Preview" });
+
 
 function station() {
   const turns = () => [
@@ -407,6 +415,7 @@ function station() {
     turns(), // For the slim set, which has no recorder
     h("a", { class: "key square home", href: "/", "data-path": "", "aria-label": "Files", title: "Files" }, face(icon("folder"))),
     panes.splitKey(() => (here.page ? "/" : urlOf(here.path))),
+    setKey,
     linkKey("trash", "Trash", { "data-path": TRASH, href: urlOf(TRASH) }),
     linkKey("clock", "Activity", { href: "/activity", "data-page": "activity" }),
     linkKey("gear", "Settings", { href: "/settings", "data-page": "settings" }),
@@ -421,7 +430,7 @@ function station() {
     h("div", { class: "keys" }, back, iconKey("rewind", "Rewind the tape", () => {}, { disabled: true }), starter, iconKey("fast-forward", "Wind the tape forward", () => {}, { disabled: true }), next),
     knob,
   );
-  cabinet.replaceChildren(h("div", { class: "case" }, glass, h("div", { class: "front" }, recorder, h("p", { class: "readout" }, label, facts, counter), keys)), rackUnderTelevision());
+  cabinet.replaceChildren(h("div", { class: "case" }, h("i", { class: "handle" }), glass, h("div", { class: "front" }, recorder, h("p", { class: "readout" }, label, facts, counter), keys)), rackUnderTelevision());
   return cabinet;
 }
 

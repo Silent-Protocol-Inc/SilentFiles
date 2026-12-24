@@ -1,6 +1,9 @@
-// Runs before the first paint, so the chosen theme never flashes in late.
+// Runs before the first paint, so the chosen theme and television never flash in late.
+let kept;
 try {
-  document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("silentfiles") ?? "{}").theme ?? "afterhours";
+  kept = JSON.parse(localStorage.getItem("silentfiles"));
 } catch {
-  document.documentElement.dataset.theme = "afterhours";
+  // Unreadable settings count as none.
 }
+document.documentElement.dataset.theme = kept?.theme ?? "afterhours";
+document.documentElement.dataset.model = kept?.model ?? "classic";

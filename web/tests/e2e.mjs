@@ -1041,6 +1041,55 @@ async function walk(name, part) {
         await page.locator(".pane").nth(left).waitFor({ state: "detached" });
       }
     },
+    async sets() {
+      // The sizes and the models of the television
+      const key = page.locator(".set-key");
+      const now = () => page.evaluate(() => document.querySelector("#app").dataset.set);
+      /** Nothing may stick out of the case, and the storage must be in sight. */
+      const stands = () =>
+        page.evaluate(() => {
+          const box = (query) => document.querySelector(query).getBoundingClientRect();
+          const edge = box(".case").right + 1;
+          const out = [...document.querySelectorAll(".case *")].filter((node) => node.getBoundingClientRect().right > edge).map((node) => node.className);
+          return { out, storage: box(".space").height > 20 && box(".space").bottom <= innerHeight + 1 };
+        });
+      const steady = () => page.waitForFunction(() => !document.documentElement.hasAttribute("data-swap"));
+      if (await key.isVisible()) {
+        const first = await now();
+        const seen = [];
+        do {
+          seen.push(await now());
+          assert.deepEqual(await stands(), { out: [], storage: true }, `the ${await now()} television fits`);
+          await shot(`set-${await now()}`);
+          await key.click();
+          await page.waitForFunction((last) => document.querySelector("#app").dataset.set !== last, seen.at(-1));
+          await steady();
+        } while ((await now()) !== first && seen.length < 6);
+        assert.ok(seen.includes("micro") && seen.includes("compact") && seen.includes("medium"), `the key shows every size: ${seen}`);
+        assert.equal(new Set(seen).size, seen.length, "each size once");
+      }
+      await page.goto("/settings");
+      const choice = (label) => page.locator(".settings").getByRole("radio", { name: label, exact: true });
+      const choose = (label) => page.locator(".settings label", { has: page.getByRole("radio", { name: label, exact: true }) }).click();
+      for (const model of ["Walnut", "Studio", "Space age", "See-through"]) {
+        await choose(model);
+        await page.waitForTimeout(350);
+        assert.ok(await choice(model).isChecked());
+        await shot(`model-${model.toLowerCase().replace(" ", "-")}`);
+      }
+      await choose("Micro");
+      await steady();
+      await page.reload();
+      await choice("Micro").waitFor({ state: "attached" });
+      assert.ok(await choice("Micro").isChecked(), "the size is kept");
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.model), "clear", "the model is kept");
+      if (await key.isVisible()) assert.equal(await now(), "micro");
+      await choose("Automatic");
+      await choose("Classic");
+      await steady();
+      assert.equal(await page.evaluate(() => localStorage.getItem("silentfiles-set")), null, "the screen decides again");
+      await page.goto("/");
+    },
     async account() {
       // Account and security
       const signIn = async (secret) => {
@@ -1189,7 +1238,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "bring", "read", "share"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "bring", "read", "share"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

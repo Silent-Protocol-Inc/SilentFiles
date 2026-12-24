@@ -405,6 +405,28 @@ const SOUNDS = {
       t.strike(0.825, "shell", 0.1, { size: 1.1, hard: 0.6 });
     },
   },
+  /** The size of the television is changed: a key, then the old set slides off its rack to the left */
+  setAway: {
+    length: 0.36, peak: 0.3, takes: 2,
+    make(t) {
+      t.strike(0, "cap", 0.5);
+      t.strike(0.006, "steel", 0.34, { size: 1.6 });
+      t.strike(0.05, "case", 0.22, { size: 1.2, hard: 0.5 });
+      t.rub(0.05, 0.29, { from: 480, to: 1100, level: 0.4, grip: 36, peak: 0.55, width: 0.9 });
+    },
+  },
+  /** The other set stands on the rack: two feet one after the other, the case, and the shelf below it */
+  setDown: {
+    length: 0.34, peak: 0.34, takes: 2,
+    make(t) {
+      t.strike(0, "case", 0.7, { size: 1.25 });
+      t.strike(0.004, "shell", 0.5, { size: 1.4 });
+      t.strike(0.052, "case", 0.8, { size: 1.05 });
+      t.strike(0.056, "steel", 0.36, { size: 1.7 });
+      t.strike(0.06, "shell", 0.4, { size: 1.2 });
+      t.rub(0.06, 0.12, { from: 900, to: 500, level: 0.14, grip: 50 });
+    },
+  },
   /** While it flies to the screen: gears, the motor, the tape is drawn around the head, and the head goes in. */
   thread: {
     length: 0.86, peak: 0.24, takes: 1,
@@ -556,7 +578,7 @@ function reel({ speed, second, teeth, level, rough = 1, tone = 1, hiss = 0, flap
 /** Sounds that share a switch in the settings and a level under music. sound.js has both. */
 const FAMILIES = {
   controls: "over key confirm back on off tick detent turn pick open menu shut grab panel tune",
-  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread",
+  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread setAway setDown",
   transport: "walkey pause resume stop wind rewind change mute unmute spot",
   accessory: "charmIn charmSwing charm",
   work: "glide seat copyStart copyRun copyEnd moveStart moveRun moveEnd uploadStart uploadRun uploadEnd downloadStart downloadRun downloadEnd compressStart compressRun compressEnd extractStart extractRun extractEnd cancel",

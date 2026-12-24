@@ -2,6 +2,7 @@
 import { accountSections } from "./account.js";
 import { canTransition, face, h, transition } from "./dom.js";
 import { githubSection } from "./git.js";
+import { sizeChoices } from "./set.js";
 
 const KEY = "silentfiles";
 const SECTIONS = ["Appearance", "Files", "Code editor", "Account", "Security", "GitHub", "Server"];
@@ -11,6 +12,13 @@ const THEMES = [
   ["rental", "Rental night"],
   ["nightbus", "Night bus"],
   ["amber", "Amber"],
+];
+const MODELS = [
+  ["classic", "Classic"],
+  ["walnut", "Walnut"],
+  ["studio", "Studio"],
+  ["space", "Space age"],
+  ["clear", "See-through"],
 ];
 // background, text, muted, active line, selection, keyword, string, value, name
 const EDITOR_THEMES = {
@@ -28,6 +36,7 @@ const EDITOR_THEMES = {
 const VARIABLES = ["sheet", "text", "muted", "hover", "select", "code-keyword", "code-string", "code-value", "code-name"];
 const DEFAULTS = {
   theme: "afterhours",
+  model: "classic",
   signal: "full",
   motion: "system",
   sound: "normal",
@@ -107,6 +116,7 @@ export const onSettings = (listener) => (listeners.push(listener), listener());
 function apply() {
   const root = document.documentElement;
   root.dataset.theme = chosen.theme;
+  root.dataset.model = chosen.model;
   root.dataset.motion = systemCalm.matches || chosen.motion === "reduce" ? "reduce" : "full";
   const color = getComputedStyle(root).getPropertyValue("--bg").trim();
   document.querySelector("meta[name=theme-color]").content = color;
@@ -142,7 +152,7 @@ export function choose(values) {
     const note = document.querySelector(".kept");
     if (note) note.textContent = message;
   };
-  if (values.theme && canTransition()) transition(change);
+  if ((values.theme || values.model) && canTransition()) transition(change);
   else change();
 }
 
@@ -246,6 +256,8 @@ export function settingsSheet({ version, signOut }) {
       { id: "appearance" },
       h("h2", {}, "Appearance"),
       choices("theme", "Theme", THEMES.map(([value, label]) => [value, label, set(value)]), "themes"),
+      choices("model", "Television model", MODELS.map(([value, label]) => [value, label, h("span", { class: "model", "data-model": value }, h("i"))]), "themes"),
+      sizeChoices(),
       choices("signal", "Television picture", [["full", "Moving signal"], ["static", "Still lines"], ["off", "Clean"], ["standby", "Switched off"]]),
       choices("motion", "Animation", [["system", "Follow my device"], ["reduce", "Reduced"]]),
       choices("sound", "Sounds", [["off", "Off"], ["quiet", "Quiet"], ["normal", "Normal"], ["loud", "Loud"]]),

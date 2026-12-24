@@ -6,6 +6,13 @@ On a large screen the television shows the selected item: the first lines of a t
 cassette rack below holds what you opened lately and what you pinned. On a phone, a recorder at the bottom takes the place of
 both.
 
+The television comes in five sizes: micro, compact, medium, big and large. It picks the one that leaves room for the rack of
+cassettes on your screen. The key with a small television changes to the next size that fits, and at the size the screen would
+pick, the screen decides again. Under a big or large set without room for the rack, only the storage stays.
+
+**Settings, Appearance** has the sizes too, and five models: Classic, which follows the theme, Walnut, Studio, Space age and
+See-through. Both choices are kept in this browser.
+
 - **Select** lets you pull several items out of the shelf, like tapes: press the ones you want, and press again to put one back.
   On a desktop, Ctrl or Shift and a click do the same.
 - **View** changes the layout, the order, groups and filters, and shows hidden files.
