@@ -332,10 +332,10 @@ addEventListener("keydown", (event) => event.key === "Escape" && !event.repeat &
 
 /** Whether the hand moved, and not the page under a pointer that rests */
 const seenAt = [];
-function byHand({ type, screenX, screenY }) {
+function byHand({ type, clientX, clientY }) {
   if (type === "focusin") return true;
-  const moved = seenAt[0] !== screenX || seenAt[1] !== screenY;
-  [seenAt[0], seenAt[1]] = [screenX, screenY];
+  const moved = seenAt[0] !== clientX || seenAt[1] !== clientY;
+  [seenAt[0], seenAt[1]] = [clientX, clientY];
   return moved;
 }
 

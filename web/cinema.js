@@ -21,6 +21,11 @@ let tube; // One for all films: browsers allow only a few of them.
 let stage;
 let giveBack; // Ends the way home of the tape before
 
+/** Gets the large screen ready, so the first film does not wait for it. */
+export function prepare() {
+  tube ??= createTube(canvas, () => stage?.setAttribute("data-plain", ""));
+}
+
 const STEPS = 20;
 /** The volume knob, with a slider inside for the keyboard and for screen readers. `by` turns it some steps. */
 function createDial(input, media) {
@@ -64,7 +69,7 @@ const finite = (animation) => Number.isFinite(animation.effect.getComputedTiming
 export function openCinema(paths, at, { download, home, set }) {
   giveBack?.();
   return new Promise((resolve) => {
-    tube ??= createTube(canvas, () => stage?.setAttribute("data-plain", ""));
+    prepare();
     const video = h("video", { playsinline: true, preload: "auto" });
     hushFor(video);
     const title = h("h2", { id: "cinema" });
@@ -237,6 +242,8 @@ export function openCinema(paths, at, { download, home, set }) {
       }, () => {});
     }
 
+    const arrived = () => !leaving && tube.coarse(false);
+
     /** Lowers the eye from the files to the set below them, or raises it again. Both pass by at the same speed. */
     function tilt(down, duration, delay = 0) {
       const way = Array.from({ length: 41 }, (_, i) => (down ? glide(i / 40) : 1 - glide(i / 40)) * innerHeight);
@@ -276,6 +283,8 @@ export function openCinema(paths, at, { download, home, set }) {
       document.body.append(dialog);
       document.documentElement.setAttribute("data-cinema", "");
       dialog.showModal();
+      tube.coarse(!isCalm());
+      tube.rest(Boolean(seen) && !isCalm()); // Nobody sees it before the tape is in.
       tube.setSignal(signal());
       tube.show(video);
       tube.snow(true);
@@ -313,11 +322,12 @@ export function openCinema(paths, at, { download, home, set }) {
           machine.style.visibility = "";
           machine.style.scale = 1 / view.factor; // On the glass of the page
           set.tube.rest(true);
+          tube.rest(false);
           // The recorder threads the tape and the set looks for the picture. Only then does the eye move.
           if (!hurried) await new Promise((done) => cue(machine, BOOT, done));
           if (mine !== turn) return;
-          void travel(true, hurried ? 420 : 980);
-        }
+          void travel(true, hurried ? 420 : 980).then(arrived);
+        } else arrived();
       }
       begun = true;
       controls.toggle.focus({ preventScroll: true });
@@ -334,7 +344,9 @@ export function openCinema(paths, at, { download, home, set }) {
         carried = undefined;
         begun = true;
         machine.style.visibility = "";
-        if (set.slot.offsetWidth && !near) set.tube.rest(true), void travel(true, 420);
+        tube.rest(false);
+        if (set.slot.offsetWidth && !near) set.tube.rest(true), void travel(true, 420).then(arrived);
+        else arrived();
       }
       room.setAttribute("data-scene", "");
       tube.show(video);
@@ -366,6 +378,7 @@ export function openCinema(paths, at, { download, home, set }) {
         const { finished } = carried.animate({ transform: [transform, carried.dataset.home], opacity: [1, 1, 0] }, { duration: 300, easing: "cubic-bezier(.45, 0, .15, 1)", fill: "forwards" });
         await finished.catch(() => {});
       } else if (!isCalm()) {
+        tube.coarse(true);
         tube.snow(true);
         burst("glitch");
         await new Promise((done) => cue(machine, 170, done)); // The signal is gone before the eye moves.

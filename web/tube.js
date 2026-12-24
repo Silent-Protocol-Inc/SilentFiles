@@ -82,6 +82,8 @@ void main() {
   gl_FragColor = vec4(result, 1.) * recess;
 }`;
 
+const COARSE = 0.5;
+
 /** Draws into `canvas`. Without WebGL the picture is shown flat. `tooSlow` is called when a film comes too fast for the computer. */
 export function createTube(canvas, tooSlow = () => {}) {
   const blank = Object.assign(document.createElement("canvas"), { width: 4, height: 3 });
@@ -97,7 +99,11 @@ export function createTube(canvas, tooSlow = () => {}) {
   let snowedAt = -1e9;
   let resting = false;
   let shownAt = -1; // The time of the film that is on the glass
+  let counted = -1; // Which of its frames that is
   let late = 0;
+  let detail = 1; // The share of the pixels that are drawn, along each side
+  let most = 1; // What this computer can keep up with
+  let finedAt = -1e9;
   let gl, places, frame, drawnAt = 0;
   let current = 1; // The texture with the picture; the other one holds the picture before it.
 
@@ -167,7 +173,15 @@ export function createTube(canvas, tooSlow = () => {}) {
     const busy = tune < 1 || power < 1 || snow > 0 || snowTo > 0 || runs;
     // A computer that can't keep up shows the film itself instead of its picture on the glass.
     if (runs) late = now - drawnAt > 55 ? late + 1 : Math.max(0, late - 1);
-    if (late > 20) (late = 0), tooSlow();
+    if (late > 20) {
+      late = 0;
+      if (most > COARSE) (most = COARSE), size();
+      else tooSlow();
+    }
+    // A film needs no more drawings than it has pictures.
+    const count = runs ? picture.getVideoPlaybackQuality?.().totalVideoFrames : undefined;
+    if (count !== undefined && count === counted && tune === 1 && power === 1 && !snow && now - drawnAt < 30) return again();
+    counted = count;
     // The slow band needs no more than 30 frames a second.
     if (!busy && now - drawnAt < 30 && moving()) return again();
     drawnAt = now;
@@ -185,7 +199,7 @@ export function createTube(canvas, tooSlow = () => {}) {
         gl.uniform1f(places.tune, tune);
         gl.uniform1f(places.snow, snow);
         gl.uniform1f(places.power, powerFrom + (powerTo - powerFrom) * (1 - (1 - power) ** 3));
-        gl.uniform1f(places.raster, signal === "off" ? 0 : 1);
+        gl.uniform1f(places.raster, signal === "off" || fine() < 1 ? 0 : part(finedAt, 320));
         gl.uniform1f(places.band, moving() ? 1 : 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       } else {
@@ -197,12 +211,14 @@ export function createTube(canvas, tooSlow = () => {}) {
   }
   const again = () => resting || (frame ??= requestAnimationFrame(draw));
 
-  new ResizeObserver(() => {
-    const scale = Math.min(devicePixelRatio, 2);
+  const fine = () => Math.min(detail, most);
+  function size() {
+    const scale = Math.min(devicePixelRatio, 2) * fine();
     canvas.width = Math.round(canvas.clientWidth * scale);
     canvas.height = Math.round(canvas.clientHeight * scale);
     again();
-  }).observe(canvas);
+  }
+  new ResizeObserver(size).observe(canvas);
   canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
   canvas.addEventListener("webglcontextrestored", () => (setUp(), again()));
   setUp();
@@ -233,6 +249,18 @@ export function createTube(canvas, tooSlow = () => {}) {
     },
     /** Draws once more, for example after a film was wound while it stood still. */
     wake: again,
+    /** Draws coarsely while the glass itself moves, or finely again. Its lines come back with the fine picture. */
+    coarse(on) {
+      if (detail === (on ? COARSE : 1)) return;
+      detail = on ? COARSE : 1;
+      finedAt = performance.now();
+      size();
+      if (resting || !canvas.clientWidth) return;
+      cancelAnimationFrame(frame); // A new size empties the glass, so it is drawn at once.
+      drawnAt = -1e9;
+      late = 0;
+      draw(finedAt);
+    },
     /** Stands still while nobody sees it, and finds its picture again afterwards. */
     rest(on) {
       resting = on;

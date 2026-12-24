@@ -8,7 +8,7 @@ import { cloneInto, create as createRepository, gitKey, gitSheet, gitUrl } from 
 import { COLORS, allTags, labelOf, labelPanel, loadLabels, marks } from "./labels.js";
 import * as tabs from "./tabs.js";
 import * as panes from "./panes.js";
-import { openCinema } from "./cinema.js";
+import { openCinema, prepare } from "./cinema.js";
 import { pauseAudio, playAudio, stopAudio } from "./player.js";
 import * as programs from "./programs.js";
 import { choose, dressEditor, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
@@ -633,6 +633,7 @@ function folderSheet(path, entries, back) {
     const active = Object.keys(FILTERS).filter((name) => filters[name]);
     const shown = visible.filter((item) => active.every((name) => FILTERS[name][2](item, filters[name])));
     const sorted = (shelf = arrange(shown));
+    if (shelf.some(isVideo)) (window.requestIdleCallback ?? setTimeout)(prepare);
     const empty = () => {
       if (visible.length) return "Nothing here matches these filters.";
       if (all.length) return ["Everything here is hidden.", key("Show hidden files", () => choose({ hidden: true }))];
