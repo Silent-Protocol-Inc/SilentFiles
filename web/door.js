@@ -158,18 +158,19 @@ export async function dive(screen, draw) {
     const [cx, cy] = [x + way * (w / 2 - x), y + way * (high / 2 - y)];
     const open = height(at);
     const wide = 1 - (1 - between(at, SPARK, OPEN - 20)) ** 3;
-    // The page settles from slightly too large and too bright.
+    // The page settles from slightly too large. The white layer stays on it as glare for a moment: a CSS filter would look
+    // the same, but Safari's engine stops for over a second when it first needs one.
+    const glare = 0.55 * (1 - between(at, OPEN, CLEAR)) ** 2;
     const large = 1 + 0.025 * (1 - between(at, OPEN, CLEAR)) ** 3;
     return {
       "old(root)": { transform: `matrix(${scale}, 0, 0, ${scale}, ${cx - scale * x}, ${cy - scale * y})`, opacity: 1 - between(at, INSIDE - 30, BLACK) },
       "new(root)": {
         transform: squeeze(large, large * open, tear(at)),
-        filter: `brightness(${1 + 1.8 * (1 - between(at, OPEN, CLEAR)) ** 2}) saturate(${1 + 0.8 * (1 - between(at, OPEN, DONE))})`,
         opacity: open < 0.5 ? 0 : 1, // Until then there is only white.
       },
       // The scan lines roll slowly while they fade.
       "new(scan)": { transform: `translateY(${-high * 0.12 * between(at, OPEN, DONE)}px)`, opacity: open < 1 ? 0 : (1 - between(at, CLEAR, DONE)) ** 1.6 },
-      "new(flash)": { transform: squeeze(wide, open, tear(at)), opacity: at < SPARK ? 0 : (1 - between(at, 965, 1120)) ** 1.5 },
+      "new(flash)": { transform: squeeze(wide, open, tear(at)), opacity: at < SPARK ? 0 : Math.max(glare, (1 - between(at, 965, 1120)) ** 1.5) },
     };
   });
 }
@@ -179,8 +180,8 @@ export function switchOff(draw) {
   return switchTube("dark", 760, draw, (at) => {
     const shape = squeeze(Math.max(8 / innerWidth, 1 - between(at, 200, 330) ** 0.6), Math.max(0.006, 1 - between(at, 0, 170) ** 0.7));
     return {
-      "old(root)": { transform: shape, filter: `brightness(${1 + 5 * between(at, 0, 170)})`, opacity: at < 200 ? 1 : 0 },
-      "new(root)": { filter: `brightness(${between(at, 440, 760)})`, opacity: at < 440 ? 0 : 1 },
+      "old(root)": { transform: shape, opacity: at < 200 ? 1 : 0 },
+      "new(root)": { opacity: between(at, 440, 760) },
       "new(scan)": { opacity: 0 },
       "new(flash)": { transform: shape, opacity: between(at, 40, 170) * (1 - between(at, 340, 460)) },
     };

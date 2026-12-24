@@ -849,7 +849,7 @@ dialog code { overflow-wrap: anywhere; }
 }
 @media (max-height: 30rem) and (min-width: 45.01rem) { #app:not([data-pane]):has(.desk) { overflow-y: auto; } }
 @media (hover: hover) {
-  .key:not(:disabled):hover .face { filter: brightness(1.14); }
+  .key:not(:disabled):hover .face { background-image: linear-gradient(color-mix(in srgb, currentColor 9%, transparent) 0 0); }
   tr:not([data-tuned], :has(:checked)):hover td { background: var(--hover); }
   .menu button:hover, .places button:hover, .icon:hover { background: color-mix(in oklab, currentColor 14%, transparent); }
   .tiles tr:not([data-tuned], :has(:checked)):hover { background: var(--hover); }
@@ -858,7 +858,7 @@ dialog code { overflow-wrap: anywhere; }
 
 /* Motion. Everything lands within a third of a second and nothing waits for it. */
 html:not([data-motion="reduce"]) {
-  .key .face { transition: transform 75ms cubic-bezier(.25, .8, .25, 1), filter 120ms; }
+  .key .face { transition: transform 75ms cubic-bezier(.25, .8, .25, 1); }
   .knob i { transition: rotate 220ms cubic-bezier(.2, 1.4, .4, 1); }
   .name a { transition: transform 260ms var(--ease); }
   tr[data-tuned] .name a { transform: translateX(6px); }

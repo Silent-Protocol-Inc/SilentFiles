@@ -116,8 +116,12 @@ async function brokenUploads(send) {
       await send(file(`broken ${i}.bin`), { method: "PUT", body, duplex: "half", signal: stop.signal }).catch(() => {});
     }),
   );
-  await new Promise((done) => setTimeout(done, 500));
-  const left = (await readdir(folder)).filter((name) => name.startsWith("broken") || name.endsWith(".part"));
+  const remains = async () => (await readdir(folder)).filter((name) => name.startsWith("broken") || name.endsWith(".part"));
+  let left = await remains();
+  for (let wait = 0; left.length && wait < 50; wait++) {
+    await new Promise((done) => setTimeout(done, 100));
+    left = await remains();
+  }
   assert.deepEqual(left, [], "files left by uploads that broke off");
 }
 

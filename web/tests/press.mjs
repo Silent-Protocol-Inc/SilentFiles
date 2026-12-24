@@ -13,8 +13,10 @@ const session = { name, value, domain: "127.0.0.1", path: "/", expires: -1, http
 const state = join(server.outside, "session.json");
 await writeFile(state, JSON.stringify({ cookies: [session], origins: [] }));
 const config = join(server.outside, "press.json");
-const pages = ["/", "/browse/Documents", "/browse/Documents/note%201.md", "/browse/.trash", "/browse/missing"];
-const runs = [{ pages: ["/"] }, { pages, storageState: state }];
+// Paths as arguments press only those pages, so that several runs can share the work.
+const all = ["/", "/browse/Documents", "/browse/Documents/note%201.md", "/browse/.trash", "/browse/missing", "/settings", "/activity", "/shortcuts", "/access", "/servers", "/git"];
+const pages = process.argv.length > 2 ? process.argv.slice(2) : all;
+const runs = [...(pages.includes("/") ? [{ pages: ["/"] }] : []), { pages, storageState: state }];
 await writeFile(config, JSON.stringify({ baseUrl: server.url, runs, report: join(server.outside, "report.json"), skipText: "sign out" }));
 const script = new URL("press-budget.mjs", import.meta.url).pathname;
 const child = spawn(Deno.execPath(), ["run", "-A", script, config], { stdio: "inherit" });
