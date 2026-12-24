@@ -795,7 +795,9 @@ async function walk(name, part) {
       await press("Refused");
       assert.equal(await page.getByText("Signed in with passkey").count(), 0);
 
-      await press("Sign out");
+      // Phones have no key for it; everybody has the one in the settings.
+      await page.getByRole("link", { name: "Settings", exact: true }).first().click();
+      await press("Sign out", page.locator("#account"));
       await page.getByLabel("Password").waitFor();
       assert.equal((await page.request.get("/api/list")).status(), 401);
     },

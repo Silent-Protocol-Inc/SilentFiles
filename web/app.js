@@ -1,6 +1,6 @@
 // The interface: moving around, folders, files and everything that changes them.
 
-import { h, icon, iconButton, iconKey, face, isCalm, key, plain } from "./dom.js";
+import { h, icon, iconButton, iconKey, face, isCalm, canTransition, transition, key, plain } from "./dom.js";
 import { GROUPS, fileIcon, kindOf, typeOf } from "./files.js";
 import { accessSheet } from "./account.js";
 import { activitySheet, move, problemCard, run, showMoved, uploadDeck } from "./activity.js";
@@ -132,17 +132,16 @@ async function setSheet(path, children, direction, back) {
     if (direction) sheet.querySelector(".fresh")?.classList.remove("fresh");
     app.toggleAttribute("data-file", Boolean(here.file));
   };
-  if (!direction || isCalm() || !document.startViewTransition) return draw();
+  if (!direction || !canTransition()) return draw();
   const from = direction === "in" ? rowOf(path)?.querySelector("a span") : app.querySelector("h1");
   from?.style.setProperty("view-transition-name", "opened");
   document.documentElement.dataset.going = direction;
-  const change = document.startViewTransition(() => {
+  const change = transition(() => {
     draw();
     const to = back ? rowOf(back)?.querySelector("a span") : app.querySelector("h1");
     to?.style.setProperty("view-transition-name", "opened");
     change.finished.finally(() => to?.style.removeProperty("view-transition-name"));
   });
-  change.ready.catch(() => {}); // A newer change took over.
   await change.updateCallbackDone;
 }
 
@@ -1468,8 +1467,8 @@ addEventListener("drop", async (event) => {
 
 /** The sign-in page is the logo at full size; its bars shrink into the first spines. */
 function change(draw) {
-  if (isCalm() || !document.startViewTransition) return draw();
-  document.startViewTransition(() => void draw());
+  if (!canTransition()) return draw();
+  transition(() => void draw());
 }
 
 function showSignIn() {

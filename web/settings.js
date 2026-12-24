@@ -1,6 +1,6 @@
 // The owner's choices, kept in this browser, and the page to change them.
 import { accountSections } from "./account.js";
-import { face, h, isCalm } from "./dom.js";
+import { canTransition, face, h, transition } from "./dom.js";
 import { githubSection } from "./git.js";
 
 const KEY = "silentfiles";
@@ -125,7 +125,7 @@ export function choose(values) {
     const note = document.querySelector(".kept");
     if (note) note.textContent = message;
   };
-  if (values.theme && !isCalm() && document.startViewTransition) document.startViewTransition(change).ready.catch(() => {});
+  if (values.theme && canTransition()) transition(change);
   else change();
 }
 

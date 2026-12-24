@@ -63,3 +63,28 @@ addEventListener("pointercancel", () => (pressed = undefined), true);
 addEventListener("pointerup", () => (release(pressed), (pressed = undefined)), true);
 // A press from the keyboard has no pointer.
 addEventListener("click", (event) => event.detail === 0 && release(event.target.closest?.(".key")), true);
+
+let slowOnes = 0;
+
+/** Whether one page may turn into the next: not when motion is unwanted, unknown to the browser, or too much for the computer */
+export const canTransition = () => !isCalm() && slowOnes < 2 && Boolean(document.startViewTransition);
+
+/** Starts a view transition. Without a graphics card it can crawl. Then it is cut short, and after two such times there are no more. */
+export function transition(draw) {
+  const change = document.startViewTransition(draw);
+  change.ready.then(
+    () => {
+      const from = performance.now();
+      let frames = 0;
+      requestAnimationFrame(function count(now) {
+        frames++;
+        if (now - from < 300) return requestAnimationFrame(count);
+        if (frames >= 6) return;
+        slowOnes++;
+        change.skipTransition();
+      });
+    },
+    () => {}, // A newer change took over.
+  );
+  return change;
+}

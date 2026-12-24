@@ -1,7 +1,7 @@
 // The sign-in page: one shelf with two video tapes and a television on its recorder. The lower tape is the key. It is
 // pulled out while the server checks who is there, goes into the recorder when the answer is yes, and back when it is no.
 import { signInForm } from "./account.js";
-import { h, icon, isCalm } from "./dom.js";
+import { h, icon, isCalm, canTransition, transition } from "./dom.js";
 import * as programs from "./programs.js";
 import { play } from "./sound.js";
 
@@ -192,11 +192,11 @@ const squeeze = (wide, open, aside = 0) =>
 
 /** Swaps the page with `draw`. `picture(at)` says how each layer looks at that moment. A press or a key skips the rest. */
 async function switchTube(sound, duration, draw, picture) {
-  if (isCalm() || !document.startViewTransition) return draw();
+  if (!canTransition()) return draw();
   const root = document.documentElement;
   const layers = ["scan", "flash"].map((name) => h("div", { class: name, "aria-hidden": "true" }));
   root.dataset.diving = "";
-  const change = document.startViewTransition(() => {
+  const change = transition(() => {
     draw();
     document.body.append(...layers);
   });
