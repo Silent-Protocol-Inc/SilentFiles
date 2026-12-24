@@ -62,37 +62,37 @@ const colors = HighlightStyle.define([
 export async function openEditor({ parent, text, name, settings, line, onChange, onSave }) {
   const language = await LanguageDescription.matchFilename(languages, name)?.load();
   const windowsEndings = text.includes("\r\n") && !/(^|[^\r])\n/.test(text);
-  const view = new EditorView({
-    parent,
-    state: EditorState.create({
-      doc: text,
-      extensions: [
-        EditorState.lineSeparator.of(windowsEndings ? "\r\n" : "\n"),
-        keymap.of([{ key: "Mod-s", run: () => (onSave(), true) }, indentWithTab]),
-        keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap]),
-        history(),
-        drawSelection(),
-        dropCursor(),
-        highlightSpecialChars(),
-        highlightSelectionMatches(),
-        indentOnInput(),
-        EditorState.tabSize.of(Number(settings.indent)),
-        indentUnit.of(settings.tabs ? "\t" : " ".repeat(Number(settings.indent))),
-        settings.numbers ? [lineNumbers(), foldGutter()] : [],
-        settings.activeLine ? [highlightActiveLine(), highlightActiveLineGutter()] : [],
-        settings.brackets ? bracketMatching() : [],
-        settings.closeBrackets ? closeBrackets() : [],
-        settings.suggest ? autocompletion() : [],
-        settings.spaces ? highlightWhitespace() : [],
-        settings.wrap ? EditorView.lineWrapping : [],
-        settings.syntax ? syntaxHighlighting(colors) : [],
-        theme,
-        EditorView.contentAttributes.of({ "aria-label": `Contents of ${name}` }),
-        EditorView.updateListener.of((update) => update.docChanged && onChange()),
-        language ?? [],
-      ],
-    }),
+  // Reading the text for its colors and drawing it are each quick. In one go they would hold up a press.
+  const state = EditorState.create({
+    doc: text,
+    extensions: [
+      EditorState.lineSeparator.of(windowsEndings ? "\r\n" : "\n"),
+      keymap.of([{ key: "Mod-s", run: () => (onSave(), true) }, indentWithTab]),
+      keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap]),
+      history(),
+      drawSelection(),
+      dropCursor(),
+      highlightSpecialChars(),
+      highlightSelectionMatches(),
+      indentOnInput(),
+      EditorState.tabSize.of(Number(settings.indent)),
+      indentUnit.of(settings.tabs ? "\t" : " ".repeat(Number(settings.indent))),
+      settings.numbers ? [lineNumbers(), foldGutter()] : [],
+      settings.activeLine ? [highlightActiveLine(), highlightActiveLineGutter()] : [],
+      settings.brackets ? bracketMatching() : [],
+      settings.closeBrackets ? closeBrackets() : [],
+      settings.suggest ? autocompletion() : [],
+      settings.spaces ? highlightWhitespace() : [],
+      settings.wrap ? EditorView.lineWrapping : [],
+      settings.syntax ? syntaxHighlighting(colors) : [],
+      theme,
+      EditorView.contentAttributes.of({ "aria-label": `Contents of ${name}` }),
+      EditorView.updateListener.of((update) => update.docChanged && onChange()),
+      language ?? [],
+    ],
   });
+  await new Promise((done) => setTimeout(done));
+  const view = new EditorView({ parent, state });
   // The first picture is drawn with guessed line heights. It stays hidden for the one frame until they are measured.
   view.dom.style.visibility = "hidden";
   view.requestMeasure({ read() {}, write: () => (view.dom.style.visibility = "") });

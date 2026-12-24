@@ -106,6 +106,7 @@ for (const path of ["notes.md", "main.rs", "backup.sh", "budget.csv", "server.py
 }
 await page.goto("/");
 await page.getByRole("link", { name: "main.rs", exact: true }).first().focus();
+await page.evaluate(() => document.activeElement.blur()); // It stays chosen, without the frame of the keyboard.
 await shoot(page, "files");
 await page.goto("/browse/main.rs");
 await page.locator(".cm-content").waitFor();

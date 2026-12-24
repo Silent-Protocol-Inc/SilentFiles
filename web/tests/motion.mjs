@@ -154,8 +154,9 @@ async function pass() {
 let failed;
 try {
   failed = await pass();
-  // Another program on the computer can take a moment away. A fault of ours is there the second time too.
-  if (failed.size) {
+  // Another program on the computer can take a moment away, and on a rented server the neighbours do. That only ever
+  // adds time, so a fault of ours is there every time.
+  for (let more = 2; failed.size && more; more--) {
     console.log("again");
     failed = failed.intersection(await pass());
   }

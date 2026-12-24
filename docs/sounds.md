@@ -97,7 +97,7 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `tick` | Checkbox | relay, keycap | controls | 0.05 s | 0.17 | 4 |
 | `detent` | Tabs, single choices, lists of options | steel catch, hollow plastic shell | controls | 0.06 s | 0.18 | 5 |
 | `turn` | Sliders, twenty steps from end to end | relay | controls | 0.03 s | 0.07 | 5 |
-| `pick` | Opening a file | keycap, friction | controls | 0.05 s | 0.12 | 4 |
+| `pick` | Selecting a row, opening a file | keycap, friction | controls | 0.05 s | 0.12 | 4 |
 | `open` | Opening a folder | steel catch, friction, hollow plastic shell | controls | 0.17 s | 0.22 | 3 |
 | `menu` | Menu or dialog opens | relay, hollow plastic shell | controls | 0.08 s | 0.12 | 3 |
 | `shut` | Menu or dialog closes without a key | hollow plastic shell, relay | controls | 0.08 s | 0.10 | 3 |
@@ -117,7 +117,7 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `slot` | Scrolling the rack | hollow plastic shell | hardware | 0.05 s | 0.12 | 6 |
 | `rackSeat` | An item is pinned and reaches its slot | hollow plastic shell | hardware | 0.11 s | 0.16 | 3 |
 | `charmIn` | The charm appears | friction, chain, hollow plastic shell | accessory | 0.50 s | 0.09 | 3 |
-| `charmSwing` | It turns around at the end of a swing, louder the further it swung | friction, chain, hollow plastic shell | accessory | 0.16 s | 0.05 | 5 |
+| `charmSwing` | It swings out | friction, chain, hollow plastic shell | accessory | 0.16 s | 0.05 | 5 |
 | `charm` | The charm is pressed | hollow plastic shell, friction, chain | accessory | 0.20 s | 0.11 | 4 |
 
 ### Cassette player and tape deck
@@ -274,11 +274,8 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `charm.pendant` | `charmIn` | Part of it |
 | `charm.drop` | `charmSwing` | It falls into its swing |
 | `charm.swing` | `charmSwing` | A contact at each turn |
-| `charm.hover` | `charmSwing` | The pointer brushes against it. Softer or stronger with the speed of the pointer |
-| `charm.release` | `charmSwing` | Let go before the player is in |
-| `charm.drag` | `fetch` | Pulled far enough, or thrown: the player comes in |
 | `charm.settle` | `charmSwing` | Weaker each time, then silence |
 | `charm.press` | `charm` | Pressed |
-| `charm.pull` | `charm` | The strap is pulled tight |
+| `charm.pull` | `charm` | The strap gives under the press |
 | `charm.retract` | none | It is gone at once |
 | `charm.disappear` | none | The same |

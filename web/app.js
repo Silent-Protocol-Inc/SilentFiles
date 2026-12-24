@@ -1088,7 +1088,6 @@ async function tuneFile(item) {
   tune(item);
 }
 
-/** Opens the editor in `body`. Returns false when the file is not text. */
 /** Where links and pictures in a Markdown file lead. Nothing is loaded from other sites. */
 function markdownPlaces(path) {
   const inFiles = (url) => {
@@ -1122,6 +1121,7 @@ function markdownPlaces(path) {
   };
 }
 
+/** Opens the editor in `body`. Returns false when the file is not text. */
 async function edit(path, body, saveButton, onsaved) {
   const now = here;
   const line = jump?.path === path ? jump.hit.line : undefined;
