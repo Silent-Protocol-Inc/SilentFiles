@@ -96,7 +96,7 @@ export function split(url) {
   panes.push(pane);
   glide(arrange);
   activate(pane);
-  pane.frame.addEventListener("load", () => pane.frame.contentWindow.focus(), { once: true });
+  pane.frame.addEventListener("load", () => pane.frame.contentWindow?.focus(), { once: true });
 }
 
 async function shut(pane) {
@@ -259,8 +259,8 @@ export function openLive(view, path, onclose) {
   };
   const sendDraft = () => call("PUT", `/api/live?id=${id}`, { body: text, headers: { "Content-Type": "text/plain" } });
   let address;
-  // Setting `src` again would add a step to the Back button.
-  const reload = () => frame.contentWindow.location.replace(address);
+  // Setting `src` again would add a step to the Back button. An answer may arrive after the pane was closed.
+  const reload = () => frame.contentWindow?.location.replace(address);
   const net = iconButton("globe", "Allow the internet", () => {
     online = !online;
     net.setAttribute("aria-pressed", online);
@@ -279,7 +279,7 @@ export function openLive(view, path, onclose) {
       event.preventDefault();
       if (!input.value.trim()) return;
       line("run", input.value);
-      frame.contentWindow.postMessage({ run: input.value }, "*");
+      frame.contentWindow?.postMessage({ run: input.value }, "*");
       input.value = "";
     },
   }, input, h("button", { class: "key" }, h("span", { class: "face" }, "Run")));
