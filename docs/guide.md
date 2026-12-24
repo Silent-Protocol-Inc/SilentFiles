@@ -102,8 +102,8 @@ an address then happens on your own computer.
 
 ## Sounds and motion
 
-On the sign-in page the television has no signal yet and hisses softly. Settings can switch that off. In front of your files it is
-quiet until its picture changes: every change brings a little static, stronger for a new channel, unsteady for a damaged file.
+The television answers every change of its picture with a little static: a breath for the next file, stronger for a new channel,
+unsteady for a damaged file. A soft hiss while it has no signal, on the sign-in page, can be switched on in the settings.
 Browsers allow sound only after the first press, so a page that has just opened is silent.
 [All sounds and the rules behind them](sounds.md).
 
@@ -111,5 +111,5 @@ Every kind of work has its own motor: copying runs two reels, moving is faster, 
 or unwound. Only one motor is heard at a time, it gets quieter after a few seconds, and it stops when the work stops. While music
 or a film plays, all other sounds step back.
 
-Settings has the volume, a switch for ticks while pointing (off at first), and a calm mode with less movement. SilentFiles also follows the
+Settings has the volume, a switch for each family of sounds, and a calm mode with less movement. SilentFiles also follows the
 system setting for reduced motion.

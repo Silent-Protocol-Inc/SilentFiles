@@ -1,7 +1,8 @@
 // The tape rack under the television: pinned items, files opened lately and the space that is left.
-import { h, icon, iconButton, isCalm } from "./dom.js";
+import { cue, h, icon, iconButton, isCalm } from "./dom.js";
 import { edgeOf, lookOf, picture } from "./cassette.js";
 import { typeOf } from "./files.js";
+import { play } from "./sound.js";
 import { call, nameOf, parentOf, titleOf, urlOf } from "./server.js";
 
 const KEY = "silentfiles-rack";
@@ -30,7 +31,12 @@ function keep(values) {
 }
 
 export const isPinned = (path) => kept.pins.some((item) => item.path === path);
-export const pin = (item) => keep({ pins: isPinned(item.path) ? kept.pins.filter(({ path }) => path !== item.path) : [...kept.pins, { path: item.path, dir: Boolean(item.dir) }] });
+export function pin(item) {
+  const off = isPinned(item.path);
+  keep({ pins: off ? kept.pins.filter(({ path }) => path !== item.path) : [...kept.pins, { path: item.path, dir: Boolean(item.dir) }] });
+  // Only what the owner does is heard, and only where the rack is seen. The history changes in silence.
+  if (rack.offsetWidth && !isCalm()) off ? play("push") : cue(rack, GLIDE.duration, () => play("rackSeat"));
+}
 export function opened(path) {
   if (kept.recent[0]?.path !== path) keep({ recent: [{ path }, ...kept.recent.filter((item) => item.path !== path)].slice(0, RECENT) });
 }

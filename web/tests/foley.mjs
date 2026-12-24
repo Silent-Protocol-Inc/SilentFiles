@@ -1,6 +1,13 @@
 // Measures every sound without a browser: levels, harshness, seams, and that takes differ.
 import assert from "node:assert/strict";
-import { RATE, loops, names, render, takesOf } from "../foley.js";
+import { RATE, familyOf, loops, names, render, takesOf } from "../foley.js";
+
+/** Seconds a sound may last, from the specification in docs/sounds.md */
+const LONG = {
+  micro: [0.06, 0.12], channel: [0.1, 0.18], preview: [0.12, 0.2], signal: [0.1, 0.2], unsupported: [0.15, 0.3], broken: [0.2, 0.4],
+  ask: [0.3, 0.6], denied: [0.3, 0.6], cool: [0.15, 0.35], panel: [0.07, 0.12], walkey: [0.05, 0.12], key: [0.04, 0.08], confirm: [0.07, 0.12],
+  pick: [0.02, 0.05], tick: [0.02, 0.05], detent: [0.05, 0.1], menu: [0.05, 0.1], shut: [0.05, 0.1], charm: [0.1, 0.3],
+};
 
 /** Peak, loudness, share of energy above 6 kHz, below 60 Hz and above 250 Hz, where phones begin, middle of the spectrum in hertz */
 export function measure(samples) {
@@ -59,6 +66,9 @@ if (import.meta.main) {
     const m = measure(samples);
     if (Deno.args.includes("-v")) console.log(name.padEnd(14), `${m.seconds.toFixed(2)} s  peak ${m.peak.toFixed(2)}  rms ${m.rms.toFixed(3)}  centre ${m.centre.toFixed(0)} Hz  >6k ${(m.harsh * 100).toFixed(1)}%  <60 ${(m.rumble * 100).toFixed(1)}%  phone ${(m.phone * 100).toFixed(0)}%  single ${(m.single * 100).toFixed(0)}%  ${took.toFixed(1)} ms`);
     assert.ok(samples.every(Number.isFinite), `${name} has broken samples`);
+    assert.ok(familyOf(name), `${name} belongs to no family`);
+    const [least, most] = LONG[name] ?? [0, 9];
+    assert.ok(m.seconds > least - 0.001 && m.seconds < most + 0.001, `${name} lasts ${m.seconds} s`);
     assert.ok(m.peak <= 0.45, `${name} is too loud`);
     assert.ok(m.offset < 0.003, `${name} is off centre`);
     assert.ok(m.harsh < 0.15, `${name} is harsh: ${m.harsh}`);

@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { RATE, loops, names, render, takesOf } from "../../foley.js";
 import { render as renderFirst } from "./first.js";
+import { render as renderThird } from "./third.js";
 import { measure } from "../foley.mjs";
 import { GROUPS } from "./about.js";
 
@@ -33,6 +34,7 @@ function wave(samples, seconds) {
 }
 const facts = (m) => `${m.seconds.toFixed(2)} s, peak ${(20 * Math.log10(m.peak)).toFixed(0)} dB, middle ${Math.round(m.centre)} Hz, one pitch ${(m.single * 100).toFixed(0)}%`;
 
+const ONLY_NOW = { walkey: 1 };
 const seen = new Set();
 const table = [];
 let body = "";
@@ -43,13 +45,13 @@ for (const [group, sounds] of Object.entries(GROUPS)) {
     const runs = loops(name);
     const after = render(name);
     const second = typeof was === "string";
-    const before = second ? renderFirst(was) : was && trim(await page.evaluate(([events, seconds, rate]) => renderOriginal(events, seconds, rate), [was, runs ? 2.4 : 1.8, RATE]));
+    const before = second ? (was.startsWith("3:") ? renderThird(was.slice(2)) : was in ONLY_NOW ? render(was) : renderFirst(was)) : was && trim(await page.evaluate(([events, seconds, rate]) => renderOriginal(events, seconds, rate), [was, runs ? 2.4 : 1.8, RATE]));
     const long = Math.max(after.length, before?.length ?? 0) / RATE;
     const [old, now] = [before && measure(before), measure(after)];
     table.push({ name, was: second ? `round 1: ${was}` : was?.map(([id]) => id).join("+"), old, now, takes: takesOf(name) });
     const side = (label, samples, m) => `<div class="side"><button data-loop="${runs}" data-sound="${wav(samples)}">${label}</button>${wave(samples, long)}<small>${facts(m)}</small></div>`;
     const more = Array.from({ length: takesOf(name) - 1 }, (_, i) => `<button class="take" data-sound="${wav(render(name, i + 1))}">${i + 2}</button>`).join("");
-    body += `<article><header><h3>${name}</h3><p>${use}</p></header>${before ? side(second ? "Round 1" : "Original", before, old) : `<div class="side none">No sound before</div>`}${side("Refined", after, now)}<footer>${before ? `<button class="both">Before, then after</button>` : ""}${more ? `<span>Other takes</span>${more}` : ""}<p>${change}</p></footer></article>`;
+    body += `<article><header><h3>${name}</h3><p>${use}</p></header>${before ? side(second ? (was.startsWith("3:") ? "Round 3" : "Before") : "Original", before, old) : `<div class="side none">No sound before</div>`}${side("Refined", after, now)}<footer>${before ? `<button class="both">Before, then after</button>` : ""}${more ? `<span>Other takes</span>${more}` : ""}<p>${change}</p></footer></article>`;
   }
 }
 const missing = names.filter((name) => !seen.has(name));
@@ -66,7 +68,7 @@ svg{display:block;width:100%;height:3rem;background:#0c1510;border-radius:4px}pa
 button{min-height:2.75rem;padding:0 .875rem;border:2px solid #767d87;border-radius:6px;background:#1e2227;color:inherit;font:600 .875rem system-ui;cursor:pointer}button:hover{background:#2b3037}button[aria-pressed=true]{background:#d6ff3f;color:#101114;border-color:#d6ff3f}button:focus-visible{outline:3px solid #d6ff3f;outline-offset:2px}
 footer{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}footer p{flex:1 1 18rem;font-size:.875rem}footer span{font-size:.8125rem;color:#a3a9b1}.take{min-width:2.75rem;padding:0}
 @media(max-width:48rem){article{grid-template-columns:1fr}footer{grid-column:auto}}</style>
-<h1>SilentFiles sounds, before and after</h1><p>"Original" is how it was, "Round 1" the first refinement. Round 2 follows the pictures and films, Round 3 is the static of the television. Sounds that run on repeat until you press again. The waveforms share one time scale per row. "One pitch" says how much of the sound sits on a single pitch: a beep is close to 100%.</p><p>The numbers are measured. How natural, pleasant or tiring a sound is, only your ears can tell.</p>${body}<script>
+<h1>SilentFiles sounds, before and after</h1><p>"Original" is how it was, "Round 1" the first refinement. Round 2 follows the pictures and films, Round 3 is the static of the television, Round 4 is version 2.1. Sounds that run on repeat until you press again. The waveforms share one time scale per row. "One pitch" says how much of the sound sits on a single pitch: a beep is close to 100%.</p><p>The numbers are measured. How natural, pleasant or tiring a sound is, only your ears can tell.</p>${body}<script>
 let now;const stop=()=>{if(!now)return;now.audio.pause();now.button.setAttribute("aria-pressed","false");now=undefined};
 const start=(button)=>new Promise((done)=>{const same=now?.button===button;stop();if(same)return;const audio=new Audio(button.dataset.sound);audio.loop=button.dataset.loop==="true";now={audio,button};button.setAttribute("aria-pressed","true");audio.onended=()=>{if(now?.audio===audio)stop();done()};audio.play()});
 addEventListener("click",async({target})=>{const b=target.closest("button");if(!b)return;if(b.dataset.sound)return start(b);const[x,y]=b.closest("article").querySelectorAll(".side button");if(x.dataset.loop==="true"){start(x);setTimeout(()=>now?.button===x&&start(y),2400);return}await start(x);setTimeout(()=>start(y),350)});

@@ -32,7 +32,12 @@ const DEFAULTS = {
   motion: "system",
   sound: "normal",
   pointing: false,
+  controls: true,
+  hardware: true,
+  work: true,
+  alerts: true,
   static: true,
+  hiss: false,
   hidden: true,
   remove: "ask",
   archive: "zip",
@@ -56,6 +61,15 @@ const DEFAULTS = {
   live: true,
   markdown: true,
 };
+const SOUND_SWITCHES = [
+  ["controls", "Buttons and menus"],
+  ["hardware", "Recorder, player, cassettes and keychain"],
+  ["work", "Copying, moving and other work"],
+  ["alerts", "Results and warnings"],
+  ["static", "Television static"],
+  ["hiss", "Hiss while the television has no signal"],
+  ["pointing", "Tick while pointing at things"],
+];
 const EDITOR_SWITCHES = [
   ["wrap", "Wrap long lines"],
   ["syntax", "Color the code"],
@@ -235,7 +249,7 @@ export function settingsSheet({ version, signOut }) {
       choices("signal", "Television picture", [["full", "Moving signal"], ["static", "Still lines"], ["off", "Clean"], ["standby", "Switched off"]]),
       choices("motion", "Animation", [["system", "Follow my device"], ["reduce", "Reduced"]]),
       choices("sound", "Sounds", [["off", "Off"], ["quiet", "Quiet"], ["normal", "Normal"], ["loud", "Loud"]]),
-      h("div", { class: "switches" }, toggle("static", "Static of the television"), toggle("pointing", "Tick while pointing at things")),
+      h("div", { class: "switches" }, SOUND_SWITCHES.map(([name, label]) => toggle(name, label))),
     ),
     h(
       "section",

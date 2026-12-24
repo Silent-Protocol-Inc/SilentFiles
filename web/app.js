@@ -281,6 +281,7 @@ async function showPage(name, direction) {
   app.querySelector("h1").focus({ preventScroll: true });
   if (shell) return;
   tuned = undefined;
+  onScreen = {};
   tube.show(await programs.testCard());
   burst("preview");
   readout("Test card", `SilentFiles ${app.dataset.version}`, "");
@@ -347,7 +348,7 @@ const label = h("strong");
 const facts = h("span");
 const counter = h("span", { class: "counter" });
 const glass = placeLink("", { class: "glass" }, screen);
-// The set on the sign-in page has no signal yet, so it hisses. In front of the files each change of the picture brings its own static.
+// The set on the sign-in page has no signal yet, so it may hiss. In front of the files each change of the picture brings its own static.
 new ResizeObserver(() => television(glass.offsetWidth && app.querySelector(".door") ? 1 : 0)).observe(glass);
 /** The item on the screen, and the items around it that the two arrow keys step through. */
 let tuned;
@@ -358,8 +359,7 @@ let signalled = setting("signal");
 onSettings(() => {
   const signal = setting("signal");
   if (signal !== signalled && glass.offsetWidth) {
-    if (signal === "standby") play("dark");
-    else if (signalled === "standby") play("warm");
+    play(signal === "standby" ? "cool" : signalled === "standby" ? "warm" : "mode");
   }
   signalled = signal;
   tube.setSignal(signal);
@@ -417,6 +417,7 @@ async function tune(item, how = "preview") {
   await (shell || window.silentfiles).display(item, position, how);
 }
 
+let onScreen = {}; // Path and kind of the picture on the glass
 let settle = () => {}; // Ends the search for the picture asked for last
 async function display(item, position, how) {
   displayed = item;
@@ -433,10 +434,15 @@ async function display(item, position, how) {
     const picture = await programs.draw(item, { fileUrl, load });
     if (displayed !== item) return;
     settle();
+    const kind = item.dir ? "folder" : kindOf(item.name).replace("code", "text");
+    const { path, kind: before } = onScreen;
+    onScreen = { path: item.path, kind };
+    // The same item with news from the server is still the same channel.
+    if (path === item.path) return tube.update(picture);
     tube.show(picture);
-    // Pointing at a broken file is less of an event than opening it.
-    if (picture.broken) burst("broken", how === "micro" ? 0.45 : 1);
-    else burst(found && how !== "micro" ? "signal" : how);
+    const minor = how === "micro";
+    const sound = picture.broken ? "broken" : found ? "signal" : how === "channel" ? how : kind === "file" ? "unsupported" : kind === before ? "micro" : "preview";
+    burst(sound, { minor, level: minor && sound !== "micro" ? 0.55 : 1 });
   } catch (problem) {
     if (!(problem instanceof Problem)) throw problem;
     if (displayed !== item) return;
@@ -1557,6 +1563,7 @@ function showSignIn(known) {
   stopAudio();
   document.title = "Sign in · SilentFiles";
   tuned = undefined;
+  onScreen = {};
   glass.removeAttribute("href");
   glass.removeAttribute("aria-label");
   const door = createDoor({

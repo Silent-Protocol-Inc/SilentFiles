@@ -25,7 +25,7 @@ const kept = () => {
 };
 const keep = (change) => localStorage.setItem(KEPT, JSON.stringify({ ...kept(), ...change }));
 
-const PRESSED = { Play: "resume", Pause: "pause" };
+const PRESSED = { Play: "resume", Pause: "pause", Mute: "mute", Unmute: "unmute" };
 
 /** Gives a key or button another picture and name. */
 const swap = (button, picture, label) => {
@@ -55,8 +55,8 @@ function transport(media, { onload, ontime = () => {} }) {
   const toggle = iconKey("play", "Play", () => (media.paused ? start() : media.pause()), { class: "primary", "data-sound": "resume" });
   const forward = iconKey("fast-forward", `Forward ${SKIP} seconds`, () => jump(media.currentTime + SKIP), { "data-sound": "wind" });
   const next = iconKey("skip-forward", "Next", () => load(at + 1), { "data-sound": noun === "video" ? "change" : "walkey" });
-  const pace = key("1×", () => setSpeed((speed + 1) % SPEEDS.length), { "aria-label": "Speed 1×", title: "Speed" });
-  const mute = iconButton("volume", "Mute", () => (media.muted = !media.muted));
+  const pace = key("1×", () => setSpeed((speed + 1) % SPEEDS.length), { "aria-label": "Speed 1×", title: "Speed", "data-sound": "detent" });
+  const mute = iconButton("volume", "Mute", () => (media.muted = !media.muted), { "data-sound": "mute" });
 
   /** Slider tracks are painted by the style sheet from how far they are. */
   const paint = (slider, part, loaded = 0) => {
@@ -170,7 +170,7 @@ function transport(media, { onload, ontime = () => {} }) {
     if (noun === "video" && !media.seeking) media.currentTime = Number(seek.value);
     draw();
   });
-  seek.addEventListener("change", () => ((dragging = false), jump(Number(seek.value))));
+  seek.addEventListener("change", () => ((dragging = false), jump(Number(seek.value)), play("spot")));
   volume.addEventListener("input", () => setVolume(Number(volume.value)));
 
   // Phones that leave the volume to their own buttons ignore this.
@@ -255,6 +255,7 @@ function createPlayer() {
     controls.extras,
   );
   let slide;
+  let handled = () => {};
   /** The player goes out at the side and leaves its keychain there; a pull on it brings the player back. */
   function setSmall(on) {
     if (on) hurry();
@@ -265,7 +266,8 @@ function createPlayer() {
     if (on) keychain.hang(node.parentNode);
     else keychain.takeDown();
     (on ? keychain.node : small).focus({ preventScroll: true });
-    play(on ? "stow" : "fetch");
+    handled(); // Turned around halfway, the first movement is over.
+    handled = play(on ? "stow" : "fetch");
     if (isCalm()) return;
     const from = on && transform === "none" ? "translateX(0)" : transform;
     slide = node.animate(

@@ -206,15 +206,15 @@ const SOUNDS = {
   // Keys and choices
   over: { length: 0.03, peak: 0.03, takes: 3, make: (t) => t.strike(0, "relay", 0.5, { hard: 0.5 }) },
   key: {
-    length: 0.09, peak: 0.24, takes: 5,
+    length: 0.08, peak: 0.24, takes: 5,
     make(t) {
       t.strike(0, "cap", 0.8);
       t.strike(0.004, "shell", 0.3, { size: 0.8, hard: 0.6 });
-      t.strike(0.052, "cap", 0.13, { size: 0.86, hard: 0.7 }); // The key comes back up.
+      t.strike(0.046, "cap", 0.13, { size: 0.86, hard: 0.7 }); // The key comes back up.
     },
   },
   confirm: {
-    length: 0.14, peak: 0.32, takes: 4,
+    length: 0.12, peak: 0.32, takes: 4,
     make(t) {
       t.strike(0, "cap", 0.7, { size: 1.25 });
       t.strike(0.005, "case", 0.75, { size: 0.8 });
@@ -283,6 +283,10 @@ const SOUNDS = {
   pull: { length: 0.2, peak: 0.19, takes: 4, make: (t) => (t.rub(0, 0.15, { from: 700, to: 1900, level: 0.3, grip: 85, peak: 0.6 }), t.strike(0.128, "shell", 0.45, { hard: 0.8 })) },
   push: { length: 0.17, peak: 0.16, takes: 4, make: (t) => (t.rub(0, 0.11, { from: 1500, to: 620, level: 0.24, grip: 85, peak: 0.3 }), t.strike(0.098, "shell", 0.5, { size: 1.25, hard: 0.6 })) },
   slot: { length: 0.05, peak: 0.12, takes: 6, make: (t) => t.strike(0, "shell", 0.5, { size: 0.8 + t.random() * 0.25, hard: 0.8 }) },
+  /** Pressed on the rack: light and dry, no spring and no steel */
+  take: { length: 0.13, peak: 0.17, takes: 4, make: (t) => (t.strike(0, "shell", 0.5, { size: 0.75 }), t.rub(0.004, 0.075, { from: 1100, to: 2000, level: 0.2, grip: 100, peak: 0.5 }), t.strike(0.07, "shell", 0.2, { size: 0.9, hard: 0.8 })) },
+  /** It is given a slot of its own */
+  rackSeat: { length: 0.11, peak: 0.16, takes: 3, make: (t) => (t.strike(0, "shell", 0.5, { size: 0.85 }), t.strike(0.024, "shell", 0.3, { size: 1.05, hard: 0.7 })) },
   /** The strap gives, the ring takes the weight, the links fall into line one by one, the small cassette comes last. */
   charmIn: {
     length: 0.5, peak: 0.085, takes: 3,
@@ -348,6 +352,10 @@ const SOUNDS = {
   },
   /** A key of the player: thin plastic on a spring */
   walkey: { length: 0.1, peak: 0.21, takes: 5, make: (t) => (t.strike(0, "cap", 0.6, { size: 1.1 }), t.strike(0.005, "shell", 0.3, { size: 0.7, hard: 0.8 }), t.strike(0.007, "spring", 0.16), t.strike(0.056, "cap", 0.12, { size: 0.9, hard: 0.7 })) },
+  mute: { length: 0.07, peak: 0.12, takes: 2, make: (t) => (t.strike(0, "relay", 0.3, { size: 2, hard: 0.7 }), t.strike(0.003, "cap", 0.25, { size: 1.2, hard: 0.5 })) },
+  unmute: { length: 0.07, peak: 0.13, takes: 2, make: (t) => (t.strike(0, "cap", 0.25, { hard: 0.6 }), t.strike(0.012, "relay", 0.4, { size: 1.4 })) },
+  /** The tape stops at another place */
+  spot: { length: 0.12, peak: 0.13, takes: 3, make: (t) => (t.rub(0, 0.05, { from: 900, to: 1700, level: 0.14, grip: 120 }), t.strike(0.046, "cap", 0.35), t.strike(0.05, "steel", 0.12, { size: 1.5, hard: 0.7 })) },
   /** The player is taken in the hand and put aside. It touches nothing on its way, so there is only the hand on its shell. */
   stow: { length: 0.28, peak: 0.12, takes: 2, make: (t) => (t.strike(0, "cap", 0.4, { size: 1.1 }), t.strike(0.022, "shell", 0.24, { size: 1.5, hard: 0.5 }), t.rub(0.03, 0.22, { from: 340, to: 620, level: 0.12, grip: 20, peak: 0.75, width: 0.6 })) },
   fetch: { length: 0.42, peak: 0.1, takes: 2, make: (t) => (t.rub(0, 0.3, { from: 620, to: 320, level: 0.13, grip: 20, peak: 0.15, width: 0.6 }), t.strike(0.3, "shell", 0.24, { size: 1.5, hard: 0.5 }), t.strike(0.312, "case", 0.12, { size: 0.7, hard: 0.5 })) },
@@ -406,14 +414,14 @@ const SOUNDS = {
 
   // The television. Electric, not mechanical, apart from its relays.
   warm: {
-    length: 1.5, peak: 0.34, takes: 1,
+    length: 1.1, peak: 0.34, takes: 1,
     make(t) {
       t.strike(0, "relay", 0.55, { size: 1.5 });
       t.strike(0.012, "magnet", 1);
       t.mains(0.012, 0.75, { level: [0.6, 0], bright: 2.2, shake: 0.25 }); // The coil that clears the mask
-      t.charge(0.1, 1.2, { from: 70, to: 420, level: 0.09, peak: 0.6 });
+      t.charge(0.1, 0.9, { from: 70, to: 420, level: 0.09, peak: 0.6 });
       t.burst(0.16, 0.5, { level: 0.42, from: 2600, to: 700, buzz: 0.6, fall: 1.1 }); // The first picture tears
-      t.snow(0.45, 1, { level: [0.2, 0.02], edge: 0.2, crackle: 24 });
+      t.snow(0.4, 0.5, { level: [0.2, 0.01], edge: 0.12, crackle: 24 });
       t.strike(0.8, "relay", 0.16, { size: 1.7 });
     },
   },
@@ -449,28 +457,34 @@ const SOUNDS = {
   },
   // Static of the television. The bursts last as long as the picture tears in tube.js, about 0.26 seconds.
   /** The picture follows the pointer: hardly more than a breath of it */
-  micro: { length: 0.17, peak: 0.034, takes: 8, make: (t) => t.burst(0, 0.16, { level: 0.5, from: 2300, to: 1500, buzz: 0.2, fall: 2.2 }) },
-  /** A folder or a file is opened and its picture comes up */
-  preview: { length: 0.27, peak: 0.07, takes: 6, make: (t) => (t.burst(0, 0.25, { level: 0.5, from: 1900, to: 900, buzz: 0.35 }), t.mains(0.01, 0.16, { level: [0.07, 0] })) },
+  micro: { length: 0.115, peak: 0.036, takes: 8, make: (t) => t.burst(0, 0.11, { level: 0.5, from: 2300, to: 1500, buzz: 0.2, fall: 1.7 }) },
+  /** Another kind of picture: from a folder to a photo, from a song to a text */
+  preview: { length: 0.2, peak: 0.075, takes: 6, make: (t) => (t.burst(0, 0.19, { level: 0.5, from: 1900, to: 900, buzz: 0.4, fall: 1.3 }), t.mains(0.004, 0.13, { level: [0.07, 0] })) },
   /** The keys of the set: a relay lets go, the picture tears, a relay takes hold */
-  channel: { length: 0.31, peak: 0.125, takes: 7, make: (t) => (t.strike(0, "relay", 0.26, { size: 1.6 }), t.burst(0.006, 0.26, { level: 0.75, from: 2900, to: 1050, buzz: 0.6, holes: 34 }), t.mains(0.008, 0.2, { level: [0.16, 0], bright: 1.2 }), t.strike(0.205, "relay", 0.12, { size: 1.9, hard: 0.7 })) },
+  channel: { length: 0.18, peak: 0.125, takes: 7, make: (t) => (t.strike(0, "relay", 0.26, { size: 1.6 }), t.burst(0.005, 0.165, { level: 0.75, from: 2900, to: 1050, buzz: 0.6, holes: 40, fall: 1.2 }), t.mains(0.006, 0.13, { level: [0.16, 0], bright: 1.2 }), t.strike(0.142, "relay", 0.12, { size: 1.9, hard: 0.7 })) },
   /** The end of a search: it narrows, clears, and locks with a tick */
-  signal: { length: 0.36, peak: 0.12, takes: 5, make: (t) => (t.burst(0, 0.3, { level: 0.7, from: 1500, to: 2500, buzz: 0.45, fall: 1.1, width: 1.8 }), t.mains(0.01, 0.25, { level: [0.12, 0.01] }), t.strike(0.256, "relay", 0.32, { size: 1.2 })) },
+  signal: { length: 0.2, peak: 0.12, takes: 5, make: (t) => (t.burst(0, 0.15, { level: 0.7, from: 1500, to: 2500, buzz: 0.45, fall: 1, width: 1.8 }), t.mains(0.005, 0.13, { level: [0.12, 0.01] }), t.strike(0.146, "relay", 0.32, { size: 1.2 })) },
   /** While a picture is on its way: interference that comes and goes. Runs on. */
   seekRun: { length: 3.2, peak: 0.036, loop: 0.4, make: (t) => { t.snow(0, 3.6, { level: 0.22, low: 700, high: 2000, crackle: 5, edge: 0 }); t.mains(0, 3.6, { level: 0.1, bright: 1, shake: 0.5, edge: 0 }); for (let at = 0.1; at < 3.3; at += 0.25 + t.random() * 0.5) t.burst(at, 0.2, { level: 0.16, from: 1300, to: 1900, buzz: 0.5, fall: 0.8 }); } },
-  /** A file that can't be shown: the picture never holds */
+  /** A damaged file: the picture never holds */
   broken: {
-    length: 0.6, peak: 0.13, takes: 5,
+    length: 0.4, peak: 0.13, takes: 5,
     make(t) {
-      t.mains(0, 0.5, { level: [0.34, 0.06], bright: 1.8, shake: 0.95 });
+      t.mains(0, 0.36, { level: [0.34, 0.06], bright: 1.8, shake: 0.95 });
       let at = 0;
       for (const level of [0.7, 0.5, 0.6, 0.3]) {
-        t.burst(at, 0.09 + t.random() * 0.12, { level, from: 700 + t.random() * 2200, to: 600 + t.random() * 1300, buzz: 0.8, holes: 60, fall: 0.6 });
-        at += 0.07 + t.random() * 0.09;
+        t.burst(at, 0.07 + t.random() * 0.08, { level, from: 700 + t.random() * 2200, to: 600 + t.random() * 1300, buzz: 0.8, holes: 60, fall: 0.6 });
+        at += 0.05 + t.random() * 0.05;
       }
-      t.strike(0.5, "relay", 0.16, { size: 2, hard: 0.6 });
+      t.strike(0.34, "relay", 0.16, { size: 2, hard: 0.6 });
     },
   },
+  /** A kind of file the set has no picture for: short and dull, nothing is wrong */
+  unsupported: { length: 0.19, peak: 0.055, takes: 4, make: (t) => (t.burst(0, 0.17, { level: 0.5, from: 820, to: 480, buzz: 0.55, holes: 18, fall: 1.1, width: 1.2 }), t.strike(0.13, "relay", 0.05, { size: 2, hard: 0.5 })) },
+  /** The picture itself is switched: moving, still or clean */
+  mode: { length: 0.14, peak: 0.08, takes: 2, make: (t) => (t.strike(0, "relay", 0.2, { size: 1.7 }), t.mains(0.004, 0.1, { level: [0.3, 0.02], bright: 1.6, shake: 0.4 }), t.burst(0.004, 0.08, { level: 0.35, from: 1600, to: 1000, buzz: 0.6 })) },
+  /** The set is switched off in the settings, as fast as its picture closes: 0.32 seconds */
+  cool: { length: 0.32, peak: 0.26, takes: 1, make: (t) => (t.strike(0, "relay", 0.5, { size: 1.5 }), t.strike(0.005, "magnet", 0.5, { size: 0.72 }), t.burst(0.005, 0.2, { level: 0.6, from: 2300, to: 420, buzz: 0.6, fall: 1 }), t.charge(0.02, 0.27, { from: 480, to: 60, level: 0.12, peak: 0.08 })) },
   /** Sign-in: the set asks for a passkey or a code */
   ask: { length: 0.3, peak: 0.08, takes: 3, make: (t) => (t.burst(0, 0.25, { level: 0.5, from: 1200, to: 2000, buzz: 0.4, width: 1.4 }), t.charge(0, 0.26, { from: 110, to: 190, level: 0.12, peak: 0.3 }), t.strike(0.25, "relay", 0.14, { size: 1.5 })) },
   /** Sign-in: the answer was no, and the red card comes up */
@@ -532,6 +546,20 @@ function reel({ speed, second, teeth, level, rough = 1, tone = 1, hiss = 0, flap
     },
   };
 }
+
+/** Sounds that share a switch in the settings and a level under music. sound.js has both. */
+const FAMILIES = {
+  controls: "over key confirm back on off tick detent turn pick open menu shut grab panel tune",
+  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn thread",
+  transport: "walkey pause resume stop wind rewind change mute unmute spot",
+  accessory: "charmIn charmSwing charm",
+  work: "glide seat copyStart copyRun copyEnd moveStart moveRun moveEnd uploadStart uploadRun uploadEnd downloadStart downloadRun downloadEnd compressStart compressRun compressEnd extractStart extractRun extractEnd cancel",
+  alerts: "done error drop reject trash restore",
+  static: "micro preview channel signal seekRun broken unsupported mode glitch ask denied warm cool dive dark",
+  ambience: "static",
+};
+const families = new Map(Object.entries(FAMILIES).flatMap(([family, all]) => all.split(" ").map((name) => [name, family])));
+export const familyOf = (name) => families.get(name);
 
 export const names = Object.keys(SOUNDS);
 export const takesOf = (name) => SOUNDS[name].takes ?? 1;

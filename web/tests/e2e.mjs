@@ -98,7 +98,7 @@ async function walk(name, part) {
       await page.getByLabel("Password").fill("wrong password");
       await press("Sign in");
       await page.getByText("That password isn't right").waitFor();
-      await page.waitForFunction(() => window.loops === 1); // The static of the television
+      assert.equal(await page.evaluate(() => window.loops), 0); // The hiss of the television is off unless it is asked for.
       await fits("sign-in");
       await page.getByLabel("Password").fill(password);
       await press("Sign in");
@@ -177,7 +177,7 @@ async function walk(name, part) {
       await link("photo.png").click();
       await page.waitForFunction(() => document.querySelector(".viewer img")?.naturalWidth === 1);
       await dialog.getByText("Picture 2 of 2").waitFor();
-      assert.equal(await zoom(), 100);
+      await dialog.getByText("100%").waitFor();
       await press("Zoom in", dialog);
       assert.equal(await zoom(), 140);
       const stage = await dialog.locator(".stage").boundingBox();

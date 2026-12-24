@@ -1,19 +1,30 @@
 // Decides which sound plays when, and how loud. The sounds themselves are computed in foley.js: a worker prepares them, so
 // a press never waits for one.
-import { RATE, loops, names, render, takesOf } from "./foley.js";
+import { RATE, familyOf, loops, names, render, takesOf } from "./foley.js";
 import { onSettings, setting } from "./settings.js";
 
 const LEVELS = { off: 0, quiet: 0.25, normal: 0.6, loud: 1 };
-const UNDER_MUSIC = 0.35; // What is left of all sounds while music or a film plays
+/** Of each family: the switch in the settings, and what is left of it while music or a film plays. A key pressed stays clear. */
+const FAMILIES = {
+  controls: ["controls", 0.6],
+  hardware: ["hardware", 0.35],
+  transport: ["hardware", 0.6],
+  accessory: ["hardware", 0.3],
+  work: ["work", 0.35],
+  alerts: ["alerts", 0.6],
+  static: ["static", 0.35],
+  ambience: ["hiss", 0.25],
+};
 const MOST = 8; // Sounds at the same time
 const FAINT = new Set(["over", "turn", "slot", "pick", "channel", "pull", "push", "charmSwing", "micro"]); // Left out first when it gets crowded
 /** The same sound again within this many seconds is left out. */
-const PAUSES = { error: 0.4, turn: 0.045, glitch: 0.6, pull: 0.07, push: 0.07 };
+const PAUSES = { error: 0.4, turn: 0.045, glitch: 0.6, pull: 0.07, push: 0.07, spot: 0.15 };
 
 let context;
 let out;
+let buses; // One gain for each family
 const takes = new Map(); // name → samples of each take, then buffers
-const voices = new Set();
+const voices = new Map(); // What silences it → name
 const lastAt = new Map();
 const lastTake = new Map();
 let endedAt = -9; // When work last ended with a sound of its own
@@ -64,7 +75,9 @@ function prepare() {
   context = new AudioContext({ latencyHint: "interactive" });
   context.addEventListener("statechange", air);
   out = context.createGain();
-  out.gain.value = volume();
+  out.gain.value = LEVELS[setting("sound")];
+  buses = Object.fromEntries(Object.keys(FAMILIES).map((family) => [family, context.createGain()]));
+  for (const [family, bus] of Object.entries(buses)) bus.gain.value = share(family), bus.connect(out);
   const limit = context.createDynamicsCompressor();
   out.connect(limit).connect(context.destination);
 }
@@ -83,9 +96,11 @@ const ready = () => LEVELS[setting("sound")] && context?.state === "running";
 // Music and films come first
 
 const playing = new Set();
-const volume = () => LEVELS[setting("sound")] * (playing.size ? UNDER_MUSIC : 1);
+const share = (family) => (setting(FAMILIES[family][0]) ? (playing.size ? FAMILIES[family][1] : 1) : 0);
 function balance() {
-  out?.gain.setTargetAtTime(volume(), context.currentTime, 0.08);
+  if (!context) return;
+  out.gain.setTargetAtTime(LEVELS[setting("sound")], context.currentTime, 0.08);
+  for (const [family, bus] of Object.entries(buses)) bus.gain.setTargetAtTime(share(family), context.currentTime, 0.08);
   air();
 }
 
@@ -100,7 +115,7 @@ export function hushFor(player) {
 /** Plays a sound, `after` seconds from now, at a part of its `level`. Returns what silences it. */
 export function play(name, after = 0, level = 1) {
   const nothing = () => {};
-  if (!ready()) return nothing;
+  if (!ready() || !share(familyOf(name))) return nothing;
   const now = context.currentTime;
   const at = now + after;
   if (at - (lastAt.get(name) ?? -9) < (PAUSES[name] ?? (/(Start|End)$/.test(name) ? 0.3 : 0.03))) return nothing;
@@ -109,15 +124,18 @@ export function play(name, after = 0, level = 1) {
   if (name === "shut" && now - heardAt < 0.25) return nothing;
   if (voices.size >= MOST) {
     if (FAINT.has(name)) return nothing;
-    voices.values().next().value();
+    voices.keys().next().value();
   }
+  // A third of the same sound ends the first.
+  const same = [...voices].filter(([, other]) => other === name);
+  if (same.length > 1) same[0][0]();
   const buffer = bufferOf(name);
   if (!buffer) return nothing;
   lastAt.set(name, at);
   heardAt = now;
   const gain = context.createGain();
   gain.gain.value = level;
-  gain.connect(out);
+  gain.connect(buses[familyOf(name)]);
   const source = context.createBufferSource();
   source.buffer = buffer;
   source.connect(gain);
@@ -127,7 +145,7 @@ export function play(name, after = 0, level = 1) {
     source.stop(context.currentTime + 0.12);
   };
   source.onended = () => voices.delete(silence);
-  voices.add(silence);
+  voices.set(silence, name);
   source.start(at);
   return silence;
 }
@@ -139,7 +157,7 @@ function loop(name, level, rate = 1) {
   const at = context.currentTime;
   const gain = context.createGain();
   gain.gain.value = 0;
-  gain.connect(out);
+  gain.connect(buses[familyOf(name)]);
   const source = context.createBufferSource();
   source.buffer = buffer;
   source.loop = true;
@@ -166,39 +184,42 @@ function loop(name, level, rate = 1) {
 let loudness = 0;
 let tube;
 function air() {
-  const level = hasStatic() ? loudness : 0;
+  const level = ready() && setting("hiss") && hasPicture() ? loudness : 0;
   if (!level) {
     if (context) tube?.stop(0.12);
     tube = undefined;
   } else if (tube) tube.run(1, level, 0.3);
   else tube = loop("static", level);
 }
-/** Static of the television, from 0 for none to 1. It waits for the first press, because browsers allow no sound before that. */
+/** The hiss of a set without a signal, from 0 for none to 1, if it is switched on. It waits for the first press, because browsers allow no sound before that. */
 export function television(level) {
   loudness = level;
   air();
 }
 
-const hasStatic = () => ready() && setting("static") && !["off", "standby"].includes(setting("signal"));
+const hasPicture = () => !["off", "standby"].includes(setting("signal"));
+const hasStatic = () => ready() && setting("static") && hasPicture();
 
 /**
  * Static for a change of the picture, called together with it. Whoever leafs through files fast hears less and less of it:
- * a burst ends the one before, follows it after a pause at the earliest, and is quieter when many come in a row.
+ * a burst ends the one before, follows it after a pause at the earliest, and is quieter when many come in a row. `minor`
+ * when the item was only pointed at.
  */
-let last = { at: -9, row: 0, end() {} };
-export function burst(name, level = 1) {
+let last = { at: -9, row: 0, minor: true, end() {} };
+export function burst(name, { level = 1, minor = false } = {}) {
   if (!hasStatic() || "diving" in document.documentElement.dataset) return; // The flight into the screen has its own.
   const at = context.currentTime;
   const gap = at - last.at;
   // Something that was only pointed at never keeps a larger event silent.
-  if (gap < (name === "micro" ? 0.28 : 0.12) && (name === "micro" || last.name !== "micro")) return;
+  if (gap < (minor ? 0.28 : 0.12) && (minor || !last.minor)) return;
   const row = gap < 1.1 ? last.row + 1 : 0;
   last.end();
-  last = { name, at, row, end: play(name, 0, level * Math.max(0.4, 1 - row * 0.15)) };
+  last = { minor, at, row, end: play(name, 0, level * Math.max(0.4, 1 - row * 0.15)) };
 }
-/** Interference while a picture is on its way. Returns what ends it. */
+/** Interference while a picture is on its way. It fades after four seconds, however long that takes. Returns what ends it. */
 export function searching() {
   const voice = hasStatic() && loop("seekRun", 1);
+  if (voice) voice.run(1, 0, 1.2, context.currentTime + 4);
   return () => voice && voice.stop(0.05);
 }
 
@@ -212,7 +233,7 @@ function govern() {
     engine.voice.stop(0.09);
     engine = undefined;
   }
-  if (!owner || !ready()) return;
+  if (!owner || !ready() || !share("work")) return;
   if (!engine) {
     const voice = loop(`${owner.kind}Run`, 0.9, 0.35);
     if (!voice) return;
@@ -269,7 +290,7 @@ const nameFor = (node) => node.getAttribute("aria-label") ?? node.textContent.tr
 
 function soundOf(node) {
   if (node.dataset.sound) return node.dataset.sound !== "none" && node.dataset.sound;
-  if (node.matches(".tape")) return "load";
+  if (node.matches(".tape")) return "take";
   if (node.matches(".knob")) return "tune";
   if (node.matches(".glass")) return "pick";
   if (node.matches("label, select")) return; // Sounds when its value changes.
