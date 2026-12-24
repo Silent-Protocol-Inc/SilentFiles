@@ -1,10 +1,11 @@
 // The slide viewer: looking at pictures. One place holds what is shown and how large; the viewer, the view close to its
 // glass and the full screen with nothing but the picture only show it. optic.js moves the slide and the viewer.
 import { lens, zoom as growth } from "./cinema.js";
-import { amount, h, icon, iconKey, isCalm, key } from "./dom.js";
+import { FINGER, amount, h, icon, iconKey, isCalm, isPhone, key } from "./dom.js";
 import { createScene } from "./optic.js";
 import { swap } from "./player.js";
 import { fileUrl } from "./server.js";
+import { setting } from "./settings.js";
 import { play } from "./sound.js";
 
 const MOST = 16;
@@ -14,8 +15,6 @@ const SECOND = 500; // The second press of a double-click comes within this time
 const RIM = 14; // The mount around the picture, in pixels
 const SEAT = 380; // One slide is taken out and the next has locked, in milliseconds.
 const DARK = 0.78;
-const FINGER = matchMedia("(pointer: coarse)");
-const PHONE = 720; // Widest phone held upright. Not a media query: Safari updates those only after it reports the new size.
 const GUESS = 120; // So long the scene waits for the shape of the picture on a phone, in milliseconds.
 const STANDBY = "Optical standby"; // On the display while no slide is in
 
@@ -46,9 +45,9 @@ export function openViewer(items, at, { download, home }) {
     let begun = false; // Whether the scene has started
     const entered = Promise.withResolvers(); // Until the eye is in front of the glass
 
-    /** On a phone held upright a wide picture has the viewer on its side: it fills the screen, also with the turning of the phone locked. */
-    const isUpright = () => FINGER.matches && innerWidth <= PHONE && innerHeight > innerWidth;
-    const wants = () => isUpright() && image.naturalWidth > image.naturalHeight;
+    /** On a phone held upright a wide picture has the viewer on its side: it fills the screen, also with the turning of the phone locked. The settings can keep it upright. */
+    const mayLie = () => isPhone() && innerHeight > innerWidth && setting("viewer") === "turn";
+    const wants = () => mayLie() && image.naturalWidth > image.naturalHeight;
     const turned = () => (lying ? "rotate(90deg)" : "");
     /** A point and a box of the screen, as the viewer has them */
     const point = ({ clientX, clientY }) => (lying ? { x: clientY, y: innerWidth - clientX } : { x: clientX, y: clientY });
@@ -454,7 +453,7 @@ export function openViewer(items, at, { download, home }) {
       if (isCalm()) begun = true, lock();
       else {
         room.setAttribute("data-scene", "");
-        if (isUpright() && !image.naturalWidth) {
+        if (mayLie() && !image.naturalWidth) {
           view.style.visibility = "hidden";
           await Promise.race([new Promise((sized) => image.addEventListener("load", sized, { once: true })), new Promise((late) => setTimeout(late, GUESS))]);
           view.style.visibility = "";

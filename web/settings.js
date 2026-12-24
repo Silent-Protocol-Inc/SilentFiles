@@ -1,6 +1,6 @@
 // The owner's choices, kept in this browser, and the page to change them.
 import { accountSections } from "./account.js";
-import { canTransition, face, h, transition } from "./dom.js";
+import { canTransition, face, h, isPhone, transition } from "./dom.js";
 import { githubSection } from "./git.js";
 import { sizeChoices } from "./set.js";
 
@@ -38,6 +38,7 @@ const DEFAULTS = {
   theme: "afterhours",
   model: "classic",
   signal: "full",
+  viewer: "turn",
   motion: "system",
   sound: "normal",
   pointing: false,
@@ -259,6 +260,7 @@ export function settingsSheet({ version, signOut }) {
       choices("model", "Television model", MODELS.map(([value, label]) => [value, label, h("span", { class: "model", "data-model": value }, h("i"))]), "themes"),
       sizeChoices(),
       choices("signal", "Television picture", [["full", "Moving signal"], ["static", "Still lines"], ["off", "Clean"], ["standby", "Switched off"]]),
+      isPhone() && choices("viewer", "Slide viewer", [["turn", "Turn for wide pictures"], ["upright", "Keep upright"]]),
       choices("motion", "Animation", [["system", "Follow my device"], ["reduce", "Reduced"]]),
       choices("sound", "Sounds", [["off", "Off"], ["quiet", "Quiet"], ["normal", "Normal"], ["loud", "Loud"]]),
       h("div", { class: "switches" }, SOUND_SWITCHES.map(([name, label]) => toggle(name, label))),

@@ -43,6 +43,9 @@ export function cue(node, time, happen) {
   return () => clock.cancel();
 }
 
+export const FINGER = matchMedia("(pointer: coarse)");
+/** The width is not a media query: Safari updates those only after it reports the new size. */
+export const isPhone = () => FINGER.matches && Math.min(innerWidth, innerHeight) <= 720;
 export const isCalm = () => document.documentElement.dataset.motion === "reduce";
 
 /**

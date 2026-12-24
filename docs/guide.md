@@ -102,6 +102,7 @@ edge. The display shows the name, the place in the folder, the size and the zoom
 - **Eject**, or Escape, brings the slide back to its file.
 
 On a phone held upright the viewer lies on its side for a wide picture, so that it fills the screen, and stands upright for a tall one.
+To have it always upright, choose **Keep upright** under **Settings, Appearance, Slide viewer**, on the phone itself.
 
 Press anywhere to skip the scene. In calm mode the viewer opens at once.
 

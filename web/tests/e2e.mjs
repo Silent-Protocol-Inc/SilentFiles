@@ -787,6 +787,38 @@ async function walk(name, part) {
       await page.keyboard.press("Escape");
       await gone();
 
+      // People who like it upright choose so on their phone.
+      const files = page.url();
+      const prefer = async (label) => {
+        await page.goto(new URL("/settings", files).href);
+        const choice = page.getByRole("group", { name: "Slide viewer" });
+        await page.getByRole("group", { name: "Animation" }).waitFor();
+        assert.equal(await choice.count(), isPhone ? 1 : 0, "only phones have the choice");
+        if (isPhone) await choice.getByRole("radio", { name: label }).click();
+        if (isPhone) await choice.scrollIntoViewIfNeeded(), await shot("slides-choice");
+        await page.goto(files);
+        await link("a wide.png").click();
+        await lit("a wide.png");
+        await settled();
+      };
+      await prefer("Keep upright");
+      await lies(false);
+      await whole(4.8);
+      await shot("slides-upright");
+      await page.keyboard.press("f");
+      await page.waitForFunction(() => document.querySelector(".darkroom[data-full]:not([data-passing])"));
+      await whole(4.8);
+      await page.keyboard.press("f");
+      await page.waitForFunction(() => document.querySelector(".darkroom:not([data-full], [data-passing])"));
+      await page.keyboard.press("Escape");
+      await gone();
+      if (isPhone) {
+        await prefer("Turn for wide pictures");
+        await lies(true);
+        await page.keyboard.press("Escape");
+        await gone();
+      }
+
       // Closed on its way in, at several moments
       for (const wait of [80, 450, 800, 1100]) {
         await link("a wide.png").click();
