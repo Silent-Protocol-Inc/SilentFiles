@@ -17,15 +17,16 @@ use std::{
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate, decode_secret_key};
 use russh_sftp::{client::SftpSession, protocol::StatusCode};
 use rustls::{
-    ClientConfig, DigitallySignedStruct, RootCertStore, SignatureScheme,
+    ClientConfig, ClientConnection, DigitallySignedStruct, RootCertStore, SignatureScheme, StreamOwned,
     client::{
         WebPkiServerVerifier,
         danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
     },
+    crypto::CryptoProvider,
     pki_types::{CertificateDer, ServerName, UnixTime},
 };
 use serde::{Deserialize, Serialize};
-use suppaftp::{FtpError, Mode, RustlsConnector, RustlsFtpStream, list::ListParser, types::FileType};
+use suppaftp::{FtpError, FtpResult, ImplFtpStream, Mode, TlsConnector, TlsStream, list::ListParser, types::FileType};
 use tokio::{io::AsyncReadExt, io::AsyncWriteExt, runtime::Handle, time::timeout};
 
 use crate::{
@@ -533,7 +534,7 @@ impl Link for Sftp {
 // FTP and FTPS
 
 struct Ftp {
-    stream: RustlsFtpStream,
+    stream: FtpStream,
     /// Whether the server knows `MLSD`, the list made for programs.
     lists_well: bool,
 }
@@ -613,13 +614,13 @@ impl Ftp {
         let mut stream = if server.kind == Kind::Ftps {
             let tls = tls(server.trusted.clone(), seen.clone())?;
             if server.port == 990 {
-                RustlsFtpStream::connect_secure_implicit_with_stream(socket, tls, &server.host).map_err(failed)?
+                FtpStream::connect_secure_implicit_with_stream(socket, tls, &server.host).map_err(failed)?
             } else {
-                let stream = RustlsFtpStream::connect_with_stream(socket).map_err(failed)?;
+                let stream = FtpStream::connect_with_stream(socket).map_err(failed)?;
                 stream.into_secure(tls, &server.host).map_err(failed)?
             }
         } else {
-            RustlsFtpStream::connect_with_stream(socket).map_err(failed)?
+            FtpStream::connect_with_stream(socket).map_err(failed)?
         };
         stream = stream.passive_stream_builder(|address| dial(address).map_err(FtpError::ConnectionError));
         // Files come from the server itself, whatever address it names.
@@ -642,10 +643,60 @@ impl Ftp {
     }
 }
 
-fn tls(trusted: Option<String>, seen: Arc<Mutex<Option<String>>>) -> io::Result<RustlsConnector> {
-    // The other choice needs a C compiler and CMake for every platform.
-    #[expect(deprecated, reason = "only because it lacks post-quantum algorithms")]
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+type FtpStream = ImplFtpStream<TlsSocket>;
+
+/// TLS for the FTP library. Its own feature for rustls also brings a second crypto library, in C, that is hard to build for
+/// other systems.
+#[derive(Debug)]
+struct Tls(Arc<ClientConfig>);
+
+#[derive(Debug)]
+struct TlsSocket(StreamOwned<ClientConnection, TcpStream>);
+
+impl TlsConnector for Tls {
+    type Stream = TlsSocket;
+
+    fn connect(&self, domain: &str, stream: TcpStream) -> FtpResult<TlsSocket> {
+        let secure = |e: &dyn std::fmt::Display| FtpError::SecureError(e.to_string());
+        let name = ServerName::try_from(domain.to_string()).map_err(|e| secure(&e))?;
+        let connection = ClientConnection::new(self.0.clone(), name).map_err(|e| secure(&e))?;
+        Ok(TlsSocket(StreamOwned::new(connection, stream)))
+    }
+}
+
+impl TlsStream for TlsSocket {
+    type InnerStream = StreamOwned<ClientConnection, TcpStream>;
+
+    fn tcp_stream(self) -> FtpResult<TcpStream> {
+        self.0.sock.try_clone().map_err(FtpError::ConnectionError)
+    }
+
+    fn get_ref(&self) -> &TcpStream {
+        &self.0.sock
+    }
+
+    fn mut_ref(&mut self) -> &mut Self::InnerStream {
+        &mut self.0
+    }
+}
+
+impl Drop for TlsSocket {
+    /// Servers take an upload for complete only when the connection says goodbye. A failure shows in the server's reply.
+    fn drop(&mut self) {
+        let _ = self.0.flush();
+        self.0.conn.send_close_notify();
+        let _ = self.0.conn.write_tls(&mut self.0.sock);
+    }
+}
+
+/// The algorithms for every TLS connection. The other choice needs a C compiler and CMake for every platform.
+#[expect(deprecated, reason = "only because it lacks post-quantum algorithms")]
+pub fn crypto() -> CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
+fn tls(trusted: Option<String>, seen: Arc<Mutex<Option<String>>>) -> io::Result<Tls> {
+    let provider = Arc::new(crypto());
     let roots = Arc::new(RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.into() });
     let authorities =
         WebPkiServerVerifier::builder_with_provider(roots, provider.clone()).build().map_err(io::Error::other)?;
@@ -657,7 +708,7 @@ fn tls(trusted: Option<String>, seen: Arc<Mutex<Option<String>>>) -> io::Result<
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(Pinned { authorities, trusted, seen }))
         .with_no_client_auth();
-    Ok(Arc::new(config).into())
+    Ok(Tls(Arc::new(config)))
 }
 
 fn from_ftp(e: FtpError) -> io::Error {

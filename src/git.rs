@@ -21,6 +21,8 @@ use crate::{
 };
 
 const MAX_OUTPUT: u64 = 2 * 1024 * 1024;
+/// A list of files that is cut off could hide something, so this is the most that is read of one.
+const MAX_INDEX: u64 = 256 * 1024 * 1024;
 const PATIENCE: Duration = Duration::from_secs(60);
 const COMMITS: &str = "-n60";
 /// Settings a repository may have. Names in between, such as those of remotes, are cut out before looking here.
@@ -271,7 +273,42 @@ impl Repository<'_> {
     }
 
     fn check(&self) -> io::Result<()> {
-        let own = self.folder.join(".git");
+        self.check_settings(&self.folder.join(".git"))?;
+        self.check_submodules(&self.folder, &self.folder.join(".git"), 0)
+    }
+
+    /// Git looks into every submodule that is checked out, and there it follows the settings of that one.
+    fn check_submodules(&self, folder: &Path, own: &Path, depth: usize) -> io::Result<()> {
+        let mut command = self.git.command();
+        command.current_dir(folder).arg("--git-dir").arg(own).arg("--work-tree").arg(folder);
+        command.args(["ls-files", "--stage", "-z"]);
+        let index = run_up_to(MAX_INDEX, command, None, None)?;
+        if index.len() as u64 == MAX_INDEX {
+            return Err(refuse("This repository has too many files for SilentFiles."));
+        }
+        for line in index.split(|byte| *byte == 0).filter(|line| line.starts_with(b"160000 ")) {
+            let line = String::from_utf8_lossy(line);
+            let Some((_, path)) = line.split_once('\t') else { continue };
+            let inner = folder.join(path);
+            let Ok(link) = fs::symlink_metadata(inner.join(".git")) else { continue };
+            let mut settings = inner.join(".git");
+            if !link.is_dir() {
+                let text = fs::read_to_string(&settings)?;
+                settings = inner.join(text.trim_end().strip_prefix("gitdir: ").unwrap_or_default());
+            }
+            let settings = settings.canonicalize()?;
+            if depth > 8 || !settings.starts_with(&self.folder) {
+                return Err(refuse(format!(
+                    "The submodule “{path}” keeps its settings somewhere else, so SilentFiles leaves this repository alone."
+                )));
+            }
+            self.check_settings(&settings)?;
+            self.check_submodules(&inner, &settings, depth + 1)?;
+        }
+        Ok(())
+    }
+
+    fn check_settings(&self, own: &Path) -> io::Result<()> {
         if own.join("commondir").exists() || own.join("config.worktree").exists() {
             return Err(refuse("This repository keeps its settings somewhere else, so SilentFiles leaves it alone."));
         }
@@ -290,7 +327,9 @@ impl Repository<'_> {
         for name in String::from_utf8_lossy(&names).split('\0').filter(|name| !name.is_empty()) {
             let (first, rest) = name.split_once('.').unwrap_or((name, ""));
             let short = format!("{first}.{}", rest.rsplit('.').next().unwrap_or_default()).to_lowercase();
-            if !HARMLESS.contains(&short.as_str()) {
+            // Git itself writes `core.worktree` for a submodule.
+            let of_submodule = short == "core.worktree" && own != self.folder.join(".git");
+            if !HARMLESS.contains(&short.as_str()) && !of_submodule {
                 return Err(refuse(format!(
                     "This repository has the setting “{name}”, which could run programs on your server. If you trust it, \
                      remove the setting from .git/config, then try again."
@@ -416,7 +455,16 @@ impl Repository<'_> {
 }
 
 /// Runs git to its end. With `progress` it may take as long as it needs, until the owner stops it.
-fn run(mut command: Command, input: Option<&[u8]>, progress: Option<&Progress>) -> io::Result<Vec<u8>> {
+fn run(command: Command, input: Option<&[u8]>, progress: Option<&Progress>) -> io::Result<Vec<u8>> {
+    run_up_to(MAX_OUTPUT, command, input, progress)
+}
+
+fn run_up_to(
+    most: u64,
+    mut command: Command,
+    input: Option<&[u8]>,
+    progress: Option<&Progress>,
+) -> io::Result<Vec<u8>> {
     command
         .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
@@ -428,7 +476,7 @@ fn run(mut command: Command, input: Option<&[u8]>, progress: Option<&Progress>) 
     let (mut output, mut errors) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
     let output = thread::spawn(move || {
         let mut text = Vec::new();
-        let _ = output.by_ref().take(MAX_OUTPUT).read_to_end(&mut text);
+        let _ = output.by_ref().take(most).read_to_end(&mut text);
         let _ = io::copy(&mut output, &mut io::sink());
         text
     });
@@ -702,6 +750,31 @@ mod tests {
         fs::write(&config, &plain).unwrap();
         fs::write(setup.tmp.path().join("root/work/.git/commondir"), "/tmp").unwrap();
         assert!(setup.git.find("work").is_err());
+    }
+
+    /// Git looks into submodules that are checked out, and there it follows the settings of those.
+    #[cfg(unix)]
+    #[test]
+    fn a_hostile_submodule_runs_nothing() {
+        let setup = setup();
+        let trace = setup.tmp.path().join("outside/ran");
+        setup.git.create("work").unwrap();
+        fs::create_dir(setup.tmp.path().join("root/work/inner")).unwrap();
+        setup.git.create("work/inner").unwrap();
+        setup.write("work/inner/a.txt", "one\n");
+        setup.commit("work/inner", &["a.txt"], "Inner").unwrap();
+        setup.commit("work", &["inner"], "Outer").unwrap();
+        assert!(setup.git.open("work").unwrap().overview().unwrap().files.is_empty(), "a harmless one still works");
+
+        let config = setup.tmp.path().join("root/work/inner/.git/config");
+        let plain = fs::read_to_string(&config).unwrap();
+        let evil = format!("{plain}[filter \"x\"]\n\tclean = touch '{}'; cat\n", trace.display());
+        fs::write(&config, evil).unwrap();
+        setup.write("work/inner/.gitattributes", "* filter=x\n");
+        setup.write("work/inner/a.txt", "two\n");
+        let result = setup.git.open("work").and_then(|repository| repository.overview());
+        assert!(!trace.exists(), "the filter of the submodule ran");
+        assert!(result.err().is_some_and(|e| e.to_string().contains("could run programs")));
     }
 
     #[test]

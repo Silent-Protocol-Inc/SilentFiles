@@ -1,0 +1,106 @@
+# App map
+
+Where every feature of SilentFiles lives. Read this first, then the named file. The source is the truth; correct the map in the
+same change that makes it wrong. Rules and reasons are in [docs/architecture.md](docs/architecture.md) and
+[docs/decisions](docs/decisions/README.md).
+
+Scope: the whole repository, read from the source on 24 December 2026 (version 1.0.0). "Tested by" names a part of
+`web/tests/e2e.mjs` unless it names another file.
+
+## Entry points
+
+| | |
+|---|---|
+| Program | `src/main.rs`: arguments, environment, data folder, start and stop |
+| Routes | `src/web.rs#router`: private routes behind `signed_in_only`, then public ones |
+| Files of the interface | `src/web.rs#ASSETS`. A new module has to be added there |
+| Page | `web/index.html`, `web/theme.js` (before the first paint), `web/app.js` |
+| Addresses to pages | `web/app.js#PAGES`, `#visit`. A new page also needs a `get(page)` route |
+| Commands | `scripts/check.sh`; in `web/`: `deno task build`, `test:e2e`, `test:press`, `test:attack`, `test:load`, `test:servers` |
+
+## Pages
+
+| Page | Drawn by | Server | Tested by |
+|---|---|---|---|
+| Sign-in | `web/app.js#showSignIn`, `web/door.js#createDoor`, `web/account.js#signInForm` | `/api/login*` | `write`, `account` |
+| `/`, `/browse/…` folder | `web/app.js#folderSheet` | `/api/list`, `/api/search` | `write`, `look`, `act` |
+| `/browse/…` file | `web/app.js#fileSheet` | `/api/file` | `write`, `look` |
+| `/settings` | `web/settings.js#settingsSheet`, `web/account.js#accountSections`, `web/git.js#githubSection` | `/api/account*`, `/api/github` | `look`, `account`, `git` |
+| `/activity` | `web/activity.js#activitySheet` | `/api/activity` | `act` |
+| `/access` | `web/account.js#accessSheet` | `/api/access`, `/api/places` | `account` |
+| `/servers` | `web/servers.js#serversSheet` | `/api/servers` | `servers.mjs` |
+| `/git`, `/git/…` | `web/git.js#gitSheet` | `/api/git*` | `git` |
+| `/shortcuts` | `web/app.js#shortcutsSheet` | none | `press.mjs` |
+
+## Controls
+
+| Control | Interface | Server |
+|---|---|---|
+| Television: display, previous, next, split, trash, activity, settings, sign out | `web/app.js#station`, `#step`, `#tune`; picture in `web/tube.js`, `web/programs.js` | none |
+| Cassette rack: pinned, opened lately, free space | `web/rack.js` | `/api/space` |
+| Tabs, their menu, names and colors | `web/tabs.js` | none |
+| Search, Select, View, New, Upload | `web/app.js#folderSheet`, `web/settings.js#viewControls`, `web/app.js#create`, `#upload` | `/api/search`, `/api/folder`, `/api/file` |
+| Sort, group, filter | `web/app.js#arrange`, `#table` | none |
+| Item menu (right-click, ⋮) | `web/app.js#itemMenu` | below |
+| Download, one item or an archive | `web/app.js#download`, `#archiveChoice` | `/api/file`, `/api/download` |
+| Copy, move, duplicate | `web/app.js#place`, `#copyAll`; progress in `web/deck.js`, `web/activity.js#run` | `/api/copy`, `/api/move` |
+| Rename | `web/app.js#rename` | `/api/move` |
+| Extract, compress | `web/app.js#extract`, `#compress` | `/api/extract`, `/api/compress` |
+| Trash, delete for good, undo | `web/app.js#remove`, `#trash`, `#eraseNow` | `/api/trash`, `/api/item`, `/api/move` |
+| Color, flag, tags | `web/labels.js#labelPanel` | `/api/labels` |
+| Pin to the rack | `web/rack.js#pin` | none |
+| Editor and saving | `web/app.js#edit`, `web/editor.js`, `web/settings.js#dressEditor` | `/api/file` with `If-Match` |
+| Split screen, drag between panes | `web/panes.js`, `web/app.js#folderUnder` | none |
+| Live preview and console | `web/panes.js#openLive`, `web/bridge.js` | `/api/live`, `/live/{id}/…` |
+| Picture viewer | `web/viewer.js#openViewer` | `/api/file` |
+| Music | `web/player.js#playAudio`, `web/walkman.js`, `web/cassette.js`, `web/keychain.js` | `/api/file` |
+| Video | `web/player.js#openCinema` | `/api/file` |
+| Shortcut keys | the `keydown` listeners in `web/app.js`, `web/player.js`, `web/viewer.js` | none |
+
+## Shared parts of the interface
+
+| | |
+|---|---|
+| Elements, keys, page changes, calm mode | `web/dom.js` |
+| Menus, dialogs, messages | `web/ui.js` |
+| Requests, paths, news between panes | `web/server.js` |
+| File types, icons | `web/files.js`, `web/pictures.js`, `web/icons.svg` |
+| Choices of the owner, themes | `web/settings.js`, theme values at the top of `web/style.css` |
+| Sounds | `web/sound.js` |
+| Flight into the screen, switching off | `web/door.js#dive`, `#switchOff` |
+
+## The program
+
+| Part | File | Notes |
+|---|---|---|
+| Sign-in, sessions, two-step, passkeys, limits on guesses | `src/auth.rs`, routes in `src/web/account.rs` | `account.json` |
+| Addresses, devices, countries, access log | `src/visitor.rs` | `access.jsonl`, `countries.mmdb` |
+| Long work, progress, log | `src/activity.rs` | `activity.jsonl` |
+| One tree over folder and servers | `src/disk.rs` | `.servers/<name>/…` |
+| The served folder | `src/storage.rs` | the only place that opens the owner's files |
+| Archives | `src/archive.rs` | formats in `Format`, limits at the top |
+| SFTP, FTP, FTPS | `src/remote.rs` | `servers.json`; `crypto()` is the one TLS provider |
+| Git, GitHub | `src/git.rs`, `src/github.rs`, routes in `src/web/git.rs` | `github.json`; settings of a repository and its submodules are checked first (`check`) |
+| Live previews | `src/web/live.rs` | |
+| Labels | `src/labels.rs` | `labels.json`; follows moves |
+| Words for errors | `src/problem.rs` | |
+
+Path of a change, for example a move: `web/app.js#place` → `web/activity.js#run` → `POST /api/move` → `src/web.rs#rename` →
+`src/activity.rs` (job) → `src/disk.rs#rename` or `#carry` → `src/storage.rs` → `src/labels.rs#follow`.
+
+## Tests and delivery
+
+| | |
+|---|---|
+| Rust tests | `#[cfg(test)]` at the end of the module they test |
+| Browser tests | `web/tests/`; `server.mjs` starts a program with a folder of its own |
+| README pictures | `web/tests/pictures.mjs` |
+| CI | `.github/workflows/ci.yml` |
+| Release | `.github/workflows/release.yml`, `install.sh`, `install.ps1`, `Dockerfile`, `compose.yaml` |
+
+## Not covered by tests
+
+- Pushing to GitHub with a real token.
+- Real phones, and Safari itself. WebKit stands in for it.
+- The Termux build on a real device.
+- `motion.mjs` runs by hand: its timing depends on the machine.

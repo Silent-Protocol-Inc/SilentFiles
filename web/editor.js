@@ -1,4 +1,4 @@
-// The code editor. Built into dist/editor.js by `npm run build`.
+// The code editor. Built into dist/editor.js by `deno task build`.
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import {

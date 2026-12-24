@@ -367,9 +367,10 @@ async fn prepare(State(app): State<App>, Json(pack): Json<Pack>) -> Json<Started
         let folder = app.data.join("downloads");
         std::fs::create_dir_all(&folder)?;
         for old in std::fs::read_dir(&folder)?.flatten() {
-            let age = old.metadata()?.modified()?.elapsed().unwrap_or_default();
-            if age > PREPARED {
-                std::fs::remove_file(old.path())?;
+            // Another download may clear away the same file at this moment.
+            let age = old.metadata().and_then(|meta| meta.modified()).ok().and_then(|time| time.elapsed().ok());
+            if age.is_some_and(|age| age > PREPARED) {
+                let _ = std::fs::remove_file(old.path());
             }
         }
         let place = folder.join(progress.id().to_string());
@@ -468,7 +469,7 @@ async fn list_activity(State(app): State<App>, Query(which): Query<Which>) -> Js
 async fn forget_activity(State(app): State<App>, Query(which): Query<Which>) -> Result<StatusCode, Error> {
     match which.id {
         Some(id) => app.activity.stop(id),
-        None => blocking(move || app.activity.clear(&app.data)).await?,
+        None => blocking(move || app.activity.clear()).await?,
     }
     Ok(StatusCode::NO_CONTENT)
 }

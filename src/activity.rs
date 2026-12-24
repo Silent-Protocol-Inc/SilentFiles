@@ -5,7 +5,7 @@ use std::{
     collections::{HashMap, VecDeque},
     fs::{self, File, OpenOptions},
     io::{self, BufRead, BufReader, ErrorKind, Read, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
@@ -21,6 +21,8 @@ use crate::{
 };
 
 const KEPT: usize = 1000;
+/// Lines in the file before it is written anew with only what is kept.
+const MOST_LINES: usize = 10 * KEPT;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Record {
@@ -137,7 +139,9 @@ pub struct Activity(Mutex<Inner>);
 struct Inner {
     records: VecDeque<Record>,
     running: HashMap<u64, Arc<Progress>>,
+    path: PathBuf,
     file: File,
+    lines: usize,
 }
 
 impl Activity {
@@ -161,7 +165,7 @@ impl Activity {
         }
         records.drain(..records.len().saturating_sub(KEPT));
         let file = write_all(&path, &records)?;
-        Ok(Arc::new(Self(Mutex::new(Inner { records, running: HashMap::new(), file }))))
+        Ok(Arc::new(Self(Mutex::new(Inner { lines: records.len(), records, running: HashMap::new(), path, file }))))
     }
 
     /// Newest first.
@@ -191,11 +195,10 @@ impl Activity {
     }
 
     /// Forgets everything that has ended.
-    pub fn clear(&self, folder: &Path) -> io::Result<()> {
+    pub fn clear(&self) -> io::Result<()> {
         let mut inner = self.0.lock().unwrap();
         inner.records.retain(|record| record.state == State::Running);
-        inner.file = write_all(&folder.join("activity.jsonl"), &inner.records)?;
-        Ok(())
+        inner.tidy()
     }
 
     pub fn begin(self: &Arc<Self>, action: &str, item: &str, to: Option<&str>) -> Change {
@@ -220,11 +223,11 @@ impl Activity {
             files: 0,
             all_files: 0,
         };
-        inner.save(&record);
-        inner.records.push_back(record);
+        inner.records.push_back(record.clone());
         while inner.records.len() > KEPT {
             inner.records.pop_front();
         }
+        inner.save(&record);
         inner.running.insert(id, progress.clone());
         drop(inner);
         Change { activity: self.clone(), id, started: Instant::now(), progress, ended: false }
@@ -237,6 +240,18 @@ impl Inner {
         if let Err(e) = self.file.write_all(line.as_bytes()) {
             tracing::error!("cannot write the activity list: {e}");
         }
+        self.lines += 1;
+        if self.lines > MOST_LINES
+            && let Err(e) = self.tidy()
+        {
+            tracing::error!("cannot shorten the activity list: {e}");
+        }
+    }
+
+    fn tidy(&mut self) -> io::Result<()> {
+        self.file = write_all(&self.path, &self.records)?;
+        self.lines = self.records.len();
+        Ok(())
     }
 }
 
@@ -304,6 +319,19 @@ mod tests {
         assert_eq!(seen[1], ("upload", State::Failed, Some("The connection was lost before everything arrived.")));
         assert_eq!(seen[2], ("move", State::Failed, Some("The disk is full. Free some space, then try again.")));
         assert_eq!(seen[3], ("copy", State::Done, None));
+    }
+
+    #[test]
+    fn the_file_does_not_grow_forever() {
+        let folder = tempfile::tempdir().unwrap();
+        let activity = Activity::open(folder.path()).unwrap();
+        for _ in 0..MOST_LINES {
+            activity.begin("save", "a", None).end(&Ok(()), None);
+        }
+        let lines = fs::read_to_string(folder.path().join("activity.jsonl")).unwrap().lines().count();
+        assert!(lines <= MOST_LINES + 1, "{lines} lines");
+        let records = Activity::open(folder.path()).unwrap().list();
+        assert!(records.len() == KEPT && records.iter().all(|record| record.state == State::Done));
     }
 
     #[test]

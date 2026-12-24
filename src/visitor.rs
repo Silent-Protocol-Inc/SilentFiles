@@ -6,7 +6,10 @@ use std::{
     io::{self, Read, Write},
     net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
-    sync::{Mutex, RwLock},
+    sync::{
+        Mutex, RwLock,
+        atomic::{AtomicUsize, Ordering::Relaxed},
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -201,6 +204,7 @@ pub struct Access {
 pub struct AccessLog {
     path: PathBuf,
     entries: Mutex<VecDeque<Access>>,
+    lines: AtomicUsize,
 }
 
 impl AccessLog {
@@ -212,15 +216,18 @@ impl AccessLog {
         };
         let mut entries: VecDeque<Access> = text.lines().filter_map(|line| serde_json::from_str(line).ok()).collect();
         entries.drain(..entries.len().saturating_sub(KEPT));
-        let lines: String =
-            entries.iter().map(|entry| serde_json::to_string(entry).unwrap_or_default() + "\n").collect();
-        write_whole(&path, lines.as_bytes())?;
-        Ok(Self { path, entries: Mutex::new(entries) })
+        write_whole(&path, lines_of(&entries).as_bytes())?;
+        Ok(Self { path, lines: AtomicUsize::new(entries.len()), entries: Mutex::new(entries) })
     }
 
     pub fn add(&self, event: &str, allowed: bool) {
         let entry = Access { time: now(), event: event.into(), allowed, visitor: current() };
         let mut entries = self.entries.lock().unwrap();
+        // Someone who keeps knocking at a closed door must not push everything else out of the list.
+        let is_same = |last: &Access| last.event == entry.event && last.visitor.address == entry.visitor.address;
+        if event.starts_with("Blocked") && entries.back().is_some_and(is_same) {
+            return;
+        }
         let line = serde_json::to_string(&entry).unwrap_or_default() + "\n";
         let written =
             OpenOptions::new().append(true).open(&self.path).and_then(|mut file| file.write_all(line.as_bytes()));
@@ -231,6 +238,12 @@ impl AccessLog {
         if entries.len() > KEPT {
             entries.pop_front();
         }
+        if self.lines.fetch_add(1, Relaxed) > 10 * KEPT {
+            self.lines.store(entries.len(), Relaxed);
+            if let Err(e) = write_whole(&self.path, lines_of(&entries).as_bytes()) {
+                tracing::error!("cannot shorten the access list: {e}");
+            }
+        }
     }
 
     /// Newest first.
@@ -239,9 +252,30 @@ impl AccessLog {
     }
 }
 
+fn lines_of(entries: &VecDeque<Access>) -> String {
+    entries.iter().map(|entry| serde_json::to_string(entry).unwrap_or_default() + "\n").collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_access_list_stays_short_and_useful() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = AccessLog::open(folder.path()).unwrap();
+        log.add("Signed in with a password", true);
+        for _ in 0..2 * KEPT {
+            log.add("Blocked for a minute after too many tries", false);
+        }
+        assert_eq!(log.list().len(), 2);
+        for _ in 0..11 * KEPT {
+            log.add("Tried to sign in with a wrong password", false);
+        }
+        let lines = fs::read_to_string(folder.path().join("access.jsonl")).unwrap().lines().count();
+        assert!((KEPT..=10 * KEPT + 2).contains(&lines), "{lines} lines");
+        assert_eq!(AccessLog::open(folder.path()).unwrap().list().len(), KEPT);
+    }
 
     #[test]
     fn only_a_trusted_proxy_can_name_the_address() {

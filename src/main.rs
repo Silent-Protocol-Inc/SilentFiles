@@ -56,6 +56,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         println!("silentfiles {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
+    // For GitHub and the country list. It fails only when it is already there.
+    let _ = remote::crypto().install_default();
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();

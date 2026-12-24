@@ -2,6 +2,7 @@
 //! archive can fail but not reach other files. Links in archives are left out.
 
 use std::{
+    cell::Cell,
     fs::File,
     io::{self, BufReader, BufWriter, Cursor, ErrorKind, Read, Seek, SeekFrom, Write},
     path::PathBuf,
@@ -175,10 +176,34 @@ fn extract_stream(mut reader: impl Read, name: &str, sink: &mut Sink) -> io::Res
     sink.add_file(name, Facts::default(), &mut content)
 }
 
+/// Most that may stand between two files of a TAR archive. Long names are there, and they are read into memory whole.
+const MAX_TAR_NAME: u64 = 1024 * 1024;
+
+struct Guarded<'a, R> {
+    reader: R,
+    left: &'a Cell<u64>,
+}
+
+impl<R: Read> Read for Guarded<'_, R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if self.left.get() == 0 {
+            return Err(refuse(
+                "This archive has a name that is longer than any real one. It may be made to fill the memory.",
+            ));
+        }
+        let length = self.reader.read(buffer)?;
+        self.left.set(self.left.get().saturating_sub(length as u64));
+        Ok(length)
+    }
+}
+
 fn extract_tar(reader: impl Read, sink: &mut Sink) -> io::Result<()> {
-    let mut archive = tar::Archive::new(reader);
+    let left = Cell::new(MAX_TAR_NAME);
+    let mut archive = tar::Archive::new(Guarded { reader, left: &left });
     for entry in archive.entries()? {
         let mut entry = entry?;
+        left.set(u64::MAX);
+        sink.meter.progress.add(0)?;
         let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
         let header = entry.header();
         let facts = Facts {
@@ -190,7 +215,10 @@ fn extract_tar(reader: impl Read, sink: &mut Sink) -> io::Result<()> {
             sink.add_folder(&name)?;
         } else if kind.is_file() || kind.is_contiguous() || kind.is_gnu_sparse() {
             sink.add_file(&name, facts, &mut entry)?;
+        } else {
+            sink.place("")?; // Links are left out, but they count.
         }
+        left.set(MAX_TAR_NAME);
     }
     Ok(())
 }
@@ -562,6 +590,21 @@ mod tests {
 
     fn reason(result: io::Result<()>) -> String {
         crate::problem::explain(&result.unwrap_err())
+    }
+
+    #[test]
+    fn a_name_that_never_ends_does_not_fill_the_memory() {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::GNULongName);
+        header.set_size(1 << 36);
+        header.set_cksum();
+        let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        packed.write_all(header.as_bytes()).unwrap();
+        for _ in 0..64 {
+            packed.write_all(&[b'a'; 1024 * 1024]).unwrap();
+        }
+        let (_tmp, result) = unpack("evil.tar.gz", &packed.finish().unwrap(), None);
+        assert!(reason(result).contains("longer than any real one"));
     }
 
     fn tar_with(names: &[&str]) -> Vec<u8> {
