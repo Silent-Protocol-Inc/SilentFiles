@@ -769,6 +769,11 @@ async function walk(name, part) {
       await whole(isPhone ? 1 / 4.8 : 4.8);
       if (isPhone) assert.ok((await dialog.locator(".plate img").boundingBox()).height > options.viewport.height * 0.95, "it fills the screen");
       await shot("slides-lying-full");
+      if (isPhone) {
+        // A phone takes the key that was tapped last for one under the pointer. The keys hide all the same.
+        await dialog.getByRole("button", { name: "Next picture" }).hover();
+        await page.waitForFunction(() => document.querySelector(".darkroom[data-full][data-resting]"));
+      }
       await page.keyboard.press("f");
       await page.waitForFunction(() => document.querySelector(".darkroom:not([data-full], [data-passing])"));
       if (isPhone) {

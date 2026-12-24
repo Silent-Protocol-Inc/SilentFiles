@@ -377,7 +377,7 @@ export function openViewer(items, at, { download, home }) {
     function stir() {
       room.removeAttribute("data-resting");
       clearTimeout(resting);
-      resting = setTimeout(() => full && !front.matches(":hover") && room.setAttribute("data-resting", ""), 2000);
+      resting = setTimeout(() => full && (FINGER.matches || !front.matches(":hover")) && room.setAttribute("data-resting", ""), 2000);
     }
 
     async function leave() {
