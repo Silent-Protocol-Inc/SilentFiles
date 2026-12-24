@@ -230,9 +230,14 @@ pc.connect({
     else if (isVideo(item)) watch(item.path, link);
     else go(item.path, link);
   },
-  /** The television shows the file as it is stored now. */
+  /** The television and the archive behind the terminal show the file as it is stored now. */
   stored(item) {
-    shelf = shelf.map((other) => (other.path === item.path ? { ...other, ...item } : other));
+    const renew = (items) => items.map((other) => (other.path === item.path ? { ...other, ...item } : other));
+    shelf = renew(shelf);
+    if (behind) behind.shelf = renew(behind.shelf);
+    const cells = rowOf(item.path);
+    cells?.querySelector(".size").replaceChildren(size(item.size));
+    cells?.querySelector(".modified").replaceChildren(dates.format(item.modified));
     tuneFile(item);
   },
   /** Another document is on the display. */
