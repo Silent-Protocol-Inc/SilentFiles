@@ -14,7 +14,11 @@ The first version.
 - **Search** in names and inside text files, in all files or one folder.
 - **Share links** to a file or folder, with an end date.
 - **Archives**: extract ZIP, 7Z, RAR and TAR; make ten kinds; download folders as any of them.
-- **Editor**: ten themes. Markdown formatted. Live preview and console for HTML files.
+- **Computing terminal** for files with text. The file becomes a floppy disk, the archive rolls aside, and the terminal takes
+  its place and reads the disk. It has a mode for code, plain writing, Markdown, settings files, tables and logs, keeps several
+  files open, and grows to the full width or to a full screen with nothing but the text. Its display says "Saved" only after
+  the server has stored the file.
+- **Editor**: ten themes. Markdown as text, formatted or side by side. Live preview and console for HTML files.
 - **Split screen** with up to four panes.
 - **Git**: changes, differences, commits, branches, pull, push, clone, and a GitHub account.
 - **Slide viewer** for pictures: each one becomes a mounted slide that goes into a lit viewer, with zoom and a full screen

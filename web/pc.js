@@ -646,7 +646,7 @@ node.addEventListener("keydown", (event) => {
 addEventListener("keydown", (event) => {
   const main = event.ctrlKey || event.metaKey;
   if (!active || !main || event.defaultPrevented || document.querySelector("dialog[open]")) return;
-  const act = { s: () => save(), f: () => active.view === "text" && editor.run("find") }[event.key.toLowerCase()];
+  const act = { s: () => save(), f: ["text", "beside"].includes(active.view) && (() => editor.run("find")) }[event.key.toLowerCase()];
   if (!act || event.shiftKey || event.altKey) return;
   event.preventDefault();
   act();

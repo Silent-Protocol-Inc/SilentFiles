@@ -76,11 +76,30 @@ size.
 
 ## Editing
 
-Text files open in the editor. Ctrl+S saves. If the file changed on the disk in the meantime, SilentFiles says so and overwrites
-nothing by itself.
+A file with text becomes a floppy disk. The archive rolls aside, a computing terminal takes its place, and the disk goes into
+its drive. The file itself stays where it is. A press on the page or a key ends the movement early.
 
-A Markdown file opens formatted. **Edit text** turns to the editor and back, and Settings can make the text come first. Scripts in it
-never run, and pictures from other websites are shown as links.
+| Kind of file | How it opens |
+|---|---|
+| Code | With colors, line numbers and folding |
+| Plain text | As pages to write on, with a count of words |
+| Markdown | Formatted. **Edit text** shows the text, **Side by side** shows both |
+| Settings files such as JSON and YAML | As code. For JSON, the line at the bottom says whether it is valid and where the mistake is |
+| CSV and TSV | As a table. Press a cell and type to change it. **Edit text** shows the file as it is |
+| Logs | Read only, with a filter for lines. **Allow changes** makes it a normal text |
+
+Settings can make the text of Markdown files come first. Scripts in Markdown never run, and pictures from other websites are
+shown as links.
+
+**Save** or Ctrl+S stores the file. The display shows "Modified", "Writing" and then "Saved", which appears only after the
+server has stored the file. If that fails, your text stays and the terminal offers to try again. If the file changed on the
+disk in the meantime, SilentFiles says so and overwrites nothing by itself.
+
+The list beside the text opens more files of the folder. They stay open together, each with its own cursor and undo steps, and
+an asterisk marks the ones that are not saved. **Eject** gives the disk back and returns to the archive as you left it. If something
+is not saved, it asks first.
+
+**Expand** gives the terminal the whole width. The key with four corners shows only the text, and Esc brings the terminal back.
 
 An HTML file opens with its preview and a console next to it. The preview runs apart from SilentFiles and can't reach your other
 files or your sign-in. It has no internet until you press the globe above it.

@@ -367,7 +367,7 @@ function shortcutsSheet() {
         ["Delete for good, without asking", [main, "Shift", isMac ? "⌫" : "Delete"]],
       ],
     ],
-    ["Open file", [["Previous or next file", ["←", "→"]], ["Save", [main, "S"]], ["Find in the file", [main, "F"]], ["Undo", [main, "Z"]], ["Turn lines into a comment", [main, "/"]]]],
+    ["Open file", [["Previous or next file", ["←", "→"]], ["Save", [main, "S"]], ["Find in the file", [main, "F"]], ["Undo", [main, "Z"]], ["Turn lines into a comment", [main, "/"]], ["Leave full screen", ["Esc"]]]],
     ["Pictures", [["Previous or next picture", ["←", "→"]], ["Larger or smaller", ["+", "-"]], ["Fit to screen", ["0"]], ["Only the picture", ["F"]], ["Close", ["Esc"]]]],
     [
       "Video",

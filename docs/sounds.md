@@ -235,6 +235,24 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `extractRun` | Extracting: under way | motor, hollow plastic shell | work | work | runs on | 0.16 | 1 |
 | `extractEnd` | Extracting: done | hollow plastic shell, cabinet, spring | work | work | 0.20 s | 0.30 | 2 |
 
+### Computing terminal
+
+| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|---|
+| `diskOut` | A file becomes a disk | hollow plastic shell, friction, steel catch | pc | hardware | 0.30 s | 0.17 | 3 |
+| `archiveAway` | The archive leaves | cabinet, friction, steel catch | pc | hardware | 0.42 s | 0.20 | 2 |
+| `archiveBack` | The archive comes back | friction, cabinet, hollow plastic shell, steel catch | pc | hardware | 0.50 s | 0.22 | 2 |
+| `pcIn` | The terminal rolls in | friction, cabinet, hollow plastic shell | pc | hardware | 0.60 s | 0.25 | 2 |
+| `diskIn` | The disk goes into the drive | hollow plastic shell, friction, steel catch, spring, cabinet | pc | hardware | 0.42 s | 0.36 | 3 |
+| `screenOn` | The glass lights up | relay, mains hum | pc | hardware | 0.20 s | 0.13 | 2 |
+| `diskRead` | Another document is read |  | pc | hardware | 0.46 s | 0.15 | 4 |
+| `diskWrite` | A document is written |  | pc | hardware | 0.40 s | 0.17 | 4 |
+| `diskSaved` | It is stored | relay, steel catch, hollow plastic shell | pc | hardware | 0.16 s | 0.20 | 3 |
+| `diskFailed` | It could not be stored | relay, friction, cabinet | pc | hardware | 0.42 s | 0.22 | 2 |
+| `diskEject` | The disk comes out | keycap, spring, steel catch, friction | pc | hardware | 0.32 s | 0.32 | 3 |
+| `pcOut` | The terminal leaves | cabinet, friction | pc | hardware | 0.42 s | 0.16 | 2 |
+| `pcKey` | Eject and Expand | keycap, cabinet | pc | hardware | 0.11 s | 0.24 | 5 |
+
 ### Slide viewer
 
 | Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
@@ -283,6 +301,22 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `vcr.thread` | `thread` | Signing in, and opening a video. The tape is threaded while the page flies to the screen |
 | `vcr.reject` | `vhsBack` | Wrong password |
 | `vcr.eject` | `vhsEject` | A film is closed and its tape comes out. Signing out has none, because no tape comes out there |
+| `terminal.disk_extract` | `diskOut` | A text is opened and its disk comes out of its row |
+| `terminal.disk_materialize` | `diskOut` | Its last part, the rattle of the shutter |
+| `terminal.archive_depart` | `archiveAway` | The archive rolls away to the right |
+| `terminal.device_arrive` | `pcIn` | The computing terminal rolls into its place |
+| `terminal.device_settle` | `pcIn` | Its last part |
+| `terminal.disk_align` | `diskIn` | Its first contact |
+| `terminal.disk_insert` | `diskIn` | Friction in the slot, and the shutter that is pushed open |
+| `terminal.disk_lock` | `diskIn` | The spring and the spindle |
+| `terminal.display_on` | `screenOn` | The glass lights up |
+| `terminal.disk_read` | `diskRead` | One more document is read |
+| `terminal.disk_write` | `diskWrite` | Save is pressed |
+| `terminal.save_success` | `diskSaved` | The server has stored the text |
+| `terminal.save_failed` | `diskFailed` | It has not |
+| `terminal.disk_eject` | `diskEject` | Eject is pressed |
+| `terminal.control_press` | `pcKey` | Eject and Expand |
+| `terminal.device_depart` | `pcOut` | The computing terminal leaves, before the archive comes back |
 | `optical.slide_extract` | `slideOut` | A picture is opened and its slide comes out of its row |
 | `optical.slide_materialize` | `slideOut` | Part of it, 0.2 seconds in |
 | `optical.viewer_arrive` | `viewerIn` | The viewer is pushed in from the right |

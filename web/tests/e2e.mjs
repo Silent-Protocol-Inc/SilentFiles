@@ -182,6 +182,7 @@ async function walk(name, part) {
       await press("Zoom in", dialog);
       assert.equal(await zoom(), 140);
       const stage = await dialog.locator(".stage").boundingBox();
+      await page.waitForTimeout(500); // Until then a double press belongs to the click that opened the picture.
       await page.mouse.dblclick(stage.x + stage.width / 2, stage.y + stage.height / 2);
       assert.equal(await zoom(), 100);
       if (!options.isMobile) {
@@ -264,7 +265,7 @@ async function walk(name, part) {
         // In a hurry: a press ends the scene, and the file is there.
         await page.locator("input[type=file]:not([webkitdirectory])").setInputFiles({ name: "Jetty.txt", mimeType: "text/plain", buffer: Buffer.from("Jetty") });
         await page.waitForFunction(() => window.carried === 2);
-        await page.locator("h1").click();
+        await page.locator("h1:visible").click();
         await page.waitForFunction(() => !document.querySelector("tr[data-awaited], .handed"));
         for (const file of ["Harbour.txt", "Island.txt", "Jetty.txt"]) await trash(file);
       }
@@ -517,7 +518,7 @@ async function walk(name, part) {
         await page.reload();
         await rack.getByRole("link").first().waitFor();
         await rack.locator(".tapes").hover();
-        await page.locator("h1").click();
+        await page.locator("h1:visible").click();
         await rack.locator(".tapes").hover();
         const still = await sounds();
         await page.mouse.wheel(0, 400);
@@ -528,7 +529,7 @@ async function walk(name, part) {
 
         // A cassette slides out with a sound, unless sounds are off
         const cassette = rack.getByRole("link", { name: /^tape 24.py/ });
-        await page.locator("h1").click();
+        await page.locator("h1:visible").click();
         await cassette.scrollIntoViewIfNeeded();
         await page.waitForTimeout(200); // A rack that scrolls has another sound.
         const before = await sounds();
@@ -536,10 +537,10 @@ async function walk(name, part) {
         await page.waitForFunction((count) => window.sounds > count, before);
         assert.notEqual(await cassette.evaluate((node) => getComputedStyle(node).transform), "none");
         await shot("cassette-out");
-        await page.locator("h1").hover();
+        await page.locator("h1:visible").hover();
         await page.evaluate(() => localStorage.setItem("silentfiles", JSON.stringify({ ...JSON.parse(localStorage.getItem("silentfiles")), sound: false })));
         await page.reload();
-        await page.locator("h1").click();
+        await page.locator("h1:visible").click();
         await cassette.hover();
         assert.equal(await sounds(), 0);
         await page.evaluate(() => localStorage.setItem("silentfiles", JSON.stringify({ ...JSON.parse(localStorage.getItem("silentfiles")), sound: true })));
@@ -652,7 +653,7 @@ async function walk(name, part) {
       };
 
       // In, and through all pictures. Broken ones say so.
-      await page.locator("h1").click(); // The first press wakes the sound of the browser, which takes a moment.
+      await page.locator("h1:visible").click(); // The first press wakes the sound of the browser, which takes a moment.
       await page.waitForTimeout(400);
       const before = await sounds();
       await link("a wide.png").click();
@@ -894,7 +895,7 @@ async function walk(name, part) {
       await dialog.getByRole("switch", { name: "Include subfolders" }).uncheck();
       await fits("download");
       assert.equal(await saved(() => press("Download", dialog)), `${folder}.7z`);
-      await page.locator("h1").focus();
+      await page.locator("h1:visible").focus();
       await page.keyboard.press("?");
       await page.getByRole("heading", { name: "Shortcuts" }).waitFor();
       await fits("shortcuts");
@@ -1354,7 +1355,7 @@ async function walk(name, part) {
         assert.ok(await on(label).isChecked(), `${label} is on at first`);
         assert.equal(await slider(label).inputValue(), "50");
       }
-      await page.locator("h1").click(); // The first press wakes the sound of the browser.
+      await page.locator("h1:visible").click(); // The first press wakes the sound of the browser.
       await page.waitForTimeout(500);
       /** What an action adds to the number of sounds, and the levels it sets */
       const heard = async (act) => {
@@ -1400,7 +1401,7 @@ async function walk(name, part) {
       await desk.waitFor();
       assert.ok(!(await on("All sounds").isChecked()));
       assert.equal(await slider("Television").inputValue(), "25");
-      await page.locator("h1").click();
+      await page.locator("h1:visible").click();
       await page.waitForTimeout(300);
       assert.equal((await heard(() => model("Classic"))).count, 0, "silent mode");
       if (name === "desktop") {
@@ -1417,12 +1418,12 @@ async function walk(name, part) {
     },
     async machine() {
       // The lamp tells the truth: it goes out with the connection and comes back with it.
-      const lamp = page.locator(".contact");
+      const lamp = page.locator(".desk .contact");
       assert.equal(await lamp.textContent(), "Connected");
       await page.context().setOffline(true);
-      await page.locator('.contact[data-state="off"]').waitFor({ state: "attached" });
+      await page.locator('.desk .contact[data-state="off"]').waitFor({ state: "attached" });
       await page.context().setOffline(false);
-      await page.locator('.contact[data-state="on"]').waitFor({ state: "attached" });
+      await page.locator('.desk .contact[data-state="on"]').waitFor({ state: "attached" });
       // What is counted is what is listed.
       const counted = page.locator(".tally .records");
       assert.equal(await counted.textContent(), "No records");
@@ -1450,7 +1451,7 @@ async function walk(name, part) {
       const preview = page.frameLocator("iframe.page");
       const lines = page.locator(".log-lines");
       await preview.getByRole("heading", { name: "Hello" }).waitFor();
-      assert.equal(await preview.locator("h1").evaluate((node) => getComputedStyle(node).color), "rgb(1, 2, 3)");
+      assert.equal(await preview.locator("h1:visible").evaluate((node) => getComputedStyle(node).color), "rgb(1, 2, 3)");
       await fits("live-page");
       const phone = options.viewport.width < 720;
       const turn = () => page.locator(".pane[data-active]").getByRole("button", { name: "Show the next pane" }).click();

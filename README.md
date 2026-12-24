@@ -54,7 +54,7 @@ another device, put it [behind a reverse proxy with HTTPS](docs/install.md#open-
 | **Search** | All files or one folder: names, and the text inside files. A result opens at its line. |
 | **Share links** | A file or folder for someone without an account, until the date you choose. |
 | **Archives** | Makes ZIP, 7Z, RAR and TAR (GZ, BZ2, XZ, ZST, LZ4) and opens them. Folders download as any of ten kinds. |
-| **Code** | An editor with ten themes. Markdown opens formatted. HTML files open with a live preview and a console beside them. |
+| **Code** | A computing terminal with an editor in ten themes, for code, writing, Markdown, settings files, tables and logs. Several files stay open. HTML files open with a live preview and a console beside them. |
 | **Git** | Changes, differences, commits, branches, pull, push and clone, with a GitHub account if you connect one. |
 | **Split screen** | Up to four panes that you drag, resize and drop files between. |
 | **Pictures, music, video** | A slide viewer with zoom and full screen, a cassette player that goes on while you browse, and a video player. |

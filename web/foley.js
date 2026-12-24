@@ -383,9 +383,10 @@ const SOUNDS = {
   archiveBack: {
     length: 0.5, peak: 0.22, takes: 2,
     make(t) {
-      t.rub(0, 0.33, { from: 480, to: 190, level: 0.32, grip: 30, peak: 0.25, width: 0.8 });
-      t.strike(0.33, "case", 0.7, { size: 1.35, hard: 0.5 });
-      t.strike(0.345, "steel", 0.1, { size: 1.1, hard: 0.5 });
+      t.rub(0, 0.33, { from: 480, to: 190, level: 0.42, grip: 30, peak: 0.25, width: 0.8 });
+      t.strike(0.33, "case", 0.55, { size: 1.35, hard: 0.5 });
+      t.strike(0.345, "shell", 0.3, { size: 1.2, hard: 0.7 });
+      t.strike(0.35, "steel", 0.12, { size: 1.1, hard: 0.5 });
     },
   },
   pcIn: {

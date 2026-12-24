@@ -57,7 +57,10 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | Trash, delete for good, undo | `web/app.js#remove`, `#trash`, `#eraseNow` | `/api/trash`, `/api/item`, `/api/move` |
 | Color, flag, tags | `web/labels.js#labelPanel` | `/api/labels` |
 | Pin to the rack | `web/rack.js#pin` | none |
-| Editor and saving | `web/app.js#edit`, `web/editor.js`, `web/settings.js#dressEditor` | `/api/file` with `If-Match` |
+| Computing terminal: modes, open files, saving, views | `web/pc.js` (`open`, `save`, `clear`, `leave`), connected by `web/app.js#pc.connect`, `web/settings.js#dressEditor` | `/api/file` with `If-Match` |
+| One editor for all open files | `web/editor.js#createEditor`, `#createDocument`, bundled to `web/dist/editor.js` | none |
+| CSV and TSV as a table | `web/table.js` | none |
+| Disk, and the exchange of archive and terminal | `web/floppy.js#createScene`, `web/disk.svg`, poses shared with the slides in `web/optic.js` | none |
 | Formatted Markdown | `web/markdown.js#formatted` | none |
 | Split screen, drag between panes | `web/panes.js`, `web/app.js#folderUnder` | none |
 | Live preview and console | `web/panes.js#openLive`, `web/bridge.js` | `/api/live`, `/live/{id}/…` |
