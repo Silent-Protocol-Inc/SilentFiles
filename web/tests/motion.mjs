@@ -15,6 +15,7 @@ const server = await startServer();
 await mkdir(`${server.folder}/shop/tapes`, { recursive: true });
 await Promise.all(Array.from({ length: 300 }, (_, i) => writeFile(`${server.folder}/shop/tape ${i}.py`, "print(1)\n".repeat(50))));
 await writeFile(`${server.folder}/shop/main.rs`, 'fn main() {\n    println!("open");\n}\n'.repeat(200));
+await copyFile(new URL("media/clip.webm", import.meta.url), `${server.folder}/shop/ab.webm`);
 for (const side of ["aa.wav", "ab.wav"]) await copyFile(new URL("media/tone.wav", import.meta.url), `${server.folder}/shop/${side}`);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 let failed = false;
@@ -99,6 +100,8 @@ try {
       "putting the player aside": async () => page.getByRole("button", { name: "Put the player aside" }).click(),
       "pulling the keychain": async () => page.getByRole("button", { name: /^Show the player/ }).click(),
       "closing the player": async () => player.getByRole("button", { name: "Close the player" }).click(),
+      "inserting a video": async () => (await link("ab.webm").click(), await page.waitForFunction(() => document.querySelector(".cinema video")?.currentTime > 0.2)),
+      "ejecting it": async () => (await page.getByRole("button", { name: "Eject" }).click(), await page.locator(".cinema").waitFor({ state: "detached" }), await page.locator(".carried").waitFor({ state: "detached" })),
       "opening settings": async () => page.getByRole("link", { name: "Settings", exact: true }).click(),
       "changing the theme": async () => page.getByRole("radio", { name: "Daylight" }).check(),
       "going home": async () => (await page.locator(".home:visible, .brand:visible").first().click(), await link("shop").waitFor()),

@@ -72,7 +72,14 @@ between panes to resize them, and drag files from one pane to another. On a phon
 ## Music and video
 
 A song opens in the cassette player, which stays open while you browse. The next songs of the folder follow. **–** puts it away; a
-keychain with a small cassette stays at the edge and brings it back. What can play depends on your browser.
+keychain with a small cassette stays at the edge and brings it back.
+
+A video becomes a tape. It comes out of its row, goes into the recorder of the television, and the view moves up to the screen.
+On a phone the view goes down to a television below the files. Press anywhere to skip the scene. **Eject**, or Escape, brings the
+tape back to its file. **F** shows the film alone on the whole screen. The knob sets the volume and snaps from step to step; on
+phones that can, you feel each step. In calm mode there are no scenes.
+
+What can play depends on your browser.
 
 ## Git
 

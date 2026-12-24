@@ -1,6 +1,7 @@
 // Signing in, the account, its security, and who came to the door.
 import { face, h, icon, key, plain } from "./dom.js";
 import { Problem, call, postJson } from "./server.js";
+import { createSlot } from "./vcr.js";
 import { ask, toast } from "./ui.js";
 
 const times = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -38,7 +39,7 @@ export function signInForm({ known, done, checking, refused, waitForPasskey, sho
   // The display of the recorder. With nothing to report, the style sheet lets it say what the machine is doing.
   const error = h("p", { class: "error", role: "alert" });
   const clock = h("time", { "aria-hidden": "true" });
-  const slot = h("div", { class: "slot", "aria-hidden": "true" }, h("i", { class: "flap" }, "VIDEO"));
+  const slot = createSlot();
   const display = h("div", { class: "display" }, error, clock);
   const tick = () => (clock.textContent = hours.format());
   tick();

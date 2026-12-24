@@ -58,7 +58,7 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | Live preview and console | `web/panes.js#openLive`, `web/bridge.js` | `/api/live`, `/live/{id}/…` |
 | Picture viewer | `web/viewer.js#openViewer` | `/api/file` |
 | Music | `web/player.js#playAudio`, `web/walkman.js`, `web/cassette.js`, `web/keychain.js` | `/api/file` |
-| Video | `web/player.js#openCinema` | `/api/file` |
+| Video | `web/cinema.js#openCinema` (scenes, camera, full screen), `web/player.js#transport` (keys and sliders), `web/vcr.js` (slot and tapes, also on the sign-in page), `web/knob.js#turnable` (volume knob, also for the sounds knob of the television), `web/tube.js` (film and snow on the glass) | `/api/file` |
 | Shortcut keys | the `keydown` listeners in `web/app.js`, `web/player.js`, `web/viewer.js` | none |
 
 ## Shared parts of the interface

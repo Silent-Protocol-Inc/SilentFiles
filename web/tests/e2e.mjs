@@ -369,7 +369,27 @@ async function walk(name, part) {
       if (name === "desktop") {
         await control("Full screen");
         await control("Leave full screen");
+        await dialog.getByRole("button", { name: "Full screen", exact: true }).waitFor();
       }
+      // The knob jumps from step to step and stops at its ends.
+      const volume = () => page.evaluate(() => ((film) => (film.muted ? 0 : film.volume))(document.querySelector(".cinema video")));
+      await page.waitForFunction(() => !document.querySelector(".theatre").getAnimations().length);
+      const dial = await page.locator(".dial").boundingBox();
+      const around = (degrees) => [dial.x + dial.width / 2 + 20 * Math.sin((degrees * Math.PI) / 180), dial.y + dial.height / 2 - 20 * Math.cos((degrees * Math.PI) / 180)];
+      await page.mouse.move(...around(0));
+      await page.mouse.down();
+      for (let turn = 0; turn >= -330; turn -= 15) await page.mouse.move(...around(turn));
+      assert.equal(await volume(), 0, "turned all the way down");
+      for (let turn = -330; turn <= -262; turn += 4) await page.mouse.move(...around(turn));
+      await page.mouse.up();
+      const level = await volume();
+      assert.ok(level >= 0.2 && level <= 0.3 && Math.abs(level * 20 - Math.round(level * 20)) < 1e-6, `turned up to a step, got ${level}`);
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      // The second press of a double-click does not skip the scene.
+      await link("first.webm").dblclick();
+      await page.waitForTimeout(150);
+      assert.equal(await page.locator(".cinema .carried").count(), 1, "the tape is on its way");
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
       await menu("first.webm", "Rename");
@@ -416,6 +436,8 @@ async function walk(name, part) {
         // A cassette slides out with a sound, unless sounds are off
         const cassette = rack.getByRole("link", { name: /^tape 24.py/ });
         await page.locator("h1").click();
+        await cassette.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(200); // A rack that scrolls has another sound.
         const before = await sounds();
         await cassette.hover();
         await page.waitForFunction((count) => window.sounds > count, before);

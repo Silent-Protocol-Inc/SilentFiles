@@ -18,7 +18,7 @@ touched and no signal changes, there is silence.
 
 | Machine | Material | What is heard |
 |---|---|---|
-| Video recorder (sign-in) | Heavy tape, flap, gears | The tape leaves the pile, goes in, the flap falls, the tape is threaded. With a wrong password it is pushed back. |
+| Video recorder (sign-in and videos) | Heavy tape, flap, gears | The tape leaves the pile or its row, goes in, the flap falls, the tape is threaded. With a wrong password it is pushed back. After a video the television gives it back. |
 | Television | Tube, relay, coil; raised buttons, rotary knob | Static, its own kind for each event. See below. |
 | Cassette player | Thin hollow plastic, small springs | The cassette lands, the door shuts, the play key goes down. The flight is silent. |
 | Keychain charm | Strap, ring, links, small cassette | It appears, swings out with a contact at each turn, then hangs in silence. |
@@ -153,6 +153,7 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `vhsIn` | The tape goes in | friction, video tape, hollow plastic shell, steel catch, motor, cabinet | hardware | 0.95 s | 0.42 | 2 |
 | `thread` | The flight to the screen begins | relay, motor, steel catch, friction, cabinet | hardware | 0.86 s | 0.24 | 1 |
 | `vhsBack` | Wrong password | relay, motor, friction, video tape | hardware | 0.42 s | 0.28 | 2 |
+| `vhsEject` | A film is over: the television gives the tape back | relay, steel catch, motor, hollow plastic shell, friction, video tape | hardware | 0.90 s | 0.34 | 2 |
 
 ### Television
 
@@ -230,10 +231,10 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `crt.static.mode` | `mode` | Moving, still or clean picture |
 | `crt.static.refresh` | none | The television has no control for it |
 | `vcr.release` | `vhsOut` | The tape leaves the pile while the password is checked |
-| `vcr.insert` | `vhsIn` | Approach, friction, seating, flap and lock |
-| `vcr.thread` | `thread` | The tape is threaded while the page flies to the screen |
+| `vcr.insert` | `vhsIn` | Signing in, and opening a video. Approach, friction, seating, flap and lock |
+| `vcr.thread` | `thread` | Signing in, and opening a video. The tape is threaded while the page flies to the screen |
 | `vcr.reject` | `vhsBack` | Wrong password |
-| `vcr.eject` | none | No tape comes out in the picture when signing out |
+| `vcr.eject` | `vhsEject` | A film is closed and its tape comes out. Signing out has none, because no tape comes out there |
 | `walkman.control.previous` | `walkey` | The scene that follows has the release and the engagement |
 | `walkman.control.next` | `walkey` | The same |
 | `walkman.control.rewind` | `rewind` | Back 10 seconds |

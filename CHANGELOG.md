@@ -15,7 +15,8 @@ The first version.
 - **Editor**: ten themes. Markdown formatted. Live preview and console for HTML files.
 - **Split screen** with up to four panes.
 - **Git**: changes, differences, commits, branches, pull, push, clone, and a GitHub account.
-- **Viewers** for pictures, a cassette player for music and a player for video.
+- **Viewers** for pictures, a cassette player for music, and a television with a recorder that plays
+  videos as tapes.
 - **Other servers** over SFTP, FTP and FTPS.
 - **Security**: two-step sign-in, passkeys, signed-in devices, access log, activity log.
 - **Looks**: five themes, sounds computed in the browser without recordings, and a calm mode with less movement.

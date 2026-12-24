@@ -1,5 +1,5 @@
 // Playing music and video. Both share the same keys and sliders; music sits in a small cassette player that stays while
-// one moves around, video fills the screen.
+// one moves around, video plays on the television in cinema.js.
 import { gone, h, icon, iconButton, iconKey, isCalm, key } from "./dom.js";
 import { opened } from "./rack.js";
 import { call, fileUrl, nameOf } from "./server.js";
@@ -8,7 +8,7 @@ import { createKeychain } from "./keychain.js";
 import { createWalkman } from "./walkman.js";
 
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
-const SKIP = 10; // seconds
+export const SKIP = 10; // seconds
 const KEPT = "silentfiles-player";
 
 const clock = (seconds) => {
@@ -28,7 +28,7 @@ const keep = (change) => localStorage.setItem(KEPT, JSON.stringify({ ...kept(), 
 const PRESSED = { Play: "resume", Pause: "pause", Mute: "mute", Unmute: "unmute" };
 
 /** Gives a key or button another picture and name. */
-const swap = (button, picture, label) => {
+export const swap = (button, picture, label) => {
   (button.querySelector(".face") ?? button).replaceChildren(icon(picture));
   button.setAttribute("aria-label", label);
   button.title = label;
@@ -39,7 +39,7 @@ const swap = (button, picture, label) => {
  * The keys, the sliders and the list behind an `<audio>` or `<video>`. `onload(path, start)` runs when another file goes
  * in and starts it when it is ready to be seen; `ontime(part)` runs when the position changes.
  */
-function transport(media, { onload, ontime = () => {} }) {
+export function transport(media, { onload, ontime = () => {} }) {
   let paths = [];
   let at = 0;
   let speed = 0;
@@ -187,7 +187,9 @@ function transport(media, { onload, ontime = () => {} }) {
     extras: h("div", { class: "keys extras" }, pace, mute, volume),
     toggle,
     start,
+    pace,
     mute,
+    volume,
     next,
     back,
     jump: (by) => jump(media.currentTime + by),
@@ -306,123 +308,4 @@ function createPlayer() {
   node.addEventListener("keydown", (event) => event.key.startsWith("Arrow") && event.stopPropagation());
 
   return { close, pause: () => (walkman.end(), audio.pause()), play: controls.play };
-}
-
-// Video
-
-/** Opens the video at `at` over the whole page. Resolves to the path of the last one seen. */
-export function openCinema(paths, at, { download }) {
-  return new Promise((resolve) => {
-    const video = h("video", { playsinline: true, preload: "auto" });
-    hushFor(video);
-    const title = h("h2", { id: "cinema" });
-    const place = h("p");
-    const controls = transport(video, {
-      onload(path, start) {
-        title.textContent = nameOf(path);
-        place.textContent = paths.length > 1 ? `Video ${paths.indexOf(path) + 1} of ${paths.length}` : "";
-        video.setAttribute("aria-label", nameOf(path));
-        start();
-      },
-    });
-    const isFull = () => document.fullscreenElement === room;
-    const whole = iconKey("full", "Full screen", async () => {
-      if (isFull()) return document.exitFullscreen();
-      if (room.requestFullscreen) return room.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
-      video.webkitEnterFullscreen?.(); // iPhones only fill the screen with the video itself.
-    });
-    controls.extras.append(whole, iconKey("download", "Download", () => download(controls.path())));
-
-    const stage = h("div", { class: "screen" }, video, h("span", { class: "buffering", "aria-hidden": "true" }));
-    // A dialog itself may not fill the screen, so everything lies in a room inside it.
-    const room = h(
-      "div",
-      { class: "room", tabindex: "-1" }, // A press on the picture keeps the keyboard here.
-      h("header", {}, h("div", {}, title, place), iconKey("close", "Close", () => dialog.close())),
-      stage,
-      h("footer", {}, controls.scrub, controls.status, h("div", { class: "rows-of-keys" }, controls.keys, controls.extras)),
-    );
-    const keys = {
-      " ": () => controls.toggle.click(),
-      k: () => controls.toggle.click(),
-      ArrowLeft: () => controls.jump(-SKIP),
-      ArrowRight: () => controls.jump(SKIP),
-      ArrowUp: () => controls.louder(0.1),
-      ArrowDown: () => controls.louder(-0.1),
-      m: () => controls.mute.click(),
-      f: () => whole.click(),
-      n: () => controls.next.click(),
-      p: () => controls.back.click(),
-    };
-    const dialog = h(
-      "dialog",
-      {
-        class: "viewer cinema",
-        "aria-labelledby": "cinema",
-        onclose() {
-          if (isFull()) document.exitFullscreen();
-          document.removeEventListener("fullscreenchange", filled);
-          clearTimeout(resting);
-          const last = controls.path();
-          controls.stop();
-          gone(dialog, undefined, 180);
-          resolve(last);
-        },
-        onkeydown(event) {
-          event.stopPropagation(); // The folder behind has its own keys.
-          stir();
-          if (event.ctrlKey || event.metaKey || event.altKey) return;
-          // A slider keeps its arrows, and Space presses the key that has the focus.
-          const { target } = event;
-          if (event.key.startsWith("Arrow") && target.matches("input")) return;
-          if (event.key === " " && target.closest("button")) return;
-          const run = keys[event.key.length === 1 ? event.key.toLowerCase() : event.key];
-          if (!run) return;
-          event.preventDefault();
-          run();
-        },
-        onpointermove: () => stir(),
-        onpointerdown: () => stir(),
-      },
-      room,
-    );
-
-    // On a full screen the keys leave when nobody moves and the video plays.
-    let resting;
-    function stir() {
-      room.removeAttribute("data-resting");
-      clearTimeout(resting);
-      resting = setTimeout(() => {
-        if (isFull() && !video.paused && !room.querySelector("footer:hover, header:hover")) room.setAttribute("data-resting", "");
-      }, 2500);
-    }
-    const filled = () => (swap(whole, isFull() ? "unfull" : "full", isFull() ? "Leave full screen" : "Full screen"), stir());
-    document.addEventListener("fullscreenchange", filled);
-    video.addEventListener("play", stir);
-    video.addEventListener("pause", stir);
-
-    // The turning reel shows only when the video really waits, and not for the blink between two pictures.
-    let waiting;
-    const wait = (on) => {
-      clearTimeout(waiting);
-      if (on) waiting = setTimeout(() => stage.setAttribute("aria-busy", "true"), 250);
-      else stage.removeAttribute("aria-busy");
-    };
-    for (const type of ["loadstart", "waiting"]) video.addEventListener(type, () => wait(true));
-    for (const type of ["playing", "canplay", "error", "emptied"]) video.addEventListener(type, () => wait(false));
-
-    let touched = false;
-    stage.addEventListener("pointerdown", (event) => (touched = event.pointerType === "touch" && room.hasAttribute("data-resting")), true);
-    stage.addEventListener("click", () => {
-      // The first touch on a resting screen only brings the keys back.
-      if (!touched) controls.toggle.click();
-      touched = false;
-    });
-    stage.addEventListener("dblclick", () => whole.click());
-
-    document.body.append(dialog);
-    dialog.showModal();
-    controls.toggle.focus();
-    controls.play(paths, at);
-  });
 }

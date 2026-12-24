@@ -8,7 +8,8 @@ import { cloneInto, create as createRepository, gitKey, gitSheet, gitUrl } from 
 import { COLORS, allTags, labelOf, labelPanel, loadLabels, marks } from "./labels.js";
 import * as tabs from "./tabs.js";
 import * as panes from "./panes.js";
-import { openCinema, pauseAudio, playAudio, stopAudio } from "./player.js";
+import { openCinema } from "./cinema.js";
+import { pauseAudio, playAudio, stopAudio } from "./player.js";
 import * as programs from "./programs.js";
 import { choose, dressEditor, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
 import { isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
@@ -18,6 +19,8 @@ import {
 import { burst, play, searching, television } from "./sound.js";
 import { connect, serversSheet } from "./servers.js";
 import { createTube } from "./tube.js";
+import { turnable } from "./knob.js";
+import { createSlot } from "./vcr.js";
 import { createDoor, dive, switchOff } from "./door.js";
 import { ask, openMenu, popUp, route, toast } from "./ui.js";
 import { share, sharesSheet } from "./shares.js";
@@ -172,7 +175,7 @@ document.addEventListener("click", (event) => {
   if (link.dataset.page) goPage(link.dataset.page, link.getAttribute("href"));
   else if (isPicture(shelf.find((item) => item.path === link.dataset.path))) look(link.dataset.path);
   else if (isAudio(link.dataset.path) && !link.closest(".above")) listen(link.dataset.path);
-  else if (isVideo(shelf.find((item) => item.path === link.dataset.path))) watch(link.dataset.path);
+  else if (isVideo(shelf.find((item) => item.path === link.dataset.path))) watch(link.dataset.path, link);
   else go(link.dataset.path);
 });
 for (const type of ["pointerover", "pointerdown", "focusin"]) {
@@ -368,22 +371,38 @@ onSettings(() => {
 
 /** The volume of the sounds, with the same four steps as in the settings. */
 const VOLUMES = ["off", "quiet", "normal", "loud"];
+let showKnob;
+/** Turned step by step, or pressed for the next one */
 const knob = h("button", { class: "knob", type: "button", onclick: () => choose({ sound: VOLUMES[(VOLUMES.indexOf(setting("sound")) + 1) % 4] }) }, h("i"));
 onSettings(() => {
   const at = VOLUMES.indexOf(setting("sound"));
   knob.title = `Sounds: ${VOLUMES[at]}`;
   knob.setAttribute("aria-label", knob.title);
-  knob.style.setProperty("--turn", `${at * 80 - 120}deg`);
+  showKnob?.();
+});
+showKnob = turnable(knob, {
+  steps: 3,
+  spread: 240,
+  at: () => VOLUMES.indexOf(setting("sound")),
+  to: (step) => (play("detent"), choose({ sound: VOLUMES[step] })),
 });
 
+const slot = createSlot();
+/** Puts the film on the screen into the recorder. */
+const starter = iconKey("play", "Insert the shown video", () => watch(displayed.path), { disabled: true });
 const cabinet = h("section", { class: "station", "aria-label": "Preview" });
 
 function station() {
+  const turns = () => [
+    iconKey("prev", "Previous item", () => panes.step(-1) || step(-1), { class: "turn" }),
+    iconKey("next", "Next item", () => panes.step(1) || step(1), { class: "turn" }),
+  ];
+  const [back, next] = turns();
   const keys = h(
     "div",
     { class: "deck" },
-    iconKey("prev", "Previous item", () => panes.step(-1) || step(-1), { class: "turn" }),
-    iconKey("next", "Next item", () => panes.step(1) || step(1), { class: "turn" }),
+    placeLink("", { class: "brand", "aria-label": "SilentFiles" }, icon("mark"), h("span", {}, "SilentFiles")),
+    turns(), // For the slim set, which has no recorder
     h("a", { class: "key square home", href: "/", "data-path": "", "aria-label": "Files", title: "Files" }, face(icon("folder"))),
     panes.splitKey(() => (here.page ? "/" : urlOf(here.path))),
     linkKey("trash", "Trash", { "data-path": TRASH, href: urlOf(TRASH) }),
@@ -391,9 +410,16 @@ function station() {
     linkKey("gear", "Settings", { href: "/settings", "data-page": "settings" }),
     iconKey("leave", "Sign out", signOut, { class: "leave" }),
   );
-  const brand = placeLink("", { class: "brand" }, icon("mark"), h("span", {}, "SilentFiles"));
-  const base = h("div", { class: "base" }, brand, h("i", { class: "vent" }), knob);
-  cabinet.replaceChildren(h("div", { class: "case" }, glass, h("div", { class: "front" }, h("p", { class: "readout" }, label, facts, counter), keys, base)), rackUnderTelevision());
+  // The recorder: without a tape inside only the outer keys and the one that starts the shown film do something.
+  const recorder = h(
+    "div",
+    { class: "vcr" },
+    slot,
+    h("i", { class: "vent" }),
+    h("div", { class: "keys" }, back, iconKey("rewind", "Rewind the tape", () => {}, { disabled: true }), starter, iconKey("fast-forward", "Wind the tape forward", () => {}, { disabled: true }), next),
+    knob,
+  );
+  cabinet.replaceChildren(h("div", { class: "case" }, glass, h("div", { class: "front" }, recorder, h("p", { class: "readout" }, label, facts, counter), keys)), rackUnderTelevision());
   return cabinet;
 }
 
@@ -424,6 +450,7 @@ async function display(item, position, how) {
   settle();
   readout(titleOf(item.path), item.dir ? (item.entries ? count(item.entries.length) : "Folder") : size(item.size), position);
   glass.href = urlOf(item.path);
+  starter.disabled = item.dir || kindOf(item.path) !== "video";
   glass.dataset.path = item.path;
   glass.setAttribute("aria-label", `Open ${titleOf(item.path)} from the preview`);
   if (!glass.offsetWidth) return; // Phones have no television.
@@ -961,11 +988,15 @@ function listen(path) {
 }
 
 const isVideo = (item) => item && !item.dir && kindOf(item.path) === "video";
-async function watch(path) {
+async function watch(path, link) {
   const around = shelf.filter(isVideo).map((item) => item.path);
   const at = around.indexOf(path);
   (shell || window.silentfiles).pauseAudio();
-  const last = await openCinema(at < 0 ? [path] : around, Math.max(at, 0), { download: (path) => download([{ path, label: nameOf(path) }]) });
+  const last = await openCinema(at < 0 ? [path] : around, Math.max(at, 0), {
+    download: (path) => download([{ path, label: nameOf(path) }]),
+    home: (other) => (other === path && link?.isConnected ? link : (rowOf(other)?.querySelector("a") ?? app.querySelector(".still"))),
+    set: { room: app, screen, slot, tube },
+  });
   if (here.file) return last === path || turnTo(last);
   const item = shelf.find((item) => item.path === last);
   if (item) tune(item);

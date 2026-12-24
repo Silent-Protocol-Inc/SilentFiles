@@ -1,9 +1,10 @@
 // The sign-in page: one shelf with two video tapes and a television on its recorder. The lower tape is the key. It is
 // pulled out while the server checks who is there, goes into the recorder when the answer is yes, and back when it is no.
 import { signInForm } from "./account.js";
-import { cue, h, icon, isCalm, canTransition, transition } from "./dom.js";
+import { h, icon, isCalm, canTransition, transition } from "./dom.js";
 import * as programs from "./programs.js";
 import { burst, play } from "./sound.js";
+import { swallow } from "./vcr.js";
 
 const EASE = "cubic-bezier(.16, 1, .3, 1)";
 const FALL = "cubic-bezier(.5, 0, .9, .6)";
@@ -40,39 +41,8 @@ export function createDoor({ glass, cabinet, tube, known, enter }) {
   async function insert() {
     node.classList.add("playing");
     if (isCalm()) return;
-    const slot = form.querySelector(".slot");
-    const flap = slot.querySelector(".flap");
-    const inside = tape.cloneNode(true);
-    inside.style.transform = "";
-    slot.insertBefore(inside, flap);
-    const [here, there] = [tape.getBoundingClientRect(), inside.getBoundingClientRect()];
-    const from = new DOMMatrix(getComputedStyle(tape).transform);
-    const at = `translate(${from.e + there.left - here.left}px, ${from.f + there.top - here.top}px)`;
-    const [fly, enter, shut] = [420, 560, 680];
     name.style.zIndex = 3;
-    // It is carried in front of the machine, a little closer to the eye, and set against the opening.
-    tape.animate({ transform: [from.toString(), at] }, { duration: fly, easing: "cubic-bezier(.5, 0, .15, 1)", fill: "forwards" });
-    tape.animate({ scale: [1, 1.07, 1], translate: ["0 0", "0 -1.25rem", "0 0"] }, { duration: fly, easing: "ease-in-out" });
-    tape.animate({ opacity: [1, 1] }, { duration: fly }).finished.then(() => (tape.style.visibility = "hidden"), () => {});
-    // From there on the tape in the slot takes over: it recedes into the dark.
-    inside.animate(
-      [
-        { transform: "none", opacity: 0 },
-        { offset: fly / shut, transform: "none", opacity: 0 },
-        { offset: fly / shut, transform: "none", opacity: 1, easing: "cubic-bezier(.4, 0, .6, 1)" },
-        { transform: "scale(.86)", opacity: 0.12 },
-      ],
-      { duration: shut, fill: "forwards" },
-    );
-    flap.animate(
-      [
-        { transform: "none", easing: EASE },
-        { offset: 0.35, transform: "rotateX(-88deg)" },
-        { offset: enter / shut, transform: "rotateX(-88deg)", easing: FALL },
-        { transform: "none" },
-      ],
-      { duration: shut },
-    );
+    const inside = swallow(form.querySelector(".slot"), tape);
     // Nothing holds the upper tape any more.
     const drop = `translateY(${tape.offsetTop - upper.offsetTop}px)`;
     upper.style.transform = drop;
@@ -85,8 +55,7 @@ export function createDoor({ glass, cabinet, tube, known, enter }) {
       ],
       { delay: 190, duration: 300, fill: "backwards" },
     );
-    cue(flap, 0, () => play("vhsIn")); // Has the contact, the way in and the flap at the times above.
-    await new Promise((done) => cue(flap, shut, done));
+    await inside;
     play("thread");
   }
 

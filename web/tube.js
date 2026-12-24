@@ -12,7 +12,8 @@ precision highp float;
 varying vec2 p;
 uniform sampler2D before, now;
 uniform vec2 size;
-uniform float time, tune, power, raster, band, scale;
+uniform vec2 fitBefore, fitNow; // The part of the glass that a picture covers
+uniform float time, tune, power, raster, band, scale, snow;
 
 const float LIP = 1.075; // The canvas is this much larger than the glass, for the recess around it.
 
@@ -23,6 +24,12 @@ vec2 flatten(vec2 q) {
   return s;
 }
 float random(float n) { return fract(sin(n * 91.345) * 47453.5453); }
+
+float grain(vec2 at, float n) { return fract(sin(dot(at, vec2(12.9898, 78.233)) + n * 3.71) * 43758.5453); }
+vec3 look(sampler2D from, vec2 uv, vec2 fit) {
+  vec2 at = (uv - .5) / fit + .5;
+  return texture2D(from, at).rgb * step(0., at.x) * step(at.x, 1.) * step(0., at.y) * step(at.y, 1.);
+}
 
 void main() {
   vec2 s = flatten(p * LIP);
@@ -36,8 +43,14 @@ void main() {
   uv.y = (uv.y - .5) / max(power, .004) + .5;
   float lit = step(0., uv.y) * step(uv.y, 1.);
   float tear = (random(floor(uv.y * 26.) + floor(time * 50.)) - .5) * .16 * left * left;
+  // Without a signal: snow, and a band of bad tracking that rolls down and drags the lines with it
+  float roll = fract(uv.y - time * .55);
+  float bad = smoothstep(0., .05, roll) * smoothstep(.24, .1, roll) * snow;
+  tear += (random(floor(uv.y * 120.) + floor(time * 24.) * 7.) - .5) * (.03 * snow + .22 * bad);
   vec2 slip = vec2(uv.x + tear, fract(clamp(uv.y, 0., .9999) + left * left * left * .35));
-  vec3 color = mix(texture2D(before, slip).rgb, texture2D(now, slip).rgb, smoothstep(.12, .5, tune));
+  vec3 color = mix(look(before, slip, fitBefore), look(now, slip, fitNow), smoothstep(.12, .5, tune));
+  float flake = grain(floor(vec2(slip.x * 210., uv.y * 240.)), floor(time * 24.));
+  color = mix(color, vec3(.94, 1., .97) * (.07 + .46 * flake * flake + .12 * bad), snow * (.93 + .07 * bad));
   color = mix(color, vec3(.95, 1., .9), (1. - power) * .7) * lit * step(.01, power);
   color += vec3(.032, .045, .04); // The glass itself, visible with the power off.
 
@@ -69,8 +82,8 @@ void main() {
   gl_FragColor = vec4(result, 1.) * recess;
 }`;
 
-/** Draws into `canvas`. Without WebGL the picture is shown flat. */
-export function createTube(canvas) {
+/** Draws into `canvas`. Without WebGL the picture is shown flat. `tooSlow` is called when a film comes too fast for the computer. */
+export function createTube(canvas, tooSlow = () => {}) {
   const blank = Object.assign(document.createElement("canvas"), { width: 4, height: 3 });
   let picture = blank;
   let previous = blank;
@@ -79,11 +92,27 @@ export function createTube(canvas) {
   let powerFrom = 0;
   let powerTo = 1;
   let poweredAt = performance.now();
+  let snowFrom = 0;
+  let snowTo = 0;
+  let snowedAt = -1e9;
+  let resting = false;
+  let shownAt = -1; // The time of the film that is on the glass
+  let late = 0;
   let gl, places, frame, drawnAt = 0;
   let current = 1; // The texture with the picture; the other one holds the picture before it.
 
   const moving = () => signal === "full" && !isCalm();
   const part = (since, length) => (isCalm() ? 1 : Math.min(1, Math.max(0, (performance.now() - since) / length)));
+
+  const isFilm = (source) => source instanceof HTMLVideoElement;
+  const isEmpty = (source) => isFilm(source) && (source.readyState < 2 || !source.videoWidth);
+  const snowNow = () => snowFrom + (snowTo - snowFrom) * part(snowedAt, 320);
+  /** A film keeps its shape on the glass, which is 4 by 3. Drawn pictures fill it. */
+  function fitOf(source) {
+    if (!isFilm(source) || isEmpty(source)) return [1, 1];
+    const wide = source.videoWidth / source.videoHeight / (4 / 3);
+    return [Math.min(1, wide), Math.min(1, 1 / wide)];
+  }
 
   function setUp() {
     gl = canvas.getContext("webgl", { alpha: true, antialias: false, powerPreference: "low-power" });
@@ -106,7 +135,7 @@ export function createTube(canvas) {
     gl.enableVertexAttribArray(gl.getAttribLocation(program, "at"));
     gl.vertexAttribPointer(gl.getAttribLocation(program, "at"), 2, gl.FLOAT, false, 0, 0);
     places = Object.fromEntries(
-      ["before", "now", "size", "time", "tune", "power", "raster", "band", "scale"].map((name) => [name, gl.getUniformLocation(program, name)]),
+      ["before", "now", "fitBefore", "fitNow", "snow", "size", "time", "tune", "power", "raster", "band", "scale"].map((name) => [name, gl.getUniformLocation(program, name)]),
     );
     for (const [unit, name] of [[0, "before"], [1, "now"]]) {
       gl.activeTexture(gl.TEXTURE0 + unit);
@@ -122,26 +151,39 @@ export function createTube(canvas) {
   function upload(unit, source) {
     if (!gl || !places) return;
     gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, isEmpty(source) ? blank : source);
     gl.uniform1i(places.before, 1 - current);
     gl.uniform1i(places.now, current);
+    gl.uniform2f(places.fitBefore, ...fitOf(previous));
+    gl.uniform2f(places.fitNow, ...fitOf(picture));
   }
 
   function draw(now) {
     frame = undefined;
     const tune = part(tunedAt, 260);
     const power = part(poweredAt, 320);
-    const busy = tune < 1 || power < 1;
+    const snow = snowNow();
+    const runs = isFilm(picture) && !picture.paused && !picture.ended;
+    const busy = tune < 1 || power < 1 || snow > 0 || snowTo > 0 || runs;
+    // A computer that can't keep up shows the film itself instead of its picture on the glass.
+    if (runs) late = now - drawnAt > 55 ? late + 1 : Math.max(0, late - 1);
+    if (late > 20) (late = 0), tooSlow();
     // The slow band needs no more than 30 frames a second.
     if (!busy && now - drawnAt < 30 && moving()) return again();
     drawnAt = now;
-    if (canvas.width && canvas.clientWidth) {
+    if (!canvas.clientWidth) return; // Starts again when it is seen.
+    if (canvas.width) {
+      if (isFilm(picture) && !isEmpty(picture) && picture.currentTime !== shownAt) {
+        shownAt = picture.currentTime;
+        upload(current, picture);
+      }
       if (gl && places) {
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.uniform2f(places.size, canvas.width, canvas.height);
         gl.uniform1f(places.scale, canvas.width / canvas.clientWidth);
         gl.uniform1f(places.time, moving() || busy ? (now / 1000) % 5600 : 0);
         gl.uniform1f(places.tune, tune);
+        gl.uniform1f(places.snow, snow);
         gl.uniform1f(places.power, powerFrom + (powerTo - powerFrom) * (1 - (1 - power) ** 3));
         gl.uniform1f(places.raster, signal === "off" ? 0 : 1);
         gl.uniform1f(places.band, moving() ? 1 : 0);
@@ -153,7 +195,7 @@ export function createTube(canvas) {
     }
     if (busy || moving()) again();
   }
-  const again = () => (frame ??= requestAnimationFrame(draw));
+  const again = () => resting || (frame ??= requestAnimationFrame(draw));
 
   new ResizeObserver(() => {
     const scale = Math.min(devicePixelRatio, 2);
@@ -167,8 +209,10 @@ export function createTube(canvas) {
   again();
 
   return {
-    /** Tunes to a new picture. A newer call takes over at once. */
+    works: () => Boolean(gl && places),
+    /** Tunes to a new picture: something drawn, or a film. A newer call takes over at once. */
     show(next) {
+      shownAt = -1;
       previous = picture;
       picture = next;
       tunedAt = performance.now();
@@ -180,6 +224,20 @@ export function createTube(canvas) {
     update(next) {
       picture = next;
       upload(current, picture);
+      again();
+    },
+    /** Snow instead of the picture, until it is found again. */
+    snow(on) {
+      [snowFrom, snowTo, snowedAt] = [snowNow(), on ? 1 : 0, performance.now()];
+      again();
+    },
+    /** Draws once more, for example after a film was wound while it stood still. */
+    wake: again,
+    /** Stands still while nobody sees it, and finds its picture again afterwards. */
+    rest(on) {
+      resting = on;
+      if (on) return;
+      tunedAt = performance.now();
       again();
     },
     /** full: moving signal; static: still lines; off: clean picture; standby: dark glass. */

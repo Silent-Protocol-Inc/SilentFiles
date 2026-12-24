@@ -324,11 +324,11 @@ addEventListener("input", ({ target }) => {
   const now = Math.round(((target.value - target.min) / (target.max - target.min || 1)) * 20);
   if (now === notch) return;
   notch = now;
-  play("turn");
+  play(target.closest(".knob") ? "detent" : "turn");
 });
 addEventListener("dragstart", () => play("grab"));
 addEventListener("dragend", ({ dataTransfer }) => play(dataTransfer.dropEffect === "none" ? "reject" : "drop"));
-addEventListener("keydown", (event) => event.key === "Escape" && !event.repeat && document.querySelector("dialog[open], :popover-open") && play("back"), true);
+addEventListener("keydown", (event) => event.key === "Escape" && !event.repeat && document.querySelector("dialog[open]:not(.cinema), :popover-open") && play("back"), true);
 
 /** Whether the hand moved, and not the page under a pointer that rests */
 const seenAt = [];

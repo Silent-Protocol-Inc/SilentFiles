@@ -399,6 +399,20 @@ const SOUNDS = {
       t.strike(0.752, "shell", 0.14, { size: 1.5, hard: 0.5 }); // The flap swings once more.
     },
   },
+  /** Given back: the latch lets go, the flap opens, the carriage pushes the tape out, and the flap falls when it is taken */
+  vhsEject: {
+    length: 0.9, peak: 0.34, takes: 2,
+    make(t) {
+      t.strike(0, "relay", 0.45, { size: 1.4 });
+      t.strike(0.012, "steel", 0.16, { size: 1.8, hard: 0.6 });
+      t.motor(0.02, 0.4, { speed: [10, 24], teeth: 13, level: 0.17, rough: 1.1, edge: 0.05 });
+      t.strike(0.1, "shell", 0.16, { size: 1.3, hard: 0.6 });
+      t.rub(0.15, 0.27, { from: 480, to: 1100, level: 0.36, grip: 44, peak: 0.6, width: 0.8 });
+      t.strike(0.43, "cartridge", 0.75, { size: 1.05 });
+      t.strike(0.79, "shell", 0.3, { size: 1.25, hard: 0.8 });
+      t.strike(0.825, "shell", 0.1, { size: 1.1, hard: 0.6 });
+    },
+  },
   /** While it flies to the screen: gears, the motor, the tape is drawn around the head, and the head goes in. */
   thread: {
     length: 0.86, peak: 0.24, takes: 1,
@@ -550,7 +564,7 @@ function reel({ speed, second, teeth, level, rough = 1, tone = 1, hiss = 0, flap
 /** Sounds that share a switch in the settings and a level under music. sound.js has both. */
 const FAMILIES = {
   controls: "over key confirm back on off tick detent turn pick open menu shut grab panel tune",
-  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn thread",
+  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread",
   transport: "walkey pause resume stop wind rewind change mute unmute spot",
   accessory: "charmIn charmSwing charm",
   work: "glide seat copyStart copyRun copyEnd moveStart moveRun moveEnd uploadStart uploadRun uploadEnd downloadStart downloadRun downloadEnd compressStart compressRun compressEnd extractStart extractRun extractEnd cancel",
