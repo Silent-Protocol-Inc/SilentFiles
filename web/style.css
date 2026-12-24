@@ -1300,7 +1300,7 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 [data-diving]::view-transition-old(root), [data-diving]::view-transition-new(root) { animation: none; mix-blend-mode: normal; transform-origin: 0 0; }
 [data-diving]::view-transition { background: #000; }
 /* One television for another: the old one leaves to the left, the rack moves to its new height, and the other set
-   is lifted up in front of it and put down */
+   comes in the same way once the path is clear, and is put down */
 [data-swap] :not(.case, .rack, .desk) { view-transition-name: none !important; }
 [data-swap] .case { view-transition-name: case; }
 [data-swap] .rack { view-transition-name: rack; }
@@ -1310,17 +1310,17 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 [data-swap]::view-transition-group(case) { z-index: 2; }
 [data-swap]::view-transition-group(rack) { animation-duration: 340ms; animation-delay: 120ms; animation-timing-function: var(--ease); animation-fill-mode: both; }
 [data-swap]::view-transition-old(case) { animation: set-off 280ms linear forwards; mix-blend-mode: normal; }
-[data-swap]::view-transition-new(case) { animation: set-up 480ms 160ms linear backwards; mix-blend-mode: normal; }
+[data-swap]::view-transition-new(case) { animation: set-in 430ms 240ms linear backwards; mix-blend-mode: normal; }
 /* The files give way, or follow. */
 [data-swap]::view-transition-group(desk) { animation-duration: 340ms; animation-delay: 160ms; animation-timing-function: var(--ease); animation-fill-mode: both; }
 [data-swap]::view-transition-old(*), [data-swap]::view-transition-new(*) { width: auto; height: auto; } /* Never stretched */
 /* Under a larger set the rack keeps its cassettes until that set hides them. */
-[data-swap="larger"]::view-transition-old(rack) { display: block; animation: held 300ms step-end forwards; mix-blend-mode: normal; }
-[data-swap="larger"]::view-transition-new(rack) { animation: awaited 300ms step-end backwards; }
+[data-swap="larger"]::view-transition-old(rack) { display: block; animation: held 480ms step-end forwards; mix-blend-mode: normal; }
+[data-swap="larger"]::view-transition-new(rack) { animation: awaited 110ms 370ms linear backwards; }
 @keyframes held { to { opacity: 0; } }
 @keyframes awaited { from { opacity: 0; } }
 @keyframes set-off { 0% { animation-timing-function: ease-out; } 22% { transform: translate(6px, -10px); animation-timing-function: cubic-bezier(.5, 0, .85, .5); } 100% { transform: translate(-130%, -4px) rotate(-3deg); } }
-@keyframes set-up { 0% { transform: translateY(100vh); animation-timing-function: var(--ease); } 76% { transform: translateY(-14px); animation-timing-function: cubic-bezier(.5, 0, .9, .6); } 100% { transform: none; } }
+@keyframes set-in { 0% { transform: translate(-130%, -4px) rotate(-3deg); animation-timing-function: cubic-bezier(.15, .5, .5, 1); } 78% { transform: translate(6px, -10px); animation-timing-function: cubic-bezier(.5, 0, .9, .6); } 100% { transform: none; } }
 ::view-transition-group(*) { animation-duration: 300ms; animation-timing-function: var(--ease); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 160ms; }
 ::view-transition-group(opened) { z-index: 2; }
