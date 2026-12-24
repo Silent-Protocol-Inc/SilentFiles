@@ -2,8 +2,8 @@
 
 ## Report a problem
 
-Please report it privately and not in a public issue: open the **Security** tab of this repository and choose **Report a
-vulnerability**. Say what you did, what happened and which version you used.
+Please report it privately and not in a public issue: write to security@tabletap.biz.id. Say what you did, what happened
+and which version you used.
 
 Fixes go into the latest version.
 

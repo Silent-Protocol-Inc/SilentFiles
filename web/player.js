@@ -3,7 +3,7 @@
 import { gone, h, icon, iconButton, iconKey, isCalm, key } from "./dom.js";
 import { opened } from "./rack.js";
 import { call, fileUrl, nameOf } from "./server.js";
-import { play } from "./sound.js";
+import { hushFor, play } from "./sound.js";
 import { createKeychain } from "./keychain.js";
 import { createWalkman } from "./walkman.js";
 
@@ -224,6 +224,7 @@ export const pauseAudio = () => player?.pause();
 const ASIDE = "translateX(calc(100% + 3rem))";
 function createPlayer() {
   const audio = new Audio();
+  hushFor(audio);
   const walkman = createWalkman();
   const name = h("strong");
   const controls = transport(audio, {
@@ -306,6 +307,7 @@ function createPlayer() {
 export function openCinema(paths, at, { download }) {
   return new Promise((resolve) => {
     const video = h("video", { playsinline: true, preload: "auto" });
+    hushFor(video);
     const title = h("h2", { id: "cinema" });
     const place = h("p");
     const controls = transport(video, {

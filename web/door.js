@@ -20,7 +20,9 @@ export function createDoor({ glass, cabinet, tube, known, enter }) {
   const show = async (picture, how = "show") => {
     const turn = ++asked;
     const ready = await picture;
-    if (turn === asked && node.isConnected) tube[how](ready);
+    if (turn !== asked || !node.isConnected) return;
+    if (how === "show" && turn > 1) play("channel");
+    tube[how](ready);
   };
 
   let out = false;

@@ -72,6 +72,7 @@ async function walk(name, part) {
   // Counts the sounds that are started
   await page.addInitScript(() => {
     window.sounds = 0;
+    window.loops = 0;
     const { start } = AudioScheduledSourceNode.prototype;
     AudioScheduledSourceNode.prototype.start = function (...when) {
       window.sounds++;
@@ -80,7 +81,13 @@ async function walk(name, part) {
     const buffer = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...when) {
       window.sounds++;
+      if (this.loop) window.loops++;
       return buffer.apply(this, when);
+    };
+    const { stop } = AudioScheduledSourceNode.prototype;
+    AudioScheduledSourceNode.prototype.stop = function (...when) {
+      if (this.loop) window.loops--;
+      return stop.apply(this, when);
     };
   });
   const sounds = () => page.evaluate(() => window.sounds);
@@ -91,11 +98,14 @@ async function walk(name, part) {
       await page.getByLabel("Password").fill("wrong password");
       await press("Sign in");
       await page.getByText("That password isn't right").waitFor();
+      await page.waitForFunction(() => window.loops === 1); // The static of the television
       await fits("sign-in");
       await page.getByLabel("Password").fill(password);
       await press("Sign in");
       if (options.viewport.width < 720) await page.locator(".home").click();
       await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
+      // It goes on wherever the television is. Phones have none among the files.
+      await page.waitForFunction((loops) => window.loops === loops, options.viewport.width < 720 ? 0 : 1);
 
       // Make a folder, go in, upload the same name twice
       await press("New");

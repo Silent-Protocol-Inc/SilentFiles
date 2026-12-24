@@ -32,6 +32,7 @@ const DEFAULTS = {
   motion: "system",
   sound: "normal",
   pointing: true,
+  static: true,
   hidden: true,
   remove: "ask",
   archive: "zip",
@@ -232,7 +233,7 @@ export function settingsSheet({ version, signOut }) {
       choices("signal", "Television picture", [["full", "Moving signal"], ["static", "Still lines"], ["off", "Clean"], ["standby", "Switched off"]]),
       choices("motion", "Animation", [["system", "Follow my device"], ["reduce", "Reduced"]]),
       choices("sound", "Sounds", [["off", "Off"], ["quiet", "Quiet"], ["normal", "Normal"], ["loud", "Loud"]]),
-      h("div", { class: "switches" }, toggle("pointing", "Tick while pointing at things")),
+      h("div", { class: "switches" }, toggle("static", "Static of the television"), toggle("pointing", "Tick while pointing at things")),
     ),
     h(
       "section",

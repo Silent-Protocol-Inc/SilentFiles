@@ -1,6 +1,6 @@
 // The sounds of the shop: cassettes on the rack, the motor of the tape deck, and every key and choice, like the menu of
 // a game. All of them are made here from noise and tones; there are no recordings.
-import { setting } from "./settings.js";
+import { onSettings, setting } from "./settings.js";
 
 const LEVELS = { off: 0, quiet: 0.25, normal: 0.6, loud: 1 };
 let context;
@@ -11,6 +11,7 @@ let hiss;
 function prepare() {
   if (context || !LEVELS[setting("sound")] || !window.AudioContext) return;
   context = new AudioContext({ latencyHint: "interactive" });
+  context.addEventListener("statechange", air);
   out = context.createGain();
   const limit = context.createDynamicsCompressor();
   out.connect(limit).connect(context.destination);
@@ -20,12 +21,12 @@ function prepare() {
 }
 (window.requestIdleCallback ?? setTimeout)(prepare);
 
-/** Browsers allow sound only after the first press on the page. */
+/** Browsers allow sound only after the first press on the page. Safari also has a state "interrupted" that needs waking. */
 function wake() {
   prepare();
-  if (context?.state === "suspended" && LEVELS[setting("sound")] && !document.hidden) context.resume().catch(() => {});
+  if (context && context.state !== "running" && LEVELS[setting("sound")] && !document.hidden) context.resume().catch(() => {});
 }
-for (const type of ["pointerdown", "pointerup", "keydown"]) addEventListener(type, wake, true);
+for (const type of ["pointerdown", "pointerup", "click", "keydown"]) addEventListener(type, wake, true);
 document.addEventListener("visibilitychange", () => (document.hidden ? context?.suspend() : context?.resume()));
 
 /** A gain that rises at once and dies away. */
@@ -192,12 +193,70 @@ const SOUNDS = {
     scrape(0, 0.014, 3000, 2200, 0.45);
     knock(0, 0.035, 260, 120, 0.35);
   },
+  /** Snow between two channels */
+  channel() {
+    scrape(0, 0.24, 6200, 2600, 0.09, 0.4);
+    knock(0.2, 0.03, 220, 110, 0.05);
+  },
   tune() {
     scrape(0.02, 0.16, 1200, 4200, 0.28, 0.5);
   },
 };
 
+/** What a tube gives off while it is on: the hum of the mains, and snow far behind the picture. */
+let loudness = 0;
+let snow;
+const playing = new Set();
+function air() {
+  const level = ready() && setting("static") && !["off", "standby"].includes(setting("signal")) && !playing.size ? loudness : 0;
+  if (!level && !snow) return;
+  const at = context.currentTime;
+  if (!level) {
+    snow.gain.gain.setTargetAtTime(0, at, 0.12);
+    for (const part of snow.parts) part.stop(at + 0.8);
+    snow = undefined;
+    return;
+  }
+  out.gain.value = LEVELS[setting("sound")];
+  if (!snow) {
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    gain.connect(out);
+    const source = context.createBufferSource();
+    source.buffer = hiss;
+    source.loop = true;
+    const high = context.createBiquadFilter();
+    high.type = "highpass";
+    high.frequency.value = 2400;
+    const far = context.createGain();
+    far.gain.value = 0.022;
+    source.connect(high).connect(far).connect(gain);
+    const hum = context.createOscillator();
+    hum.type = "triangle";
+    hum.frequency.value = 100;
+    const low = context.createGain();
+    low.gain.value = 0.03;
+    hum.connect(low).connect(gain);
+    snow = { gain, parts: [source, hum] };
+    for (const part of snow.parts) part.start(at);
+  }
+  snow.gain.gain.setTargetAtTime(level, at, 0.3);
+}
+
+/** Music and films play without the static. */
+export function hushFor(player) {
+  const listen = () => (player.paused ? playing.delete(player) : playing.add(player), air());
+  for (const type of ["play", "pause", "ended", "emptied"]) player.addEventListener(type, listen);
+}
+
+/** Static of the television, from 0 for none to 1. It waits for the first press, because browsers allow no sound before that. */
+export function television(level) {
+  loudness = level;
+  air();
+}
+
 const ready = () => LEVELS[setting("sound")] && context?.state === "running";
+onSettings(air);
 
 export function play(name) {
   if (!ready()) return;

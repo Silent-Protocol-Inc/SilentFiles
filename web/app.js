@@ -15,7 +15,7 @@ import { isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
 import {
   Problem, SERVERS, TRASH, announce, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, numbered, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, titleOf, urlOf,
 } from "./server.js";
-import "./sound.js";
+import { play, television } from "./sound.js";
 import { connect, serversSheet } from "./servers.js";
 import { createTube } from "./tube.js";
 import { createDoor, dive, switchOff } from "./door.js";
@@ -341,6 +341,8 @@ const label = h("strong");
 const facts = h("span");
 const counter = h("span", { class: "counter" });
 const glass = placeLink("", { class: "glass" }, screen);
+// The static follows the television: a little louder on the sign-in page, silent where the set is hidden.
+new ResizeObserver(() => television(!glass.offsetWidth ? 0 : app.querySelector(".door") ? 1 : 0.5)).observe(glass);
 /** The item on the screen, and the items around it that the two arrow keys step through. */
 let tuned;
 let shelf = [];
@@ -411,7 +413,9 @@ async function display(item, position) {
   if (!glass.offsetWidth) return; // Phones have no television.
   try {
     const picture = await programs.draw(item, { fileUrl, load });
-    if (displayed === item) tube.show(picture);
+    if (displayed !== item) return;
+    if (!["off", "standby"].includes(setting("signal"))) play("channel");
+    tube.show(picture);
   } catch (problem) {
     if (!(problem instanceof Problem)) throw problem;
   }

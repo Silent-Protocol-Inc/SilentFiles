@@ -74,5 +74,8 @@ an address then happens on your own computer.
 
 ## Sounds and motion
 
+The television hisses softly wherever it is in view, and stops for music and films. Settings can switch that off. Browsers allow sound only after the first press, so a
+page that has just opened is silent.
+
 Settings has the volume, a switch for the ticks while pointing, and a calm mode with less movement. SilentFiles also follows the
 system setting for reduced motion.
