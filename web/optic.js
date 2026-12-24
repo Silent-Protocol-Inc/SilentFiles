@@ -5,7 +5,7 @@ import { zoom } from "./cinema.js";
 import { fileUrl } from "./server.js";
 import { play } from "./sound.js";
 
-const TILT = 56; // Degrees. How far the slide lies back when it goes into the slot
+export const TILT = 56; // Degrees. How far the slide lies back when it goes into the slot
 const GLIDE = "cubic-bezier(.45, 0, .15, 1)";
 const SETTLE = "cubic-bezier(.12, .78, .2, 1)";
 // When each part begins, in milliseconds. They overlap, and the whole takes a second and a half.
@@ -21,6 +21,20 @@ export function createSlide({ path, label }) {
   if (film.complete) shape();
   return slide;
 }
+
+/** The same pose at every size: the vanishing point moves along. */
+export const lean = (size, angle, turn = 0) => `rotate(${turn}deg) perspective(${size * 4}px) rotateX(${angle}deg)`;
+export const pose = (size, x, y, scale, angle = 0, turn = 0) => `translate(${x - size / 2}px, ${y - size / 2}px) scale(${scale}) ${lean(size, angle, turn)}`;
+
+/** A thing as it lies over its file */
+export function over(from, size) {
+  const node = from?.querySelector?.(".type, .icon, img") ?? from;
+  const box = node?.isConnected && node.getBoundingClientRect();
+  if (!box?.width || box.bottom < 0 || box.top > innerHeight) return;
+  return { x: box.left + box.width / 2, y: box.top + box.height / 2, scale: Math.min(3, Math.max(0.2, Math.min(box.width, box.height) / size)) };
+}
+/** Something of `size` in a slot, from above it to deep inside */
+export const sunk = (size) => (part) => `translateY(${size * (0.17 + part * 0.66)}px) ${lean(size, TILT)}`;
 
 /** `view` is what the eye moves through, `device` stands in it, `gate` ends in the slot, and `dim` lies over the page. `lies()` tells whether the viewer lies on its side at the end. */
 export function createScene({ room, view, device, gate, dim, lies }) {
@@ -43,28 +57,12 @@ export function createScene({ room, view, device, gate, dim, lies }) {
     return zoom(from, to).map((scale) => `rotate(${lies() ? (90 * Math.log(scale / near)) / Math.log(1 / near) : 0}deg) scale(${scale})`);
   };
 
-  /** The same pose at every size: the vanishing point moves along. */
-  const lean = (size, angle, turn = 0) => `rotate(${turn}deg) perspective(${size * 4}px) rotateX(${angle}deg)`;
-  const pose = (size, x, y, scale, angle = 0, turn = 0) => `translate(${x - size / 2}px, ${y - size / 2}px) scale(${scale}) ${lean(size, angle, turn)}`;
-
-  /** The slide as it lies over its file */
-  function over(from, size) {
-    const node = from?.querySelector?.(".type, .icon, img") ?? from;
-    const box = node?.isConnected && node.getBoundingClientRect();
-    if (!box?.width || box.bottom < 0 || box.top > innerHeight) return;
-    return { x: box.left + box.width / 2, y: box.top + box.height / 2, scale: Math.min(3, Math.max(0.2, Math.min(box.width, box.height) / size)) };
-  }
   /** Where the slide stands on the slot, in front of the viewer on the bench */
   function mouth(size) {
     const box = gate.getBoundingClientRect();
     const scale = (box.width * 0.8) / size;
     return { x: box.left + box.width / 2, y: box.bottom - size * scale * 0.33, scale };
   }
-  /** The slide in the slot, from above it to deep inside */
-  const sunk = (part) => {
-    const size = gate.clientWidth * 0.8;
-    return `translateY(${size * (0.17 + part * 0.66)}px) ${lean(size, TILT)}`;
-  };
   const launch = (item) => {
     flyer = createSlide(item);
     room.append(flyer);
@@ -92,6 +90,7 @@ export function createScene({ room, view, device, gate, dim, lies }) {
     const size = launch(item);
     const start = over(from, size) ?? { x: innerWidth / 2, y: innerHeight + size, scale: 0.6 };
     const slot = mouth(size);
+    const inside = sunk(gate.clientWidth * 0.8);
     // Lifted off its row, held up to be seen, then set on the slot.
     const lifted = { x: start.x + size * 0.12, y: start.y - size * 0.1, scale: start.scale * 1.25 };
     const held = { x: start.x + (slot.x - start.x) * 0.45, y: Math.max(size * 0.6, Math.min(start.y, slot.y) - size * 0.35) };
@@ -108,7 +107,7 @@ export function createScene({ room, view, device, gate, dim, lies }) {
       { transform: pose(size, slot.x, slot.y, slot.scale, TILT), opacity: 1 },
     ], { duration: INSERT });
     then(INSERT, () => ((flyer.style.visibility = "hidden"), (within.style.visibility = "visible")));
-    move(within, { transform: [sunk(0), sunk(0.12), sunk(1.05), sunk(1)], offset: [0, 0.2, 0.88, 1], easing: ["ease-out", "cubic-bezier(.45, 0, .7, .9)", "ease-out"] }, { delay: INSERT, duration: SEATED - INSERT });
+    move(within, { transform: [inside(0), inside(0.12), inside(1.05), inside(1)], offset: [0, 0.2, 0.88, 1], easing: ["ease-out", "cubic-bezier(.45, 0, .7, .9)", "ease-out"] }, { delay: INSERT, duration: SEATED - INSERT });
     // Heavy: it comes in fast, brakes for long, and leans a little into the stop.
     move(device, [
       { transform: `${outside()} rotate(0deg)`, easing: SETTLE },
@@ -165,9 +164,10 @@ export function createScene({ room, view, device, gate, dim, lies }) {
       within.style.visibility = "visible";
       size = launch(item);
       const slot = mouth(size);
+      const inside = sunk(gate.clientWidth * 0.8);
       [begin, wait] = [pose(size, slot.x, slot.y, slot.scale, TILT), 190];
       hear(0, "slideEject");
-      move(within, { transform: [sunk(1), sunk(-0.04), sunk(0)], offset: [0, 0.7, 1], easing: ["cubic-bezier(.2, .8, .3, 1)", "ease-in-out"] }, { duration: wait });
+      move(within, { transform: [inside(1), inside(-0.04), inside(0)], offset: [0, 0.7, 1], easing: ["cubic-bezier(.2, .8, .3, 1)", "ease-in-out"] }, { duration: wait });
       flyer.style.visibility = "hidden";
       then(wait, () => ((within.style.visibility = "hidden"), (flyer.style.visibility = "visible")));
     }

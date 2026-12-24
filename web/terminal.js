@@ -2,6 +2,12 @@
 import { h, icon, isCalm } from "./dom.js";
 
 const lamp = h("span", { class: "contact", role: "status" });
+/** Both machines have one, and both say the same. */
+const lamps = [lamp];
+export function lampOf() {
+  lamps.push(h("span", { class: "contact" }));
+  return lamps.at(-1);
+}
 const parts = ["records", "picked", "bytes"].map((name) => h("span", { class: name }));
 const tally = h("p", { class: "tally" }, parts);
 /** The part of the machine that holds the tabs and the sheet. */
@@ -21,8 +27,10 @@ let reached;
 function connection(now) {
   if (now === reached) return;
   reached = now;
-  lamp.dataset.state = now ? "on" : "off";
-  write(lamp, now ? "Connected" : "No connection");
+  for (const one of lamps) {
+    one.dataset.state = now ? "on" : "off";
+    write(one, now ? "Connected" : "No connection");
+  }
 }
 
 /** Asks for a page that needs no session, so that looking does not keep anybody signed in. */
@@ -43,5 +51,5 @@ export function terminal(gauge) {
   document.addEventListener("visibilitychange", look);
   setInterval(look, 30000);
   const sign = h("div", { class: "nameplate" }, h("strong", {}, icon("mark"), "SilentFiles", h("span", {}, "Data archive")), h("small", {}, "Magnetic storage management system"), lamp);
-  return h("div", { class: "desk" }, sign, bay, h("div", { class: "counts" }, tally, gauge));
+  return h("div", { class: "berth" }, h("div", { class: "desk" }, sign, bay, h("div", { class: "counts" }, tally, gauge)));
 }

@@ -42,6 +42,7 @@ const OBJECTS = [
   ["player", "Cassette player and keychain"],
   ["rack", "Cassettes and rack"],
   ["slides", "Slide viewer"],
+  ["pc", "Computing terminal"],
   ["search", "File search"],
   ["work", "Copying, moving and other work"],
   ["alerts", "Results and warnings"],
@@ -79,6 +80,7 @@ const DEFAULTS = {
   spaces: false,
   live: true,
   markdown: true,
+  tree: true,
 };
 const EDITOR_SWITCHES = [
   ["wrap", "Wrap long lines"],
@@ -271,7 +273,7 @@ export function settingsSheet({ version, signOut }) {
     if (mine !== turn) return;
     dressEditor(preview);
     preview.replaceChildren();
-    openEditor({ parent: preview, text: SAMPLE, name: "sample.rs", settings: chosen, onChange() {}, onSave() {} });
+    openEditor({ parent: preview, text: SAMPLE, name: "sample.rs", settings: chosen });
   };
   const watch = () => (preview.isConnected || !turn ? drawPreview() : listeners.splice(listeners.indexOf(watch), 1));
   listeners.push(watch);

@@ -362,6 +362,76 @@ const SOUNDS = {
   autostop: { length: 0.36, peak: 0.32, takes: 2, make: (t) => (t.motor(0, 0.2, { speed: [24, 7], level: 0.09, edge: 0.03 }), t.strike(0.15, "spring", 0.22), clunk(t, 0.162, 1), t.strike(0.24, "cap", 0.18)) },
 
   // The video recorder. Large, heavy, slow.
+  // The computing terminal: rubber feet and a steel frame, a stepping motor behind a drive, thin plastic with a steel shutter.
+  diskOut: {
+    length: 0.3, peak: 0.17, takes: 3,
+    make(t) {
+      t.strike(0, "shell", 0.35, { size: 0.7, hard: 1.1 });
+      t.rub(0.006, 0.12, { from: 1500, to: 2500, level: 0.22, grip: 150, peak: 0.4 });
+      t.strike(0.15, "steel", 0.16, { size: 1.9, hard: 0.7 }); // The shutter rattles once.
+      t.strike(0.176, "shell", 0.12, { size: 0.65 });
+    },
+  },
+  archiveAway: {
+    length: 0.42, peak: 0.2, takes: 2,
+    make(t) {
+      t.strike(0, "case", 0.4, { size: 1.3, hard: 0.5 });
+      t.rub(0.01, 0.34, { from: 210, to: 520, level: 0.36, grip: 30, peak: 0.6, width: 0.8 });
+      t.strike(0.05, "steel", 0.08, { size: 1.2, hard: 0.5 });
+    },
+  },
+  archiveBack: {
+    length: 0.5, peak: 0.22, takes: 2,
+    make(t) {
+      t.rub(0, 0.33, { from: 480, to: 190, level: 0.32, grip: 30, peak: 0.25, width: 0.8 });
+      t.strike(0.33, "case", 0.7, { size: 1.35, hard: 0.5 });
+      t.strike(0.345, "steel", 0.1, { size: 1.1, hard: 0.5 });
+    },
+  },
+  pcIn: {
+    length: 0.6, peak: 0.25, takes: 2,
+    make(t) {
+      t.rub(0, 0.38, { from: 440, to: 170, level: 0.34, grip: 28, peak: 0.25, width: 0.8 });
+      t.strike(0.372, "case", 0.85, { size: 1.45, hard: 0.5 });
+      t.strike(0.384, "shell", 0.24, { size: 1.6, hard: 0.6 });
+      t.strike(0.45, "case", 0.22, { size: 1.3, hard: 0.4 });
+    },
+  },
+  diskIn: {
+    length: 0.42, peak: 0.36, takes: 3,
+    make(t) {
+      t.strike(0.018, "shell", 0.26, { size: 0.7, hard: 1 }); // The edge finds the slot.
+      t.rub(0.03, 0.14, { from: 1200, to: 700, level: 0.28, grip: 110, peak: 0.7 });
+      t.strike(0.12, "steel", 0.2, { size: 1.7 }); // The shutter is pushed open.
+      t.strike(0.188, "spring", 0.32, { size: 1.1 });
+      t.strike(0.2, "case", 0.75, { size: 0.85 }); // It drops onto the spindle.
+      t.strike(0.206, "steel", 0.4, { size: 1.15 });
+    },
+  },
+  screenOn: { length: 0.2, peak: 0.13, takes: 2, make: (t) => (t.strike(0, "relay", 0.6, { size: 1.1 }), t.mains(0.008, 0.18, { level: [0.16, 0], bright: 0.6 })) },
+  diskRead: { length: 0.46, peak: 0.15, takes: 4, make: (t) => heads(t, [0.03, 0.05, 0.085, 0.16, 0.18, 0.2, 0.3], 1) },
+  diskWrite: { length: 0.4, peak: 0.17, takes: 4, make: (t) => heads(t, [0.02, 0.075, 0.13, 0.185, 0.24], 1.2) },
+  diskSaved: { length: 0.16, peak: 0.2, takes: 3, make: (t) => (t.strike(0, "relay", 0.45, { size: 1.2 }), t.strike(0.05, "steel", 0.26, { size: 1.4, hard: 0.7 }), t.strike(0.053, "shell", 0.55, { size: 1.15 })) },
+  diskFailed: {
+    length: 0.42, peak: 0.22, takes: 2,
+    make(t) {
+      for (const at of [0, 0.1, 0.2]) t.strike(at, "relay", 0.5, { size: 1.7 }), t.rub(at + 0.004, 0.05, { from: 420, to: 300, level: 0.3, grip: 60 }); // The heads hit their stop three times.
+      t.strike(0.31, "case", 0.4, { size: 0.9, hard: 0.6 });
+    },
+  },
+  diskEject: {
+    length: 0.32, peak: 0.32, takes: 3,
+    make(t) {
+      t.strike(0, "cap", 0.4, { size: 1.3 });
+      t.strike(0.036, "spring", 0.6, { size: 1.05 });
+      t.strike(0.04, "steel", 0.42, { size: 1.2 });
+      t.rub(0.05, 0.13, { from: 700, to: 1500, level: 0.28, grip: 110, peak: 0.25 });
+      t.strike(0.17, "steel", 0.18, { size: 1.8 }); // The shutter snaps shut.
+    },
+  },
+  pcOut: { length: 0.42, peak: 0.16, takes: 2, make: (t) => (t.strike(0, "case", 0.35, { size: 1.4, hard: 0.5 }), t.rub(0.01, 0.34, { from: 190, to: 500, level: 0.34, grip: 28, peak: 0.6, width: 0.8 })) },
+  pcKey: { length: 0.11, peak: 0.24, takes: 5, make: (t) => (t.strike(0, "cap", 0.6, { size: 1.25 }), t.strike(0.012, "case", 0.22, { size: 0.7 }), t.strike(0.05, "cap", 0.14, { size: 1.1, hard: 0.7 })) },
+
   // The slide viewer: dry plastic, card and a small spring. Nothing here has a tube or a tape.
   slideOut: {
     length: 0.42, peak: 0.17, takes: 3,
@@ -653,6 +723,16 @@ function carriage(t, size) {
   t.strike(0.35, "case", 0.42, { size: 0.75 * size });
 }
 
+/** The spindle turns, and the heads of the drive go from track to track at `steps`. */
+function heads(t, steps, hard) {
+  t.motor(0, 0.36, { speed: [5, 5], teeth: 17, level: 0.045, rough: 1.4, edge: 0.05 });
+  for (const at of steps) {
+    const when = at + t.random() * 0.008;
+    t.strike(when, "relay", 0.3 * hard, { size: 1.5 + t.random() * 0.2 });
+    t.rub(when + 0.002, 0.016, { from: 900, to: 620, level: 0.2 * hard, grip: 90 });
+  }
+}
+
 /** Two reels under way. `second` turns at its own speed, `hiss` is tape on the head, `flap` a loose end that slaps by. */
 function reel({ speed, second, teeth, level, rough = 1, tone = 1, hiss = 0, flap = 0 }) {
   return {
@@ -669,7 +749,7 @@ function reel({ speed, second, teeth, level, rough = 1, tone = 1, hiss = 0, flap
 /** Sounds that step back equally far under music. sound.js knows how far. */
 const FAMILIES = {
   controls: "over key confirm back on off tick detent turn pick open menu shut grab panel tune awake letter wipe",
-  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread slideOut viewerIn slideIn lampOn lampOff slideNext slidePrevious slideEject viewerOut setAway setDown lookup scan found missing",
+  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread slideOut viewerIn slideIn lampOn lampOff slideNext slidePrevious slideEject viewerOut diskOut archiveAway archiveBack pcIn diskIn screenOn diskRead diskWrite diskSaved diskFailed diskEject pcOut pcKey setAway setDown lookup scan found missing",
   transport: "walkey pause resume stop wind rewind change mute unmute spot",
   accessory: "charmIn charmSwing charm",
   work: "glide seat copyStart copyRun copyEnd moveStart moveRun moveEnd uploadStart uploadRun uploadEnd downloadStart downloadRun downloadEnd compressStart compressRun compressEnd extractStart extractRun extractEnd cancel",
@@ -686,6 +766,7 @@ const OBJECTS = {
   recorder: "vhsOut vhsBack vhsIn vhsEject thread change",
   rack: "pull push slot take rackSeat",
   slides: "slideOut viewerIn slideIn lampOn lampOff slideNext slidePrevious slideEject viewerOut",
+  pc: "diskOut archiveAway archiveBack pcIn diskIn screenOn diskRead diskWrite diskSaved diskFailed diskEject pcOut pcKey",
   search: "lookup awake letter wipe scan found missing",
 };
 const objects = new Map(Object.entries(OBJECTS).flatMap(([object, all]) => all.split(" ").map((name) => [name, object])));

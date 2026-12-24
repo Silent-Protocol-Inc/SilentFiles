@@ -25,6 +25,7 @@ touched and no signal changes, there is silence.
 | Tape deck (work on files) | Two bays, a motor for each kind of work | Engages, runs, ends. |
 | Rack ("Opened lately" and pinned items) | Cassettes in slots, lighter and drier than the player | A cassette is pulled by the pointer, pressed, pinned, or passes while scrolling. The history itself changes in silence. |
 | Slide viewer | Dry plastic, card and film, a spring, a relay | The slide comes loose, the viewer brakes on its rubber feet, the slide locks, the lamp clicks on. No static: it has no tube. The move to the glass and through it is silent. |
+| Computing terminal | Rubber rollers, a steel frame, a floppy drive | The disk comes loose, the archive rolls away, the terminal brakes in its place, the disk drops onto its spindle, the glass lights up. The drive is heard only while a file is read or written. Going closer to the glass is silent. |
 | Files | Keycaps, light ticks | Buttons, selections, folders, drag and drop. |
 
 The sign-in scene is the same on phones and computers. Only the distances differ, so its sound is the same too. On phones there is no
@@ -66,6 +67,7 @@ Static is the voice of the set. It comes with a change of the picture, never wit
 | `player` | Cassette player and keychain |
 | `rack` | Cassettes and rack |
 | `slides` | Slide viewer |
+| `pc` | Computing terminal |
 | `search` | File search |
 | `work` | Copying, moving and other work |
 | `alerts` | Results and warnings |

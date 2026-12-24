@@ -10,11 +10,11 @@ const ofObject = (volume) => (volume > 50 ? 1 + (volume - 50) / 90 : volume / 50
 /** What is left of each family while music or a film plays. A key pressed stays clear. */
 const UNDER = { controls: 0.6, hardware: 0.35, transport: 0.6, accessory: 0.3, work: 0.35, alerts: 0.6, static: 0.35, ambience: 0.25 };
 /** Played in the settings when the volume of an object was changed */
-const SAMPLES = { sound: "load", controls: "key", tv: "channel", recorder: "vhsEject", player: "roll", rack: "take", slides: "slideIn", search: "found", work: "copyEnd", alerts: "restore" };
+const SAMPLES = { sound: "load", controls: "key", tv: "channel", recorder: "vhsEject", player: "roll", rack: "take", slides: "slideIn", pc: "diskIn", search: "found", work: "copyEnd", alerts: "restore" };
 const MOST = 8; // Sounds at the same time
 const FAINT = new Set(["over", "turn", "slot", "pick", "channel", "pull", "push", "charmSwing", "micro", "letter"]); // Left out first when it gets crowded
 /** The same sound again within this many seconds is left out. */
-const PAUSES = { error: 0.4, turn: 0.045, glitch: 0.6, pull: 0.07, push: 0.07, spot: 0.15, letter: 0.03, awake: 0.3, scan: 0.5, found: 0.4, missing: 0.4 };
+const PAUSES = { error: 0.4, diskFailed: 0.4, diskWrite: 0.3, diskRead: 0.3, turn: 0.045, glitch: 0.6, pull: 0.07, push: 0.07, spot: 0.15, letter: 0.03, awake: 0.3, scan: 0.5, found: 0.4, missing: 0.4 };
 
 let context;
 let out;

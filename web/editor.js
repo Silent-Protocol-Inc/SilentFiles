@@ -1,19 +1,22 @@
 // The code editor. Built into dist/editor.js by `deno task build`.
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, redo, selectAll, toggleComment, undo } from "@codemirror/commands";
 import {
   HighlightStyle,
   LanguageDescription,
   bracketMatching,
+  ensureSyntaxTree,
+  foldAll,
   foldGutter,
   foldKeymap,
   indentOnInput,
   indentUnit,
   syntaxHighlighting,
+  unfoldAll,
 } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
-import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { EditorState } from "@codemirror/state";
+import { findNext, findPrevious, gotoLine, highlightSelectionMatches, openSearchPanel, searchKeymap } from "@codemirror/search";
+import { Compartment, EditorState } from "@codemirror/state";
 import {
   EditorView,
   drawSelection,
@@ -58,12 +61,31 @@ const colors = HighlightStyle.define([
   { tag: tags.emphasis, fontStyle: "italic" },
 ]);
 
-/** `line` is where it opens. Returns a function that gives the current text, with the line endings the file came with. */
-export async function openEditor({ parent, text, name, settings, line, onChange, onSave }) {
-  const language = await LanguageDescription.matchFilename(languages, name)?.load();
+/** Text to read and write in, without the marks that help with code. */
+const words = EditorView.theme({
+  ".cm-scroller": { fontFamily: "var(--body)", lineHeight: "1.7" },
+  ".cm-content": { maxWidth: "74ch", margin: "0 auto", padding: "1.25rem 1rem 40vh" },
+  ".cm-line": { padding: "0 .25rem" },
+});
+/** How it looks and whether it can be changed. Both can change while a document is open. */
+const look = new Compartment();
+const lock = new Compartment();
+const looks = (settings, plain, numberOf) => [
+  settings.numbers ? [lineNumbers(numberOf && { formatNumber: numberOf }), foldGutter()] : [],
+  settings.wrap ? EditorView.lineWrapping : [],
+  (settings.activeLine && !plain) || settings.found ? [highlightActiveLine(), highlightActiveLineGutter()] : [],
+  plain ? words : [],
+];
+const locks = (locked) => [EditorState.readOnly.of(locked), EditorView.editable.of(true)];
+
+/**
+ * The state of one document. `plain` is text without code, `locked` can only be read, `numberOf` names the lines.
+ * `calls` are onChange(state), onMove(state) and onSave().
+ */
+export async function createDocument({ text, name, settings, plain = false, locked = false, numberOf }, { onChange, onMove, onSave }) {
+  const language = plain ? undefined : await LanguageDescription.matchFilename(languages, name)?.load();
   const windowsEndings = text.includes("\r\n") && !/(^|[^\r])\n/.test(text);
-  // Reading the text for its colors and drawing it are each quick. In one go they would hold up a press.
-  const state = EditorState.create({
+  return EditorState.create({
     doc: text,
     extensions: [
       EditorState.lineSeparator.of(windowsEndings ? "\r\n" : "\n"),
@@ -77,29 +99,92 @@ export async function openEditor({ parent, text, name, settings, line, onChange,
       indentOnInput(),
       EditorState.tabSize.of(Number(settings.indent)),
       indentUnit.of(settings.tabs ? "\t" : " ".repeat(Number(settings.indent))),
-      settings.numbers ? [lineNumbers(), foldGutter()] : [],
-      settings.activeLine ? [highlightActiveLine(), highlightActiveLineGutter()] : [],
-      settings.brackets ? bracketMatching() : [],
-      settings.closeBrackets ? closeBrackets() : [],
-      settings.suggest ? autocompletion() : [],
+      settings.brackets && !plain ? bracketMatching() : [],
+      settings.closeBrackets && !plain ? closeBrackets() : [],
+      settings.suggest && !plain ? autocompletion() : [],
       settings.spaces ? highlightWhitespace() : [],
-      settings.wrap ? EditorView.lineWrapping : [],
       settings.syntax ? syntaxHighlighting(colors) : [],
+      look.of(looks(settings, plain, numberOf)),
+      lock.of(locks(locked)),
       theme,
       EditorView.contentAttributes.of({ "aria-label": `Contents of ${name}` }),
-      EditorView.updateListener.of((update) => update.docChanged && onChange()),
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged) onChange?.(update.state);
+        else if (update.selectionSet) onMove?.(update.state);
+      }),
       language ?? [],
     ],
   });
-  await new Promise((done) => setTimeout(done));
-  const view = new EditorView({ parent, state });
-  // The first picture is drawn with guessed line heights. It stays hidden for the one frame until they are measured.
-  view.dom.style.visibility = "hidden";
-  view.requestMeasure({ read() {}, write: () => (view.dom.style.visibility = "") });
-  if (line) {
-    const { from } = view.state.doc.line(Math.min(line, view.state.doc.lines));
+}
+
+const COMMANDS = { undo, redo, selectAll, toggleComment, find: openSearchPanel, findNext, findPrevious, line: gotoLine, fold: foldAll, unfold: unfoldAll };
+
+/** The one editor on the page. It shows one document after the other. */
+export function createEditor(parent) {
+  let view;
+  const center = (line) => {
+    const { from } = view.state.doc.line(Math.min(Math.max(1, line), view.state.doc.lines));
     view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
-    view.focus();
-  }
-  return () => view.state.sliceDoc();
+  };
+  return {
+    /** `scroll` is where it was left, `line` where it opens. */
+    show(state, { scroll, line } = {}) {
+      if (view) view.setState(state);
+      else view = new EditorView({ parent, state });
+      // The first picture is drawn with guessed line heights. It stays hidden for the one frame until they are measured.
+      view.dom.style.visibility = "hidden";
+      const seen = view;
+      view.requestMeasure({ read() {}, write: () => (seen.dom.style.visibility = "") });
+      if (scroll) view.dispatch({ effects: scroll });
+      if (line) center(line);
+    },
+    leave: () => ({ state: view.state, scroll: view.scrollSnapshot() }),
+    get state() {
+      return view.state;
+    },
+    center,
+    run: (name) => (view.focus(), COMMANDS[name](view)),
+    change: (changes) => view.dispatch({ changes, userEvent: "input" }),
+    dress: (settings, plain, numberOf) => view.dispatch({ effects: look.reconfigure(looks(settings, plain, numberOf)) }),
+    lock: (locked) => view.dispatch({ effects: lock.reconfigure(locks(locked)) }),
+    focus: () => view.focus(),
+    /** The place on the page has another size. */
+    measure: () => view?.requestMeasure(),
+  };
+}
+
+/** The current text, with the line endings the file came with */
+export const textOf = (state) => state.sliceDoc();
+
+/** The line of the first mistake in the syntax, where the language knows any */
+export function mistake(state) {
+  let line;
+  ensureSyntaxTree(state, state.doc.length, 200)?.iterate({
+    enter(node) {
+      if (line === undefined && node.type.isError) line = state.doc.lineAt(node.from).number;
+      return line === undefined;
+    },
+  });
+  return line;
+}
+
+/** JSON with one value on each line. Numbers and texts stay letter for letter as they are. */
+export function tidyJson(text, unit) {
+  const parts = text.match(/"(?:\\.|[^"\\])*"|[{}[\],:]|[^\s{}[\],:"]+/g) ?? [];
+  let out = "";
+  let deep = 0;
+  const line = () => `\n${unit.repeat(deep)}`;
+  parts.forEach((part, i) => {
+    if (part === "}" || part === "]") out += parts[--deep, i - 1] === { "}": "{", "]": "[" }[part] ? part : line() + part;
+    else if (part === ",") out += part + line();
+    else if (part === ":") out += ": ";
+    else out += part;
+    if (part === "{" || part === "[") deep++, (out += parts[i + 1] === "}" || parts[i + 1] === "]" ? "" : line());
+  });
+  return `${out}\n`;
+}
+
+/** A small editor for the settings page */
+export async function openEditor({ parent, text, name, settings }) {
+  createEditor(parent).show(await createDocument({ text, name, settings }, { onSave() {} }));
 }

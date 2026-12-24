@@ -114,16 +114,16 @@ label { font-weight: 600; }
 .icon { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 6px; background: none; }
 
 /* The room */
-#app { height: 100dvh; }
+#app { height: 100dvh; overflow: clip; }
 #app:not([data-pane])[data-desk] { display: grid; grid-template-columns: clamp(23.5rem, 31vw, 29rem) minmax(0, 1fr); gap: clamp(1rem, 2.4vw, 2.5rem); padding: clamp(1rem, 2vw, 2rem); padding-bottom: 0; }
 /* The machine with the files: the shell of the television, a display above and one below, and a dark bay for the tabs and the sheet */
-.desk {
+:is(.desk, .pc) {
   position: relative; display: flex; flex-direction: column; gap: .5rem; min-width: 0; min-height: 0; margin-bottom: 1.375rem; padding: .625rem .875rem .75rem; border-radius: var(--round, 18px); color: var(--on-case);
   background: linear-gradient(90deg, rgb(255 255 255 / .22), transparent 2% 97%, rgb(0 0 0 / .16)), linear-gradient(168deg, rgb(255 255 255 / .3), transparent 34% 72%, rgb(0 0 0 / .12)), var(--shell, linear-gradient(transparent 0 0)), var(--case);
   box-shadow: inset 0 0 0 2px rgb(0 0 0 / .5), inset 0 4px 0 rgb(255 255 255 / .35), 0 7px 0 var(--case-low), 0 9px 0 2px #000, 0 26px 26px -12px rgb(0 0 0 / .55);
 }
-.desk::before { content: ""; position: absolute; inset: .375rem; border: .9375rem solid transparent; border-image: var(--screws) 64 / .9375rem; pointer-events: none; }
-:root[data-model="walnut"] .desk { --round: 12px; } :root[data-model="studio"] .desk { --round: 8px; } :root[data-model="space"] .desk { --round: 24px; }
+:is(.desk, .pc)::before { content: ""; position: absolute; inset: .375rem; border: .9375rem solid transparent; border-image: var(--screws) 64 / .9375rem; pointer-events: none; }
+:root[data-model="walnut"] :is(.desk, .pc) { --round: 12px; } :root[data-model="studio"] :is(.desk, .pc) { --round: 8px; } :root[data-model="space"] :is(.desk, .pc) { --round: 24px; }
 .nameplate, .counts { display: flex; align-items: center; gap: 1rem; min-height: 1.875rem; margin-inline: .625rem; padding: .125rem .75rem; border-radius: 5px; background: repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / .22) 2px 3px), #0c1510; color: #c3edaa; box-shadow: inset 0 3px 0 #000, 0 1px 0 rgb(255 255 255 / .35); font: 500 .8125rem/1.5 var(--mono); white-space: nowrap; }
 .nameplate { container-type: inline-size; }
 .nameplate strong { display: flex; align-items: center; gap: .5rem; font-weight: 500; text-transform: uppercase; letter-spacing: .04em; }
@@ -134,7 +134,7 @@ label { font-weight: 600; }
 .contact::after { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: #b7ef5b; box-shadow: 0 0 6px #b7ef5b; }
 .contact[data-state="off"] { color: #ff9b94; }
 .contact[data-state="off"]::after { border-radius: 1px; background: #ff6a60; box-shadow: 0 0 6px #ff6a60; }
-@media (max-height: 56rem) { .desk { gap: .375rem; padding-block: .5rem .625rem; } .drawer .above { margin-top: -.25rem; } .drawer .sheet > header { padding: .25rem 0 .5rem; } .drawer h1 { font-size: 2.125rem; } }
+@media (max-height: 56rem) { :is(.desk, .pc) { gap: .375rem; padding-block: .5rem .625rem; } .drawer .above { margin-top: -.25rem; } .drawer .sheet > header { padding: .25rem 0 .5rem; } .drawer h1 { font-size: 2.125rem; } }
 @media (max-height: 42rem) { .nameplate { display: none; } }
 @media (max-width: 22rem) { .finder { grid-template-columns: auto minmax(0, 1fr) 3rem; column-gap: .5rem; padding-inline: .75rem; } .finder[data-state="ready"]:not(:focus-within) .echo i { display: none; } }
 /* Where the screen has no room for the rack, the storage is shown here */
@@ -190,18 +190,18 @@ label { font-weight: 600; }
 .case :is(a, button):focus-visible { outline-color: var(--on-case); }
 
 /* The models. A model dresses the television, its rack and the room of a film; the classic one follows the theme. */
-:root[data-model="walnut"] :is(.case, .rack, .theatre, .finder, .desk), .model[data-model="walnut"] {
+:root[data-model="walnut"] :is(.case, .rack, .theatre, .finder, .desk, .pc), .model[data-model="walnut"] {
   --screws: url(screws-brass.svg); --case: #74431f; --case-low: #331a0a; --on-case: #fff3df; --shell: url(walnut.svg); --corners: 12px 12px 10px 10px; --trim: inset 0 0 0 5px #c9a24b, inset 0 0 0 6px #4d3510, inset 0 0 0 7px rgb(255 226 150 / .35);
 }
-:root[data-model="studio"] :is(.case, .rack, .theatre, .finder, .desk), .model[data-model="studio"] {
+:root[data-model="studio"] :is(.case, .rack, .theatre, .finder, .desk, .pc), .model[data-model="studio"] {
   --case: #3f444b; --case-low: #15171a; --on-case: #f5f2e9; --corners: 8px; --trim: inset 0 0 0 4px #2a2e34, inset 0 0 0 5px rgb(255 255 255 / .14);
   --shell: repeating-linear-gradient(90deg, rgb(255 255 255 / .035) 0 1px, transparent 1px 3px, rgb(0 0 0 / .09) 3px 4px, transparent 4px 7px);
 }
-:root[data-model="space"] :is(.case, .rack, .theatre, .finder, .desk), .model[data-model="space"] {
+:root[data-model="space"] :is(.case, .rack, .theatre, .finder, .desk, .pc), .model[data-model="space"] {
   --case: #f3b53a; --case-low: #96610c; --on-case: #101114; --corners: 52px 52px 44px 44px; --trim: inset 0 -14px 22px -8px rgb(120 60 0 / .45), inset 0 10px 14px -4px rgb(255 255 255 / .6);
   --shell: radial-gradient(ellipse 60% 9% at 42% 2.5%, rgb(255 255 255 / .75), transparent);
 }
-:root[data-model="clear"] :is(.case, .rack, .theatre, .finder, .desk), .model[data-model="clear"] {
+:root[data-model="clear"] :is(.case, .rack, .theatre, .finder, .desk, .pc), .model[data-model="clear"] {
   --case: #2f5661; --case-low: #17323a; --on-case: #ffffff; --trim: inset 0 0 0 6px rgb(190 240 255 / .16), inset 0 0 26px rgb(170 235 255 / .3);
   --shell: linear-gradient(rgb(38 92 108 / .5), rgb(20 60 74 / .62)), url(board.svg);
 }
@@ -626,7 +626,6 @@ tr:is([data-tuned], [data-chosen]) :focus-visible { outline-color: var(--on-pick
 
 /* A file */
 .file { flex: 1; min-height: 0; }
-.file.text { margin: 0 calc(-1 * clamp(1rem, 2.4vw, 2rem)); background: var(--sheet); color: var(--text); }
 .file img, .file video { display: block; max-width: 100%; max-height: 100%; margin: auto; border-radius: 4px; }
 
 /* On top */
@@ -1138,17 +1137,213 @@ dialog code { overflow-wrap: anywhere; }
 .ledge { position: relative; height: 4rem; background: linear-gradient(#23272c, #3b4149 1.125rem, #000 0 1.25rem, #c3c7cb 0 1.375rem, #8a9098 0 3.5rem, #50555d 0 3.875rem, #000 0); box-shadow: 0 30px 40px -10px rgb(0 0 0 / .5); }
 .card { position: absolute; left: 50%; top: 1.5rem; translate: -50% 0; max-width: calc(100% - 2.5rem); overflow: hidden; padding: .1875rem 1.5rem .25rem; border: 3px solid #8a9098; border-color: #e2e5e8 #8a9098 #50555d; border-radius: 3px; background: #f5f2e9; color: #101114; box-shadow: 0 0 0 1px #000; font: 700 1rem/1.2 var(--display); letter-spacing: .02em; text-overflow: ellipsis; white-space: nowrap; }
 
+/* The computing terminal. It stands where the archive stood, in the same shell. */
+.berth { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; }
+.berth > * { grid-area: 1 / 1; }
+[data-away] { visibility: hidden; }
+.pc .fascia { grid-template-columns: minmax(0, 1fr) auto auto; gap: .5rem 1rem; margin-inline: .625rem; }
+.pc .fascia > .readout { grid-column: auto; grid-template-columns: minmax(0, 1fr) auto !important; align-items: baseline; gap: 0 1rem; min-height: 3.5rem; padding: .375rem .875rem .4375rem !important; }
+.pc h1 { overflow: hidden; font: 700 1.5rem/1.25 var(--display); letter-spacing: 0; text-overflow: ellipsis; white-space: nowrap; }
+.pc .readout .facts { grid-column: 1 / -1; overflow: hidden; margin: 0; color: #8fb39a; font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+.pc .readout .counter { grid-area: auto; }
+[data-state="failed"] > .fascia .counter { color: #ffb3a8; }
+[data-state="modified"] > .fascia .counter { color: #ffd98a; }
+/* The drive: a slit with a flap, the size printed under it, a lamp that is on while a file is read or written */
+.drive { position: relative; width: 9.5rem; padding-top: .625rem; color: var(--on-case); font: 600 .75rem/1.3 var(--display); letter-spacing: .06em; text-align: center; }
+.drive .slit { position: relative; height: .8125rem; }
+.drive .slit::before { content: ""; position: absolute; left: 50%; bottom: -.4375rem; width: 2.75rem; height: .5rem; translate: -50% 0; border-radius: 0 0 6px 6px; background: linear-gradient(#0b0c0e, #2b3037); }
+.drive .slit b { position: absolute; inset: 3px 5px auto; height: 4px; border-radius: 2px; background: linear-gradient(#2b3037, #0f1113); }
+.drive > span { display: block; padding-top: .3125rem; }
+.drive .gate { bottom: auto; top: calc(.625rem + .4375rem); translate: 0 -100%; }
+.gate .disk { position: absolute; bottom: 0; left: 10%; width: 80%; visibility: hidden; }
+.pc .keys { gap: .5rem; }
+.pc .key.primary .face { background: linear-gradient(rgb(255 255 255 / .4), transparent 40%, rgb(0 0 0 / .12)), var(--control); color: var(--on-control); }
+.pc .key.primary:disabled .face { border-color: #000; background: linear-gradient(rgb(255 255 255 / .05), transparent 45%), #23272d; color: #aab0b7; box-shadow: none; }
+.pc .save { min-width: 6rem; }
+.pc .tool .face { padding-inline: .75rem; }
+.pc .window { flex: 1; padding: .875rem .875rem 1.125rem; }
+.pc .window::before { display: none; }
+/* The glass is flat and dark in every theme. Its own colors reach everything on it; an editor theme changes only the paper. */
+.vdu {
+  color-scheme: dark; --bg: #0c0f11; --sheet: #14181b; --text: #eef0e6; --muted: #a4adaa; --line: #2c3337; --field: #7b8584; --hover: #1f262a; --select: #35421e; --danger: #ff8f86; --focus: #87dde9;
+  --code-keyword: var(--control); --code-string: #e8c37a; --code-value: #cfb0ea; --code-name: #8cc7e8;
+  position: relative; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); height: 100%; overflow: hidden; border-radius: 6px; background: var(--bg); color: var(--text); box-shadow: 0 0 0 2px #000, 0 0 0 5px #15171a, 0 5px 0 1px rgb(255 255 255 / .13);
+}
+.vdu > .pane-glass { z-index: 2; background: linear-gradient(112deg, rgb(255 255 255 / .05), rgb(255 255 255 / .02) 16%, transparent 16.2%); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .8), inset 2px 2px 0 rgb(214 232 240 / .2), inset -1px -1px 0 1px rgb(214 232 240 / .07), inset 0 0 14px 1px rgb(0 0 0 / .45); }
+.shade { position: absolute; z-index: 3; inset: 0; background: #07090a; opacity: 0; pointer-events: none; }
+.menubar, .pc .row, .docs { display: flex; align-items: center; min-width: 0; border-bottom: 1px solid var(--line); }
+.menubar { gap: .125rem; padding: 0 .375rem; }
+.menubar > i { flex: 1; }
+.menubar button, .views button, .notice button { min-height: 2.25rem; padding: 0 .75rem; border: 0; border-radius: 4px; background: none; color: var(--text); font-weight: 600; font-size: .9375rem; }
+.menubar .icon { display: inline-grid; padding: 0; width: 2.25rem; height: 2.25rem; }
+.menubar .save-here { display: none; }
+.vdu :focus-visible { outline-offset: -3px; }
+.work { display: flex; min-width: 0; min-height: 0; position: relative; }
+.column { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tree { display: none; flex: none; width: 13.5rem; overflow-y: auto; padding: .5rem .375rem 1rem; border-right: 1px solid var(--line); }
+[data-tree] .tree { display: block; }
+.tree h2 { overflow: hidden; padding: .25rem .5rem .5rem; font-size: 1.125rem; text-overflow: ellipsis; white-space: nowrap; }
+.tree ul { margin: 0; padding: 0; list-style: none; }
+.tree a { display: flex; align-items: center; gap: .5rem; min-height: 2rem; padding: 0 .5rem; border-radius: 4px; color: var(--muted); font-size: .9375rem; text-decoration: none; }
+.tree a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree svg { width: 1.125rem; height: 1.125rem; }
+.tree [aria-current] { background: var(--select); color: var(--text); }
+.docs { gap: 1px; overflow-x: auto; padding: 0; scrollbar-width: none; background: #090b0d; }
+.docs[data-count="1"], .docs[data-count="0"] { display: none; }
+.doc { flex: none; display: flex; align-items: center; max-width: 15rem; color: var(--muted); }
+.doc > button:first-child { display: flex; align-items: center; gap: .5rem; min-width: 0; min-height: 2.5rem; padding: 0 .125rem 0 .75rem; border: 0; background: none; font-size: .9375rem; }
+.doc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc .type { width: 1.125rem; height: 1.125rem; }
+.doc .icon { width: 2.25rem; height: 2.25rem; }
+.doc .icon svg { width: .875rem; height: .875rem; }
+.doc[data-open] { background: var(--sheet); color: var(--text); box-shadow: inset 0 2px 0 var(--control); }
+/* Not saved yet: a dot in place of the cross, until somebody points at it */
+.doc[data-changed] span::after { content: " *"; color: #ffd98a; }
+.pc .row { flex: none; justify-content: space-between; gap: .5rem; padding: 0 .5rem 0 .25rem; }
+.path { display: flex; align-items: center; min-width: 0; }
+.path .above { margin: 0; }
+.path .above a { min-height: 2.25rem; font-size: .875rem; }
+.path .icon { flex: none; width: 2.25rem; height: 2.25rem; color: var(--muted); }
+.views { flex: none; display: flex; align-items: center; gap: .125rem; padding: .1875rem 0; }
+.views button { min-height: 2rem; color: var(--muted); font-size: .875rem; white-space: nowrap; }
+.views [aria-pressed="true"] { background: var(--select); color: var(--text); }
+.views input { width: 11rem; min-height: 2rem !important; padding: 0 .625rem !important; border-width: 1px !important; background: #090b0d !important; font-size: .875rem !important; }
+.notice { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .375rem .75rem; background: #4a1f1b; color: #ffe3de; }
+.notice p { overflow-wrap: anywhere; min-width: 0; }
+.notice button { flex: none; border: 1px solid #ffb3a8; color: #ffe3de; }
+.paper { flex: 1; display: flex; min-width: 0; min-height: 0; background: var(--sheet); color: var(--text); }
+.letters, .beside { flex: 1 1 0; min-width: 0; min-height: 0; }
+.letters > .cm-editor { height: 100%; }
+.paper:is([data-view="formatted"], [data-view="table"], [data-view="none"]) .letters, .paper:is([data-view="text"], [data-view="none"]) .beside { display: none; }
+[data-view="beside"] .beside { border-left: 1px solid var(--line); }
+.paper[aria-busy="true"] { background: linear-gradient(var(--line) 0 0) 1.5rem 1.5rem / 60% 1rem no-repeat, linear-gradient(var(--line) 0 0) 1.5rem 3.75rem / 42% 1rem no-repeat, linear-gradient(var(--line) 0 0) 1.5rem 6rem / 30% 1rem no-repeat, var(--sheet); }
+/* A table of values */
+.grid { height: 100%; overflow: auto; overscroll-behavior: contain; font-size: var(--editor-size, .875rem); }
+.grid table { width: auto; table-layout: auto; border-collapse: separate; border-spacing: 0; }
+.grid :is(th, td) { min-width: 6rem; max-width: 24rem; height: 2.125rem; padding: 0 .75rem; overflow: hidden; border: solid var(--line); border-width: 0 1px 1px 0; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.grid thead th { position: sticky; z-index: 1; top: 0; background: var(--hover); }
+.grid tr > :first-child { position: sticky; left: 0; min-width: 0; width: 3rem; background: var(--hover); color: var(--muted); font-weight: 500; text-align: right; }
+.grid thead tr > :first-child { z-index: 2; }
+.grid [data-at]:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
+.grid [data-at]:has(input) { padding: 0; }
+.grid td input, .grid th input { min-height: 2.125rem !important; border: 0 !important; border-radius: 0 !important; background: var(--bg) !important; font-size: inherit; }
+.grid > .key { margin: 1rem; }
+.statusline { display: flex; align-items: center; gap: 0 1.25rem; overflow: hidden; min-height: 1.75rem; padding: 0 .75rem; border-top: 1px solid var(--line); background: #090b0d; color: var(--muted); font: 500 .75rem/1.5 var(--mono); white-space: nowrap; }
+.statusline .check { padding: .125rem .5rem; border: 0; border-radius: 3px; background: #4a1f1b; color: #ffe3de; font: inherit; }
+.statusline .check:disabled { padding-inline: 0; background: none; color: #b7e08a; cursor: default; }
+.statusline .place { margin-left: auto; }
+.statusline :empty { display: none; }
+.condition::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .5rem; border-radius: 50%; background: #b7ef5b; }
+[data-state="modified"] .condition::before { border-radius: 1px; background: #ffc14d; }
+[data-state="failed"] .condition::before { border-radius: 1px; background: #ff6a60; rotate: 45deg; }
+:is([data-state="writing"], [data-state="reading"]) .condition::before { background: none; box-shadow: inset 0 0 0 2px #ffc14d; }
+.chin { display: flex; align-items: center; gap: 1rem; margin-inline: 1.5rem; font: 400 .875rem/1 "Archivo Black", sans-serif; }
+.chin .vent { height: 1rem; }
+/* The disk */
+.flight { position: fixed; z-index: 60; inset: 0; overflow: clip; pointer-events: none; }
+.disk { position: relative; container-type: inline-size; aspect-ratio: 18 / 19; background: url(disk.svg) center / 100% 100% no-repeat; }
+.disk > i { position: absolute; top: 40.2%; left: 11%; right: 11%; height: 6.5%; border-radius: 2px 2px 0 0; box-shadow: inset 0 -1px 0 rgb(0 0 0 / .25); }
+.disk .type { position: absolute; top: 49%; left: 14%; width: 15%; height: auto; }
+.disk span { position: absolute; top: 49.5%; left: 32%; right: 14%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: #1d1a15; font: 600 7.5cqw/8.4cqw var(--mono); overflow-wrap: anywhere; }
+.flight > .disk { position: absolute; top: 0; left: 0; width: min(11rem, 40vw, 34vh); filter: drop-shadow(0 12px 10px rgb(0 0 0 / .5)); }
+[data-split] .pane { overflow-x: clip; }
+@media (min-width: 45.01rem) { .pc .fascia > .readout { grid-column: 1 / 2 !important; } }
+/* Wide: the rest of the equipment is out of sight. */
+@media (min-width: 45.01rem) {
+  #app[data-wide]:not([data-pane])[data-desk] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  #app[data-wide]:not([data-pane]) > .station { display: none; }
+}
+/* Clear: only the text, without the machine and without its glass */
+[data-clean] .pc { position: static; }
+[data-clean] .pc::before { display: none; }
+[data-clean] .vdu { position: fixed; z-index: 50; inset: 0; height: 100dvh; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border-radius: 0; box-shadow: none; }
+[data-clean] .vdu > .pane-glass { display: none; }
+[data-clean] .menubar .save-here { display: block; background: var(--control); color: var(--on-control); }
+[data-clean] .menubar .save-here:disabled { background: none; color: var(--muted); }
+[data-clean] .save { display: none; }
+[data-tight] .tree { position: absolute; z-index: 3; inset: 0 auto 0 0; width: min(17rem, 85%); background: var(--bg); box-shadow: 12px 0 20px rgb(0 0 0 / .5); }
+[data-tight] .statusline :is(.code, .format), :is([data-mode="words"], [data-mode="markdown"]) [data-tight] .place { display: none; }
+[data-tight] .statusline .amount { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+[data-tight] .statusline .place + .amount:not(:empty) { margin-left: 0; }
+:is([data-mode="words"], [data-mode="markdown"]) [data-tight] .place + .amount:not(:empty) { margin-left: auto; }
+@media (max-width: 80rem), (max-height: 50rem) { .pc .chin { display: none; } }
+@media (max-height: 56rem) { .pc .fascia > .readout { min-height: 3rem; padding-block: .125rem .25rem !important; } .pc h1 { font-size: 1.25rem; } .pc .window { padding: .625rem .625rem .875rem; } }
+@media (max-width: 68rem) { .pc .tool { min-width: 3rem; } .pc .tool .face span { display: none; } .drive { width: 7.5rem; } }
+:is([data-pane], [data-split]) .pc .fascia { margin-inline: 0; }
+:is([data-pane], [data-split]) .pc :is(.drive, .chin) { display: none; }
+:is([data-pane], [data-split]) .pc .tool .face span { display: none; }
+:is([data-pane], [data-split]) .pc .window { padding: .375rem .375rem .625rem; }
+@media (max-width: 45rem) {
+  .pc { gap: .375rem; padding: .5rem .5rem .625rem; border-radius: 0; margin: 0; box-shadow: inset 0 0 0 1px #000; }
+  .pc::before, .pc > .nameplate { display: none; }
+  .pc .fascia { grid-template-columns: minmax(0, 1fr) auto; gap: .375rem .5rem; margin: 0; }
+  .pc .fascia > .readout { grid-column: 1 / -1 !important; min-height: 0; padding-block: .125rem .25rem !important; }
+  .pc .drive { width: 6.5rem; }
+  .pc .window { padding: .25rem .25rem .5rem; border-radius: 8px; }
+  .pc .keys { justify-self: end; }
+  .menubar { overflow-x: auto; scrollbar-width: none; }
+  .menubar button { min-height: 2.75rem; padding: 0 .625rem; }
+  .menubar .icon { flex: none; width: 2.75rem; height: 2.75rem; }
+  .doc > button:first-child, .path .above a, .views button, .tree a { min-height: 2.75rem; }
+  .pc .row { flex-wrap: wrap; }
+  .views { max-width: 100%; overflow-x: auto; }
+  .views input { width: 9rem; min-height: 2.5rem !important; font-size: 1rem !important; }
+  .path .icon, .doc .icon { height: 2.75rem; width: 2.75rem; }
+}
+@media (hover: hover) {
+  :is(.menubar, .views) button:not(:disabled):hover, .tree a:hover, .doc:not([data-open]):hover { background-color: var(--hover); color: var(--text); }
+}
+/* The full screen key stays in reach when the menus do not fit. */
+.menubar > .icon:last-child { position: sticky; right: 0; background: var(--bg); }
+@media (max-width: 22.5rem) {
+  .pc .drive { width: 4.5rem; }
+  .pc .save { min-width: 0; }
+  .menubar { padding: 0; }
+  .menubar button:not(.icon) { padding: 0 .4375rem; font-size: .875rem; }
+}
+/* A phone on its side: the text gets the height, everything that is said twice goes. */
+@media (max-height: 30rem) {
+  .pc { gap: .25rem; padding-block: .375rem .5rem; }
+  .pc > .nameplate, .pc .path, .pc .drive > span, .pc .readout .facts, .pc .statusline { display: none; }
+  .pc .fascia > .readout { min-height: 0; }
+  .pc .drive { padding-top: .25rem; }
+  .pc .drive .gate { top: .6875rem; }
+  .pc .window { padding: .25rem .375rem .5rem; }
+  .pc .row:not(:has(.views > *)) { display: none; }
+  .pc .key .face { min-height: 2.25rem; }
+}
+/* Its size changes: the machine keeps its left edge in the hand and is pulled along it; the television goes and comes on its side. */
+[data-sight] *, [data-sight] .station { view-transition-name: none !important; }
+:is([data-sight="wide"], [data-sight="beside"]) .station { view-transition-name: station !important; }
+:is([data-sight="wide"], [data-sight="beside"]) .pc { view-transition-name: pc !important; }
+[data-sight]::view-transition-group(*) { animation: none; }
+[data-sight]::view-transition-old(*), [data-sight]::view-transition-new(*) { width: auto; height: auto; animation: none; mix-blend-mode: normal; }
+[data-sight="wide"]::view-transition-old(root), [data-sight="beside"]::view-transition-old(root), [data-sight="wide"]::view-transition-old(pc) { display: none; }
+[data-sight="wide"]::view-transition-old(station) { animation: aside 420ms cubic-bezier(.5, 0, .2, 1) forwards; }
+[data-sight="wide"]::view-transition-new(pc) { animation: along 420ms cubic-bezier(.5, 0, .2, 1) backwards; }
+[data-sight="beside"]::view-transition-new(station) { animation: aside 420ms cubic-bezier(.3, 0, .2, 1) backwards reverse; }
+[data-sight="beside"]::view-transition-new(pc) { animation: awaited 1ms 420ms step-end backwards; }
+[data-sight="beside"]::view-transition-old(pc) { transform: translateX(calc(-1 * var(--along))); animation: along 420ms cubic-bezier(.3, 0, .2, 1) forwards reverse; }
+[data-sight="near"]::view-transition-group(root), [data-sight="far"]::view-transition-group(root) { overflow: clip; }
+[data-sight="near"]::view-transition-old(root) { z-index: 1; transform-origin: 0 0; animation: nearer 460ms cubic-bezier(.5, 0, .2, 1) forwards, vanish 140ms 320ms linear forwards; }
+[data-sight="far"]::view-transition-old(root) { z-index: 1; animation: vanish 140ms linear forwards; }
+[data-sight="far"]::view-transition-new(root) { transform-origin: 0 0; animation: nearer 420ms cubic-bezier(.3, 0, .2, 1) backwards reverse; }
+@keyframes aside { to { transform: translateX(-120%); } }
+@keyframes along { from { transform: translateX(var(--along)); } }
+@keyframes nearer { to { transform: var(--near); } }
+@keyframes vanish { to { opacity: 0; } }
+
 /* Panes */
 .panes { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; }
 .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.pane .desk { flex: 1; }
+.pane .berth { flex: 1; }
 .pane iframe { flex: 1; width: 100%; min-height: 0; border: 0; border-radius: 8px 8px 0 0; background: var(--bg); }
 .pane iframe.page { background: #fff; color-scheme: light; }
 .pane-bar, .divider, .home { display: none; }
-[data-pane] .desk { height: 100%; }
+[data-pane] .berth { height: 100%; }
 /* Side by side every machine is smaller, and one name is enough */
-:is([data-pane], [data-split]) .desk { gap: .25rem; margin: 0; padding: .375rem; border-radius: 10px; box-shadow: inset 0 0 0 2px rgb(0 0 0 / .5), inset 0 3px 0 rgb(255 255 255 / .3); }
-:is([data-pane], [data-split]) .desk::before, :is([data-pane], [data-split]) .nameplate { display: none; }
+:is([data-pane], [data-split]) :is(.desk, .pc) { gap: .25rem; margin: 0; padding: .375rem; border-radius: 10px; box-shadow: inset 0 0 0 2px rgb(0 0 0 / .5), inset 0 3px 0 rgb(255 255 255 / .3); }
+:is([data-pane], [data-split]) :is(.desk, .pc)::before, :is([data-pane], [data-split]) .nameplate { display: none; }
 :is([data-pane], [data-split]) .counts { min-height: 1.5rem; margin-inline: 0; }
 [data-split] .pane-bar { display: flex; align-items: center; gap: .125rem; min-height: 2.75rem; border-top: 4px solid var(--line); }
 [data-split] .pane[data-active] > .pane-bar { border-color: var(--control); }
@@ -1210,7 +1405,7 @@ dialog code { overflow-wrap: anywhere; }
   .station { width: 100%; }
   #app:not([data-pane])[data-desk] .case { display: grid; grid-template-columns: clamp(8rem, 40%, 15rem) minmax(0, 1fr); align-items: center; gap: .75rem; margin-bottom: 1.125rem; padding: .625rem; border-radius: 20px 20px 14px 14px; }
   #app:not([data-pane])[data-desk] .case::before, #app:not([data-pane])[data-desk] .case::after { bottom: -17px; height: 8px; }
-  .desk ~ *, .station .front { margin-top: 0; }
+  .station .front { margin-top: 0; }
   .station .vcr :is(.keys, .knob), .deck .brand { display: none; }
   .station .vcr { padding: .375rem .5rem; }
   #app[data-file] .station .vcr { display: none; }
@@ -1220,7 +1415,6 @@ dialog code { overflow-wrap: anywhere; }
   /* An open file needs the room more than the television does */
   #app[data-file] .glass { display: none; }
   #app[data-file] .case { grid-template-columns: minmax(0, 1fr) !important; }
-  .file.text { margin-inline: -1rem; }
 }
 @media (max-width: 45rem) {
   .deck { gap: .375rem; }
@@ -1275,7 +1469,7 @@ dialog code { overflow-wrap: anywhere; }
   #app[data-desk] .readout strong { min-height: 0; font-size: 1.125rem; }
   #app[data-desk] .readout span { min-height: 0; }
   #app[data-desk] .readout .counter { grid-area: auto; font-size: .8125rem; }
-  .desk ~ *, .deck .split-key, .deck .leave, #app:not([data-file]) .deck .turn { display: none; }
+  .deck .split-key, .deck .leave, #app:not([data-file]) .deck .turn { display: none; }
   .deck .home { display: inline-flex; }
   /* On a phone the files get all the room: of the machine only the bay is left. */
   #app:is(:not([data-pane]), [data-phone]) .desk { gap: 0; margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -1368,6 +1562,19 @@ dialog code { overflow-wrap: anywhere; }
   #app[data-file]:not([data-pane], [data-split])[data-desk] :is(.vcr, .rack) { display: none; }
 }
 @media (max-height: 30rem) and (min-width: 45.01rem) { #app:not([data-pane])[data-desk] { overflow-y: auto; } }
+/* A phone on its side: display and keys share one row, so the files and the text get the height. */
+@media (max-height: 30rem) and (min-width: 45.01rem) and (max-width: 62rem) {
+  #app:not([data-pane], [data-split])[data-desk] {
+    .glass, .vcr, .brand { display: none; }
+    .case { padding: .375rem .5rem .5rem; }
+    .front { display: flex; align-items: center; gap: .5rem; margin: 0; }
+    .readout { flex: 1; min-width: 0; min-height: 0; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; padding: .25rem .75rem .375rem; }
+    .readout :is(strong, span) { min-height: 0; }
+    .readout strong { font-size: 1.125rem; }
+    .readout .counter { grid-area: auto; font-size: .8125rem; }
+    .station .deck { display: flex; flex: none; width: auto; margin: 0; }
+  }
+}
 @media (hover: hover) {
   .key:not(:disabled):hover .face { background-image: linear-gradient(color-mix(in srgb, currentColor 9%, transparent) 0 0); }
   .key.primary:not(:disabled):hover .face { background-image: linear-gradient(rgb(255 255 255 / .28) 0 0); }
@@ -1447,10 +1654,10 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 [data-diving]::view-transition { background: #000; }
 /* One television for another: the old one leaves to the left, the rack moves to its new height, and the other set
    comes in the same way once the path is clear, and is put down */
-[data-swap] :not(.case, .rack, .desk) { view-transition-name: none !important; }
+[data-swap] :not(.case, .rack, .berth) { view-transition-name: none !important; }
 [data-swap] .case { view-transition-name: case; }
 [data-swap] .rack { view-transition-name: rack; }
-[data-swap] .desk { view-transition-name: desk; }
+[data-swap] .berth { view-transition-name: desk; }
 [data-swap]::view-transition-old(root), [data-swap]::view-transition-old(rack), [data-swap]::view-transition-old(desk) { display: none; }
 [data-swap]::view-transition-new(root), [data-swap]::view-transition-new(rack), [data-swap]::view-transition-new(desk), [data-swap]::view-transition-group(case) { animation: none; mix-blend-mode: normal; }
 [data-swap]::view-transition-group(case) { z-index: 2; }
@@ -1488,10 +1695,8 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 .tiles .name small { -webkit-line-clamp: 1; }
 
 /* Formatted Markdown */
-.prose { display: none; height: 100%; overflow: auto; overscroll-behavior: contain; padding: clamp(1rem, 3vw, 2.25rem) clamp(1rem, 4vw, 3rem) 6rem; }
+.prose { height: 100%; overflow: auto; overscroll-behavior: contain; padding: clamp(1rem, 3vw, 2.25rem) clamp(1rem, 4vw, 3rem) 6rem; }
 .prose:focus-visible { outline-offset: -3px; }
-.file[data-reading] > .prose { display: block; }
-.file[data-reading] > .cm-editor { display: none !important; } /* The editor sets its own display the same way. */
 .prose > * > * { max-width: 72ch; }
 .prose > * > :is(pre, .wide) { max-width: 60rem; }
 .prose :is(p, ul, ol, blockquote, pre, .wide, hr) { margin: 0 0 1.125rem; }

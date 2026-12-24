@@ -8,15 +8,16 @@ import { cloneInto, create as createRepository, gitKey, gitSheet, gitUrl } from 
 import { COLORS, allTags, labelOf, labelPanel, loadLabels, marks } from "./labels.js";
 import * as tabs from "./tabs.js";
 import * as panes from "./panes.js";
+import * as pc from "./pc.js";
 import { openCinema, prepare } from "./cinema.js";
 import { pauseAudio, playAudio, stopAudio } from "./player.js";
 import * as programs from "./programs.js";
 import { setKey } from "./set.js";
-import { choose, dressEditor, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
+import { choose, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
 import { gauge, isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
 import { bay, tell, terminal } from "./terminal.js";
 import {
-  Problem, SERVERS, TRASH, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, putNew, titleOf, urlOf,
+  Problem, SERVERS, TRASH, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, titleOf, urlOf,
 } from "./server.js";
 import { arriving, letShow } from "./shelve.js";
 import { burst, play, searching, television } from "./sound.js";
@@ -37,9 +38,12 @@ const EDITABLE = 2_000_000; // bytes
 const app = document.getElementById("app");
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const dates = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const days = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 /** What is on screen. A new object for every sheet, so late answers can tell that they are late. */
-let here = { path: "", dirty: false };
+let here = { path: "" };
+/** The archive as it was when the computing terminal took its place: what it showed, its items and its address */
+let behind;
 /** The search result that was pressed. Its file opens at the line that was found. */
 let jump;
 /** The page around this one, when this one is a pane of a split screen. */
@@ -59,6 +63,7 @@ if (shell) {
 function furnish() {
   if (app.querySelector(".desk")) return;
   const desk = terminal(shell ? undefined : gauge);
+  desk.append(pc.node);
   app.replaceChildren(...(shell ? [desk] : [station(), panes.furnish(desk)]));
   furnished(true);
 }
@@ -94,38 +99,43 @@ function setSelecting(on) {
   else here.selection?.pick([]);
 }
 
-async function go(path) {
-  if (!(await mayLeave())) return;
+/** `from` is what was pressed: the disk with the file comes from there. */
+async function go(path, from) {
+  if (!(await mayOpen(path))) return;
   history.pushState(null, "", urlOf(path));
   const depth = (path) => (path ? path.split("/").length : 0);
-  show(path, depth(path) < depth(here.path) ? "out" : "in");
+  return show(path, depth(path) < depth(here.path) ? "out" : "in", from);
 }
 
-async function show(path, direction) {
-  const came = here.path;
-  const now = (here = { path, dirty: false });
-  if (came !== path) setSelecting(false);
+async function show(path, direction, from) {
+  if (pc.isOpen() && behind.here.path === path && !behind.here.page) return uncover();
+  const before = here;
+  const now = (here = { path });
+  if (before.path !== path) setSelecting(false);
   const seen = listings.has(path);
   furnish();
   named(titleOf(path));
-  const slow = setTimeout(() => here === now && setSheet(path, waiting(path)), 100);
+  const known = shelf.find((item) => item.path === path && isReadable(path, item));
+  const slow = setTimeout(() => here === now && !known && !pc.isOpen() && setSheet(path, waiting(path)), 100);
   try {
-    const [listing] = await Promise.all([load(path), getLabels()]);
+    const [listing] = await Promise.all([known ?? load(path), getLabels()]);
+    if (isReadable(path, listing)) {
+      // Most files are here at once, so what turns out to be no text never gets as far as the terminal.
+      const reading = pc.has(path) ? undefined : pc.read(path);
+      const found = await Promise.race([reading, new Promise((done) => setTimeout(done, 90))]);
+      clearTimeout(slow);
+      if (here !== now) return reading?.catch(() => {});
+      if (found !== null) return await write({ ...listing, label: nameOf(path), path }, reading, before, from);
+    }
     clearTimeout(slow);
     if (here !== now) return;
-    const back = listing.dir && came.startsWith(path ? `${path}/` : "") && came !== path ? came : undefined;
+    const back = listing.dir && before.path.startsWith(path ? `${path}/` : "") && before.path !== path ? before.path : undefined;
     await setSheet(path, listing.dir ? folderSheet(path, listing.entries, back) : fileSheet(path, listing), direction, back);
     if (here !== now) return;
     const row = back && rowOf(back);
     if (row) row.querySelector("a").focus({ focusVisible: false });
     else app.querySelector("h1").focus({ preventScroll: true });
-    if (seen && listing.dir) {
-      const fresh = await load(path, { again: true });
-      const changed = JSON.stringify(fresh) !== JSON.stringify(listing);
-      if (here === now && changed && !app.querySelector("tr:has(input:checked), .search:is(:focus, :not(:placeholder-shown))")) {
-        setSheet(path, folderSheet(path, fresh.entries));
-      } else if (!changed) now.list = listings.get(path);
-    }
+    if (seen && listing.dir) await freshen(now, listing);
   } catch (problem) {
     if (!(problem instanceof Problem)) throw problem;
     if (here === now && problem.status !== 401) setSheet(path, problemSheet(path, problem));
@@ -134,16 +144,109 @@ async function show(path, direction) {
   }
 }
 
+/** Asks for the folder again and shows what changed, unless that would disturb the owner. */
+async function freshen(now, listing) {
+  const fresh = await load(now.path, { again: true });
+  const changed = JSON.stringify(fresh) !== JSON.stringify(listing);
+  if (here === now && changed && fresh.dir && !app.querySelector("tr:has(input:checked), .search:is(:focus, :not(:placeholder-shown))")) {
+    setSheet(now.path, folderSheet(now.path, fresh.entries));
+  } else if (!changed) now.list = listings.get(now.path);
+}
+
+// The computing terminal
+
+const isReadable = (path, entry) => !entry.dir && entry.size <= EDITABLE && !["image", "video", "audio", "pdf", "archive"].includes(kindOf(path));
+
+/** Opens a text in the terminal, which takes the place of the archive. The archive stays in the page as it is. */
+async function write(item, reading, before, from) {
+  const line = jump?.path === item.path ? jump.hit.line : undefined;
+  jump = undefined;
+  let still = false;
+  if (!pc.isOpen()) {
+    if (before.file || !before.sheet?.isConnected) {
+      // Opened by its address: the folder of the file stands behind it.
+      const now = here;
+      const folder = parentOf(item.path);
+      const { entries } = await load(folder).catch(() => ({ entries: [] }));
+      if (here !== now) return;
+      still = true;
+      before = here = { path: folder };
+      await setSheet(folder, folderSheet(folder, entries));
+      if (here !== before) return;
+    }
+    behind = { here: before, shelf, address: before.address ?? urlOf(before.path) };
+  }
+  app.toggleAttribute("data-file", true);
+  await pc.open(item, reading, { from, line, still });
+}
+
+/** What stands for a file in the archive */
+const homeOf = (path) => rowOf(path)?.querySelector("a");
+
+/** The terminal goes, and the archive comes back as it was left. */
+async function uncover() {
+  const { here: was, shelf: items, address } = behind;
+  if (location.pathname !== address) history.pushState(null, "", address);
+  const last = here.path;
+  [here, shelf] = [was, items];
+  app.toggleAttribute("data-file", false);
+  named(was.page ? PAGES[was.page].title : titleOf(was.path));
+  const gone = pc.leave(homeOf);
+  (homeOf(last) ?? app.querySelector("h1")).focus({ preventScroll: true, focusVisible: false });
+  await gone;
+  if (here !== was || was.page) return;
+  await freshen(was, await was.list).catch((problem) => {
+    if (!(problem instanceof Problem)) throw problem;
+  });
+}
+const eject = async () => (await mayLeave()) && uncover();
+
+/** Another text joins the open ones in the terminal. For anything else the terminal has to go. */
+async function mayOpen(path) {
+  if (!pc.isDirty()) return true;
+  const entry = await load(path).catch(() => ({ dir: true }));
+  return isReadable(path, entry) || mayLeave();
+}
+const mayLeave = () => pc.mayClose();
+
+pc.connect({
+  eject,
+  go,
+  isReadable,
+  crumbs,
+  describe: (item) => `${size(item.size)}, changed ${days.format(item.modified)}`,
+  download: (item) => download([item]),
+  menu: (anchor, item) => itemMenu(anchor, [item]),
+  settings: () => goPage("settings"),
+  places: markdownPlaces,
+  isRoomy: () => (shell || panes).isRoomy(),
+  openLive: (path, onclose) => (shell || panes).openLive(window, path, onclose),
+  /** A file from the list beside the text */
+  openAny(item, link) {
+    if (isPicture(item)) look(item.path, link);
+    else if (isAudio(item.path)) listen(item.path);
+    else if (isVideo(item)) watch(item.path, link);
+    else go(item.path, link);
+  },
+  /** Another document is on the display. */
+  turned(path, item) {
+    here = { path, file: true };
+    if (location.pathname !== urlOf(path)) history.pushState(null, "", urlOf(path));
+    named(titleOf(path));
+    if (!inTrash(path)) opened(path);
+    tuneFile(item);
+  },
+});
+
 function refresh() {
   listings.clear();
+  if (pc.isOpen()) return;
   return here.page ? showPage(here.page) : show(here.path);
 }
 
-/** The live preview that belongs to the open file. */
-let shown;
-
 /** Puts a new sheet on the desk. The name that was pressed travels to where it is needed next. */
 async function setSheet(path, children, direction, back) {
+  if (pc.isOpen()) direction = undefined; // The machines change places, and the sheet is already in the one that comes.
   if (!direction && [children].flat().some((node) => node.matches?.(".rows")) && app.querySelector(".sheet .rows")) {
     // The list was built in this turn. Placing it is as much work again, so the browser may draw in between.
     const now = here;
@@ -151,13 +254,12 @@ async function setSheet(path, children, direction, back) {
     if (here !== now) return;
   }
   const draw = () => {
-    if (here.live !== shown) shown?.close();
-    shown = here.live;
     const old = app.querySelector(".sheet");
     const sheet = h("main", { class: "sheet", "data-of": here.page ? "page" : path }, crumbs(path), children);
     const place = () => {
       bay.replaceChildren(tabs.tabStrip({ go: visit, add: addMenu }), sheet);
       here.list = listings.get(path);
+      here.sheet = sheet;
       if (!sheet.querySelector(".rows")) tell(here.file ? "1 record open" : sheet.querySelector("h1")?.textContent);
     };
     if (!direction && !here.page && old?.dataset.of === path && old.querySelector(".rows, .fresh") && sheet.querySelector(".fresh")) {
@@ -169,6 +271,7 @@ async function setSheet(path, children, direction, back) {
     // One movement at a time: when the whole sheet slides in, its rows stand still.
     if (direction) sheet.querySelector(".fresh")?.classList.remove("fresh");
     app.toggleAttribute("data-file", Boolean(here.file));
+    if (pc.isOpen()) (behind = undefined), pc.leave(homeOf);
   };
   if (!direction || !canTransition()) return draw();
   const from = direction === "in" ? rowOf(path)?.querySelector("a span") : app.querySelector("h1");
@@ -184,13 +287,6 @@ async function setSheet(path, children, direction, back) {
 }
 
 const rowOf = (path) => app.querySelector(`tr[data-path="${CSS.escape(path)}"]`);
-
-async function mayLeave() {
-  if (!here.dirty) return true;
-  const leave = await ask({ title: "Leave without saving?", text: "Your changes to this file will be lost.", action: "Leave" });
-  if (leave) here.dirty = false;
-  return leave;
-}
 
 document.addEventListener("click", (event) => {
   const row = event.target.closest(".rows tr[data-path]");
@@ -208,7 +304,7 @@ document.addEventListener("click", (event) => {
   else if (isPicture(shelf.find((item) => item.path === link.dataset.path)) || (link.matches(".tape") && isPicture(link.dataset))) look(link.dataset.path, link);
   else if (isAudio(link.dataset.path) && !link.closest(".above")) listen(link.dataset.path);
   else if (isVideo(shelf.find((item) => item.path === link.dataset.path))) watch(link.dataset.path, link);
-  else go(link.dataset.path);
+  else go(link.dataset.path, link);
 });
 for (const type of ["pointerover", "pointerdown", "focusin"]) {
   document.addEventListener(type, (event) => {
@@ -301,7 +397,7 @@ async function goPage(name, address = `/${name}`) {
 async function showPage(name, direction) {
   const { title, draw } = PAGES[name];
   const path = pageOfAddress()?.path ?? "";
-  const now = (here = { path: here.path, dirty: false, page: name });
+  const now = (here = { path: here.path, page: name, address: location.pathname });
   let sheet;
   try {
     // Any page can be opened directly, so each checks the session.
@@ -327,14 +423,14 @@ async function showPage(name, direction) {
 
 addEventListener("popstate", async () => {
   const wanted = location.pathname;
-  if (here.dirty) {
+  if (pc.isDirty() && !(pc.has(pathOfPage()) && !pageOfAddress())) {
     history.pushState(null, "", urlOf(here.path));
     if (!(await mayLeave())) return;
     history.pushState(null, "", wanted);
   }
   open("out");
 });
-addEventListener("beforeunload", (event) => (here.dirty || isUploading() || panes.isDirty()) && event.preventDefault());
+addEventListener("beforeunload", (event) => (pc.isDirty() || isUploading() || panes.isDirty()) && event.preventDefault());
 addEventListener("keydown", (event) => {
   if (event.key !== "/" || event.target.closest("input, dialog, [contenteditable]")) return;
   const search = app.querySelector(".search");
@@ -528,6 +624,7 @@ const count = (items) => (items === 1 ? "1 item" : `${items.toLocaleString()} it
 
 /** In a folder the arrow keys change the preview; in an open file they turn to the next file. */
 function step(by) {
+  if (pc.isOpen()) return pc.step(by);
   const items = here.file ? shelf.filter((item) => !item.dir) : shelf;
   if (!items.length || here.page) {
     facts.textContent = "No items here to turn to";
@@ -556,7 +653,7 @@ function neighbour(row, direction) {
 }
 
 async function turnTo(path) {
-  if (!(await mayLeave())) return;
+  if (!(await mayOpen(path))) return;
   history.replaceState(null, "", urlOf(path));
   show(path);
 }
@@ -1092,12 +1189,8 @@ function fileSheet(path, entry) {
   if (!inTrash(path)) opened(path);
   tuneFile(item);
   const about = h("p", { class: "facts" });
-  const describe = (bytes, modified) => (about.textContent = `${size(bytes)}, changed ${dates.format(modified)}`);
-  describe(entry.size, entry.modified);
-  const save = key("Save", () => {}, { class: "primary", hidden: true, disabled: true });
+  about.textContent = `${size(entry.size)}, changed ${dates.format(entry.modified)}`;
   const note = (text, ...more) => {
-    save.hidden = true;
-    body.classList.remove("text");
     body.replaceChildren(h("div", { class: "note" }, h("p", {}, text), more));
   };
   if (kind === "image") body.append(h("button", { type: "button", class: "picture", "aria-label": `Zoom ${entry.name}`, onclick: () => look(path) }, h("img", { src: fileUrl(path), alt: "" })));
@@ -1109,17 +1202,7 @@ function fileSheet(path, entry) {
   else if (kind === "pdf")
     note("PDF files open in their own tab.", h("a", { class: "key primary", href: fileUrl(path), target: "_blank", rel: "noopener" }, face("Open PDF")));
   else if (kind === "archive") note("This is an archive.", key("Extract here", () => extract(item), { class: "primary" }));
-  else if (entry.size > EDITABLE) note("This file can't be shown here. Download it to open it.");
-  else {
-    // Everything has its place before the text arrives, so nothing jumps when it does.
-    save.hidden = false;
-    body.classList.add("text");
-    body.append(h("div", { class: "waiting", role: "status" }, h("span", {}, "Opening"), h("i"), h("i"), h("i")));
-    edit(path, body, save, describe).then(
-      (shown) => shown || note("This file can't be shown here. Download it to open it."),
-      (problem) => note(problem.message),
-    );
-  }
+  else note("This file can't be shown here. Download it to open it.");
   return [
     h(
       "header",
@@ -1128,7 +1211,6 @@ function fileSheet(path, entry) {
       h(
         "div",
         { class: "actions" },
-        save,
         actionKeys([item]),
       ),
     ),
@@ -1179,104 +1261,6 @@ function markdownPlaces(path) {
       return target ? fileUrl(target) : undefined;
     },
   };
-}
-
-/** Opens the editor in `body`. Returns false when the file is not text. */
-async function edit(path, body, saveButton, onsaved) {
-  const now = here;
-  const line = jump?.path === path ? jump.hit.line : undefined;
-  jump = undefined;
-  const [response, { openEditor, formatted }] = await Promise.all([call("GET", fileUrl(path)), import("./editor.js")]);
-  let opened = response.headers.get("ETag");
-  let saved;
-  try {
-    saved = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await response.arrayBuffer());
-  } catch {
-    return false;
-  }
-  if (saved.includes("\0")) return false;
-
-  let saving = false;
-  const changed = () => {
-    now.live?.update(text());
-    now.dirty = text() !== saved;
-    saveButton.disabled = saving || !now.dirty;
-    saveButton.firstChild.textContent = saving ? "Saving" : now.dirty ? "Save" : "Saved";
-  };
-  async function save() {
-    if (saving || !now.dirty) return;
-    const body = text();
-    saving = true;
-    changed();
-    try {
-      const response = await call("PUT", fileUrl(path), { body, headers: { "If-Match": opened } });
-      opened = response.headers.get("ETag");
-      saved = body;
-      onsaved(new Blob([body]).size, Date.now());
-      listings.clear();
-    } catch (problem) {
-      if (problem.status === 409 || problem.status === 404) await saveCopy(body);
-      else toast(problem.message, undefined, "error");
-    } finally {
-      saving = false;
-      changed();
-    }
-  }
-  async function saveCopy(body) {
-    await ask({
-      title: "This file changed on the server",
-      text: "Someone or something changed it after you opened it. Save your version next to it?",
-      action: "Save a copy",
-      async run() {
-        const copy = await putNew(path, body);
-        now.dirty = false;
-        listings.clear();
-        go(copy);
-      },
-    });
-  }
-  body.replaceChildren();
-  dressEditor(body);
-  const text = await openEditor({ parent: body, text: saved, name: nameOf(path), settings: editorSettings(), line, onChange: changed, onSave: save });
-  // A file with mixed line endings is only "changed" once someone edits it.
-  saved = text();
-  if (/\.html?$/i.test(path)) {
-    const show = () => {
-      if (here !== now) return;
-      now.live = shown = (shell || panes).openLive(window, path, () => {
-        if (now.live) now.live = shown = undefined;
-        button.hidden = false;
-      });
-      now.live?.update(text());
-      button.hidden = Boolean(now.live);
-      return now.live;
-    };
-    const button = key("Preview", show, { hidden: true });
-    saveButton.after(button);
-    if (!setting("live") || !(shell || panes).isRoomy() || !show()) button.hidden = false;
-  }
-  if (/\.(md|markdown)$/i.test(path)) {
-    const page = h("article", { class: "prose", tabindex: "0", "aria-label": `${nameOf(path)}, formatted` });
-    // The page's address must stay, so links inside the text only scroll.
-    page.addEventListener("click", (event) => {
-      const target = event.target.closest('a[href^="#"]')?.getAttribute("href").slice(1);
-      if (target === undefined) return;
-      event.preventDefault();
-      page.querySelector(`[id="${CSS.escape(target)}"]`)?.scrollIntoView({ behavior: isCalm() ? "auto" : "smooth" });
-    });
-    const turn = key("", () => read(body.dataset.reading === undefined));
-    const read = (on) => {
-      if (on) page.replaceChildren(formatted(text(), markdownPlaces(path)));
-      body.toggleAttribute("data-reading", on);
-      turn.firstChild.textContent = on ? "Edit text" : "Formatted";
-    };
-    body.append(page);
-    saveButton.before(turn);
-    read(setting("markdown") && !line);
-  }
-  saveButton.addEventListener("click", save);
-  saveButton.firstChild.textContent = "Saved";
-  return true;
 }
 
 // Changing things
@@ -1380,9 +1364,10 @@ const rename = (item) =>
 function afterMove(from, to) {
   moved(from, to);
   listings.clear();
-  if (here.path !== from) return refresh();
+  if (here.path !== from) return pc.has(from) ? pc.renamed(from, to) : refresh();
   history.replaceState(null, "", urlOf(to));
-  show(to);
+  if (pc.has(from)) pc.renamed(from, to);
+  else show(to);
 }
 
 /** Asks for a folder, then moves or copies the items there. */
@@ -1507,7 +1492,7 @@ function remove(items) {
 function afterRemoval(items) {
   items.forEach((item) => moved(item.path));
   listings.clear();
-  here.dirty = false;
+  if (pc.isOpen()) return void (pc.forget(items.map((item) => item.path)) || uncover());
   const open = here.file && items.find((item) => item.path === here.path);
   if (open) go(parentOf(open.path));
   else refresh();
@@ -1699,8 +1684,9 @@ async function signedOut() {
 
 function showSignIn(known) {
   // Unsaved text must survive an expired session, so the sign-in page does not replace it.
-  if (app.querySelector(".door") || here.dirty || panes.isDirty()) return;
-  here = { path: here.path, dirty: false }; // Answers still on their way belong to the page that is gone.
+  if (app.querySelector(".door") || pc.isDirty() || panes.isDirty()) return;
+  pc.reset();
+  here = { path: here.path }; // Answers still on their way belong to the page that is gone.
   stopAudio();
   document.title = "Sign in · SilentFiles";
   tuned = undefined;
@@ -1726,7 +1712,6 @@ function showSignIn(known) {
       await dive(glass, () => (app.replaceChildren(), furnished(false), open()));
     },
   });
-  shown = undefined;
   app.removeAttribute("data-split");
   app.replaceChildren(door.node);
   furnished(false);
@@ -1739,7 +1724,7 @@ async function signOut() {
   if (panes.isDirty() && !(await ask({ title: "Leave without saving?", text: "Another pane has changes that are not saved.", action: "Sign out" }))) return;
   const [known] = await Promise.all([signInWays(), call("POST", "/api/logout").catch(() => {})]);
   listings.clear();
-  here = { path: "", dirty: false };
+  here = { path: "" };
   await switchOff(() => showSignIn(known));
 }
 
@@ -1765,7 +1750,7 @@ addEventListener("keydown", (event) => {
   (shell || panes).split(here.page ? "/" : urlOf(here.path));
 });
 
-window.silentfiles = { ...panes.shell, playAudio, pauseAudio, stir: idle.stir, display, step, mayLeave, signedOut, isDirty: () => here.dirty };
+window.silentfiles = { ...panes.shell, playAudio, pauseAudio, stir: idle.stir, display, step, mayLeave, signedOut, isDirty: pc.isDirty };
 if (shell) for (const type of ["pointerdown", "focusin"]) addEventListener(type, () => shell.activate(window));
 onChanges(renew);
 onSignedOut(signedOut);
@@ -1774,6 +1759,5 @@ open();
 // The editor is large, and its first use is its slowest. Both happen here, while nothing moves.
 (window.requestIdleCallback ?? setTimeout)(async () => {
   const { openEditor } = await import("./editor.js");
-  const nothing = () => {};
-  (window.requestIdleCallback ?? setTimeout)(() => openEditor({ parent: h("div"), text: "one\ntwo\n", name: "warm.txt", settings: editorSettings(), onChange: nothing, onSave: nothing }));
+  (window.requestIdleCallback ?? setTimeout)(() => openEditor({ parent: h("div"), text: "one\ntwo\n", name: "warm.txt", settings: editorSettings() }));
 });

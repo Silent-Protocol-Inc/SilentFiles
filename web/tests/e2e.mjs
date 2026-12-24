@@ -144,7 +144,7 @@ async function walk(name, part) {
       await editor.click();
       await page.keyboard.press("ControlOrMeta+s");
       await page.getByRole("button", { name: "Saved" }).waitFor();
-      await page.getByText(/^1\d\d B, changed/).waitFor();
+      await page.getByText(/· 1\d\d B, changed/).waitFor();
       await fits("editor");
 
       // Someone else changes the open file: nothing may be lost
@@ -1349,7 +1349,7 @@ async function walk(name, part) {
       const desk = page.getByRole("group", { name: "Sounds" });
       const on = (label) => desk.getByRole("switch", { name: label, exact: true });
       const slider = (label) => desk.getByRole("slider", { name: `Volume: ${label}`, exact: true });
-      const OBJECTS = ["Buttons and menus", "Television", "Video recorder", "Cassette player and keychain", "Cassettes and rack", "Slide viewer", "File search", "Copying, moving and other work", "Results and warnings"];
+      const OBJECTS = ["Buttons and menus", "Television", "Video recorder", "Cassette player and keychain", "Cassettes and rack", "Slide viewer", "Computing terminal", "File search", "Copying, moving and other work", "Results and warnings"];
       for (const label of ["All sounds", ...OBJECTS]) {
         assert.ok(await on(label).isChecked(), `${label} is on at first`);
         assert.equal(await slider(label).inputValue(), "50");
@@ -1657,6 +1657,197 @@ async function walk(name, part) {
       await page.getByLabel("Password").waitFor();
       assert.equal((await page.request.get("/api/list")).status(), 401);
     },
+    /** The computing terminal: every kind of text, several at once, and nothing lost on the way */
+    async computer() {
+      const phone = options.viewport.width < 720;
+      const texts = {
+        "a.js": "const a = 1;\n", "b.css": "h1 { color: red }\n", "notes.txt": "one two three\n", "set.json": '{"b":1.0,"a":[1,2]}', "bad.json": '{\n  "a": 1,\n  "b": ,\n}\n',
+        "list.csv": 'Name,City\r\nIda,Oslo\r\n"Mora, Jon",Turku\r\n', "run.log": Array.from({ length: 300 }, (_, i) => `${i % 100 ? "fine" : "ERROR slow"} ${i}`).join("\n"),
+        ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`x${String(i).padStart(2, "0")}.txt`, `${i}\n`])),
+      };
+      await mkdir(`${server.folder}/pc`);
+      for (const [file, text] of Object.entries(texts)) await writeFile(`${server.folder}/pc/${file}`, text);
+      const stored = (file) => readFile(`${server.folder}/pc/${file}`, "utf8");
+      const pc = page.getByRole("region", { name: "Computing terminal" });
+      const editor = page.locator(".cm-content");
+      const says = (text) => pc.locator(".counter").getByText(text, { exact: true }).waitFor();
+      /** The terminal stands still and shows this file. */
+      const stands = async (file) => {
+        await pc.getByRole("heading", { name: file, exact: true }).waitFor();
+        await page.waitForFunction(() => !document.querySelector(".flight, [data-out], .paper[aria-busy=true]"));
+      };
+      const archive = async () => {
+        await pc.waitFor({ state: "hidden" });
+        await page.waitForFunction(() => !document.querySelector(".flight, [data-out], [data-away]"));
+        assert.equal(await page.locator(".desk").evaluate((node) => node.inert), false);
+      };
+      /** Another file, from the list beside the text */
+      const turn = async (file) => {
+        if (!(await pc.locator(".tree").isVisible())) await press("List of files");
+        await pc.locator(".tree").getByRole("link", { name: file, exact: true }).click();
+        await stands(file);
+      };
+      const choose = async (menu, item) => (await press(menu, pc.locator(".menubar")), await page.locator(".menu").getByRole("button", { name: item }).click());
+
+      // The archive waits behind it with its scroll and its search, and the television stays where it is.
+      await page.goto("/browse/pc");
+      await link("x20.txt").scrollIntoViewIfNeeded();
+      const scrolled = await page.locator(".desk .sheet").evaluate((node) => node.scrollTop);
+      const place = () => page.locator(".station .case").evaluate((node) => JSON.stringify(node.getBoundingClientRect().toJSON()));
+      const before = await place();
+      await link("x20.txt").click();
+      await stands("x20.txt");
+      if (name === "desktop") assert.equal(await place(), before);
+      assert.equal(new URL(page.url()).pathname, "/browse/pc/x20.txt");
+      await fits("computer");
+      await press("Eject", pc);
+      await archive();
+      assert.equal(await page.locator(".desk .sheet").evaluate((node) => node.scrollTop), scrolled);
+      assert.equal(new URL(page.url()).pathname, "/browse/pc");
+      // The browser's own way back does the same. A press in the middle of the scene ends it.
+      await link("x20.txt").click();
+      await stands("x20.txt");
+      await page.goBack();
+      await archive();
+      assert.equal(await page.locator(".desk .sheet").evaluate((node) => node.scrollTop), scrolled);
+
+      // Several texts keep what was typed, the cursor and the steps back.
+      await page.locator(".desk .sheet").evaluate((node) => node.scrollTo(0, 0));
+      await link("a.js").click();
+      await stands("a.js");
+      await says("Ready");
+      assert.ok(await pc.getByRole("button", { name: "Saved" }).isDisabled());
+      await editor.click();
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.type("// mine");
+      await says("Modified");
+      await turn("notes.txt");
+      await pc.getByText("3 words, 14 characters").waitFor();
+      await editor.click();
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.type("four");
+      await pc.getByText("4 words, 18 characters").waitFor();
+      await pc.locator(".docs").getByRole("button", { name: /^a\.js/ }).click();
+      await editor.getByText("// mine").waitFor();
+      await editor.focus();
+      await page.keyboard.type("!");
+      await editor.getByText("// mine!").waitFor();
+      assert.equal(await page.locator(".cm-editor").count(), 1, "one editor for all");
+      await fits("computer-two");
+
+      // The display says what is true: writing while it lasts, saved only when it is, and what went wrong.
+      let release;
+      await page.route("**/api/file?path=pc%2Fa.js", async (route) => {
+        if (route.request().method() !== "PUT") return route.continue();
+        await new Promise((done) => (release = done));
+        await route.continue();
+      });
+      await editor.press("ControlOrMeta+s");
+      await says("Writing");
+      assert.equal(await pc.getAttribute("data-lamp"), "waits");
+      assert.equal(await stored("a.js"), texts["a.js"]);
+      release();
+      await says("Saved");
+      assert.equal(await stored("a.js"), "const a = 1;\n// mine!");
+      await page.unroute("**/api/file?path=pc%2Fa.js");
+      await page.route("**/api/file?path=pc%2Fnotes.txt", (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 507, contentType: "application/json", body: '{"error":"The disk is full."}' }) : route.continue()));
+      await pc.locator(".docs").getByRole("button", { name: /^notes\.txt/ }).click();
+      await editor.press("ControlOrMeta+s");
+      await says("Not saved");
+      await pc.getByRole("alert").getByText("notes.txt was not saved.").waitFor();
+      await editor.getByText("four").waitFor();
+      await fits("computer-failed");
+      await page.unroute("**/api/file?path=pc%2Fnotes.txt");
+      await press("Try again", pc);
+      await says("Saved");
+      assert.equal(await stored("notes.txt"), "one two three\nfour");
+
+      // Nothing unsaved goes with the disk.
+      await editor.press("ControlOrMeta+End");
+      await page.keyboard.type(" five");
+      await press("Eject", pc);
+      await dialog.getByText("notes.txt").waitFor();
+      await press("Cancel", dialog);
+      await says("Modified");
+      await press("Eject", pc);
+      await press("Save and leave", dialog);
+      await archive();
+      assert.equal(await stored("notes.txt"), "one two three\nfour five");
+      await page.locator('tr[data-path="pc/notes.txt"]').getByText("23 B").waitFor();
+
+      // Settings files: valid or not, and where. Numbers stay as they were written.
+      await link("bad.json").click();
+      await stands("bad.json");
+      await press("Not valid JSON, line 3", pc);
+      await pc.getByText("Line 3, column 1").waitFor();
+      await turn("set.json");
+      await pc.getByText("Valid JSON").waitFor();
+      await choose("Tools", "One value on each line");
+      await editor.press("ControlOrMeta+s");
+      await says("Saved");
+      assert.equal(await stored("set.json"), '{\n  "b": 1.0,\n  "a": [\n    1,\n    2\n  ]\n}\n');
+
+      // A table: a changed cell changes only itself, whatever the line ends are.
+      await turn("list.csv");
+      await pc.getByRole("cell", { name: "Turku" }).click();
+      await page.keyboard.insertText("Oulu, north");
+      await page.keyboard.press("Enter");
+      await pc.getByRole("cell", { name: "Oulu, north" }).waitFor();
+      await fits("computer-table");
+      await page.keyboard.press("ControlOrMeta+s");
+      await says("Saved");
+      assert.equal(await stored("list.csv"), 'Name,City\r\nIda,Oslo\r\n"Mora, Jon","Oulu, north"\r\n');
+
+      // A log is read, not written, until somebody asks for it.
+      await turn("run.log");
+      await says("Read only");
+      await pc.getByRole("searchbox").fill("error");
+      await pc.getByText("3 lines found").waitFor();
+      // The numbers are those of the file. The editor draws them in the next picture.
+      await page.waitForFunction(() => [...document.querySelectorAll(".cm-lineNumbers .cm-gutterElement")].map((node) => node.innerText).filter(Boolean).slice(-3).join() === "1,101,201");
+      await fits("computer-log");
+      await pc.getByRole("searchbox").fill("");
+      await press("Allow changes", pc);
+      await says("Ready");
+
+      // Larger, and only the text: the same editor with the same place in it.
+      await turn("a.js");
+      await editor.click();
+      await page.keyboard.press("ControlOrMeta+End");
+      const width = () => page.locator(".vdu").evaluate((node) => node.offsetWidth);
+      const [usual, mark] = [await width(), await page.locator(".cm-editor").evaluateHandle((node) => node)];
+      if (!phone) {
+        await press("Expand", pc);
+        await page.waitForFunction(() => !document.documentElement.dataset.sight);
+        if (name === "desktop") assert.ok((await width()) > usual + 300);
+        await fits("computer-wide");
+      }
+      await press("Full screen", pc);
+      await page.waitForFunction(() => !document.documentElement.dataset.sight);
+      assert.equal(await width(), options.viewport.width);
+      await editor.focus();
+      await page.keyboard.type("?");
+      await editor.getByText("// mine!?").waitFor();
+      await fits("computer-full");
+      await press("Save", pc);
+      await says("Saved").catch(() => pc.locator(".condition").getByText("Saved").waitFor());
+      await press("Leave full screen", pc);
+      if (!phone) await press("Reduce", pc);
+      await page.waitForFunction(() => !document.documentElement.dataset.sight);
+      assert.equal(await width(), usual);
+      assert.ok(await mark.evaluate((node) => node === document.querySelector(".cm-editor")));
+
+      // Renamed while it is open, then removed: the archive comes back without it.
+      await choose("File", "More for this file");
+      await page.locator(".menu").last().getByRole("button", { name: "Rename" }).click();
+      await dialog.getByLabel("New name").fill("z.js");
+      await press("Rename", dialog);
+      await stands("z.js");
+      assert.equal(new URL(page.url()).pathname, "/browse/pc/z.js");
+      await press("Eject", pc);
+      await archive();
+      await link("z.js").waitFor();
+    },
   };
 
   async function steps() {
@@ -1671,7 +1862,7 @@ async function walk(name, part) {
     }
     await parts[part]();
     // The previewed page and the uploads are broken on purpose.
-    const expected = part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : /^$/;
+    const expected = part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : /^$/;
     assert.deepEqual(problems.filter((text) => !expected.test(text)), []);
   }
 
@@ -1714,7 +1905,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides", "mixer"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides", "mixer", "computer"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));
