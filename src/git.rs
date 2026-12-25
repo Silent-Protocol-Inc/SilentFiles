@@ -667,7 +667,8 @@ mod tests {
     #[test]
     fn commits_travel_between_two_copies() {
         let setup = setup();
-        let bare = setup.tmp.path().join("outside/project.git");
+        // Git reads a backslash in its settings as a special sign.
+        let bare = setup.tmp.path().join("outside/project.git").display().to_string().replace('\\', "/");
         assert!(
             Command::new("git").args(["init", "-q", "--bare", "-b", "main"]).arg(&bare).status().unwrap().success()
         );
@@ -685,19 +686,15 @@ mod tests {
 
         assert!(setup.act("work", &Action::Push).unwrap_err().to_string().contains("no address"));
         let config = setup.tmp.path().join("root/work/.git/config");
-        let remote =
-            format!("[remote \"origin\"]\n\turl = {}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n", bare.display());
+        let remote = format!("[remote \"origin\"]\n\turl = {}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n", bare);
         fs::write(&config, fs::read_to_string(&config).unwrap() + &remote).unwrap();
         setup.act("work", &Action::Push).unwrap();
 
         let activity = Activity::open(&setup.tmp.path().join("data")).unwrap();
         let change = activity.begin("clone", "", None);
-        let copied = setup.git.copy_from(bare.to_str().unwrap(), "", None, &change.progress).unwrap();
+        let copied = setup.git.copy_from(&bare, "", None, &change.progress).unwrap();
         assert_eq!(copied, "project");
-        assert!(
-            setup.git.copy_from(bare.to_str().unwrap(), "", None, &change.progress).is_err(),
-            "never over an existing folder"
-        );
+        assert!(setup.git.copy_from(&bare, "", None, &change.progress).is_err(), "never over an existing folder");
         setup.write("project/a file.txt", "two\n");
         let change = setup.git.open("project").unwrap().difference(Some("a file.txt"), None).unwrap();
         assert!(change.contains("-one") && change.contains("+two"), "{change}");
@@ -705,7 +702,8 @@ mod tests {
         assert_eq!(setup.git.open("project").unwrap().overview().unwrap().ahead, 1);
         setup.act("project", &Action::Push).unwrap();
         setup.act("work", &Action::Pull).unwrap();
-        assert_eq!(fs::read_to_string(setup.tmp.path().join("root/work/a file.txt")).unwrap(), "two\n");
+        // Git for Windows may write the line endings of Windows.
+        assert_eq!(fs::read_to_string(setup.tmp.path().join("root/work/a file.txt")).unwrap().trim_end(), "two");
 
         for (path, text) in [("work", "three\n"), ("project", "four\n")] {
             setup.write(&format!("{path}/a file.txt"), text);
