@@ -420,12 +420,13 @@ export function openViewer(items, at, { download, home }) {
         room.inert = true;
         document.body.append(room);
       }
-      if (dialog.open) dialog.close();
+      // Closed in the usual way, it would first give the focus back to the slide one came from, and every row would be styled twice.
       dialog.remove();
       resolve(last);
-      if (isCalm()) return rest();
       clear = rest;
       await Promise.resolve();
+      if (document.activeElement === document.body && before.isConnected) before.focus({ preventScroll: true });
+      if (isCalm()) return rest();
       const to = home(last.path);
       document.querySelectorAll("[data-out]").forEach((node) => node !== to && node.removeAttribute("data-out"));
       to?.setAttribute("data-out", "");
@@ -442,6 +443,7 @@ export function openViewer(items, at, { download, home }) {
     document.addEventListener("fullscreenchange", filled);
     document.addEventListener("visibilitychange", hidden);
     document.body.append(dialog);
+    const before = document.activeElement;
     dialog.showModal();
     room.focus({ preventScroll: true });
     watcher.observe(stage);

@@ -7,8 +7,11 @@ import { startServer } from "./server.mjs";
 
 const BLOCKED = 50; // Milliseconds. Longer than this and a press waits.
 const JUMP = 0.02;
-// Without a graphics card a film on the glass is drawn by the processor, and the page waits for that at times.
-const FILM = /video|ejecting/;
+// Without a graphics card the television is drawn by the processor and its picture is copied back, and the page waits for
+// that. It is measured apart, so it never hides work of the page itself.
+const COPIED = 250;
+/** The first pictures of a film are also unpacked by the processor there. */
+const limitOf = (step) => (step === "inserting a video" ? 100 : BLOCKED);
 const FREE = /^(transform|translate|rotate|scale|opacity|filter|display|visibility|overlay|offset|computedOffset|easing|composite)$/;
 // Small things that are cheap to paint, and the browser's own page change.
 const KNOWN = [/^INPUT .*backgroundColor/, /^HTML ::view-transition/];
@@ -24,6 +27,22 @@ const canvas = await browser.newPage({ viewport: { width: 2400, height: 1600 } }
 await canvas.setContent('<body style="background: conic-gradient(teal, tan, navy, teal)">');
 for (const side of ["ac.jpg", "ad.jpg"]) await writeFile(`${server.folder}/shop/${side}`, await canvas.screenshot({ type: "jpeg" }));
 await canvas.close();
+/** The longest time the page itself was at work without a break, and the longest it waited for the picture of the television. */
+function longest(events) {
+  const whole = events.filter(({ ph, dur }) => ph === "X" && dur);
+  const isMain = new Set(events.filter(({ name, args }) => name === "thread_name" && args.name === "CrRendererMain").map(({ pid, tid }) => `${pid} ${tid}`));
+  const copies = whole.filter(({ name }) => name === "GLES2::ReadPixels");
+  let [own, copied] = [0, 0];
+  for (const task of whole) {
+    if (task.name !== "RunTask" || task.dur < BLOCKED * 1000 || !isMain.has(`${task.pid} ${task.tid}`)) continue;
+    const inside = copies.filter(({ pid, tid, ts, dur }) => pid === task.pid && tid === task.tid && ts >= task.ts && ts + dur <= task.ts + task.dur);
+    const waited = inside.reduce((sum, { dur }) => sum + dur, 0);
+    own = Math.max(own, (task.dur - waited) / 1000);
+    copied = Math.max(copied, waited / 1000);
+  }
+  return { own, copied };
+}
+
 /** Walks through every step and returns those that were not smooth. */
 async function pass() {
   const failed = new Set();
@@ -152,14 +171,24 @@ async function pass() {
         await switched();
       },
     };
+    const tools = await context.newCDPSession(page);
+    let events = [];
+    tools.on("Tracing.dataCollected", ({ value }) => events.push(...value));
     for (const [step, act] of Object.entries(steps)) {
+      events = [];
+      await tools.send("Tracing.start", { traceConfig: { includedCategories: ["disabled-by-default-devtools.timeline", "gpu"] } });
       const stop = await page.evaluateHandle(() => window.watch());
       await act();
       await page.waitForTimeout(450);
       const { frames, blocked, jump, from, props } = await stop.evaluate((end) => end());
+      const traced = new Promise((done) => tools.once("Tracing.tracingComplete", done));
+      await tools.send("Tracing.end");
+      await traced;
+      const { own, copied } = longest(events);
+      assert.ok(blocked < 80 || own + copied > 50, "the trace misses what the page noticed");
       const slow = props.filter((prop) => !FREE.test(prop.split(" ").at(-1)) && !KNOWN.some((known) => known.test(prop)));
       const worst = Math.max(...frames.slice(1));
-      const problems = [blocked > (FILM.test(step) ? 250 : BLOCKED) && `blocked for ${Math.round(blocked)} ms`, // Changing the television moves the files on purpose, and a view transition carries them there. The way through the
+      const problems = [own > limitOf(step) && `blocked for ${Math.round(own)} ms`, copied > COPIED && `waited ${Math.round(copied)} ms for the television`, // Changing the television moves the files on purpose, and a view transition carries them there. The way through the
         // glass ends in another layout with the picture in the same place, which the part `slides` of e2e.mjs measures.
         jump > JUMP && !/television$|^through the glass|^back to the viewer/.test(step) && `jumped by ${jump.toFixed(3)} (${from})`, slow.length && `paints ${slow.join(", ")}`].filter(Boolean);
       if (problems.length) failed.add(`${name} ${step}`);

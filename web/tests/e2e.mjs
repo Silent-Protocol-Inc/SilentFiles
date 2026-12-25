@@ -662,14 +662,16 @@ async function walk(name, part) {
         assert.equal(await page.locator("[data-out], .slide").count(), 0, "nothing of the scene stays behind");
       };
       // A press on Zoom before the picture is there is not lost.
+      const { promise: pressed, resolve: letGo } = Promise.withResolvers();
       await page.route(/\/api\/file\?path=.*small\.png/, async (route) => {
-        await new Promise((later) => setTimeout(later, 2500));
+        await pressed;
         await route.continue();
       });
       await link("d small.png").click();
       await settled();
       await page.locator(".stage[aria-busy]").waitFor();
       await page.keyboard.press("+");
+      letGo();
       await dialog.getByText("140%").waitFor();
       await page.unroute(/\/api\/file\?path=.*small\.png/);
       await page.keyboard.press("Escape");
@@ -802,7 +804,9 @@ async function walk(name, part) {
       await shot("slides-lying-full");
       if (isPhone) {
         // A phone takes the key that was tapped last for one under the pointer. The keys hide all the same.
-        await dialog.getByRole("button", { name: "Next picture" }).hover();
+        // They may have gone already, so the pointer goes to the place and not to the key.
+        const spot = await dialog.getByRole("button", { name: "Next picture" }).boundingBox();
+        await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
         await page.waitForFunction(() => document.querySelector(".darkroom[data-full][data-resting]"));
       }
       await page.keyboard.press("f");
