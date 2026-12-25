@@ -128,6 +128,7 @@ const DEFAULTS = {
   sort: "name",
   order: "up",
   folders: true,
+  weigh: true,
   group: "none",
   editor: "match",
   size: "14",
@@ -304,7 +305,7 @@ export const viewControls = () => [
     picker("Order", chosen.order, [["up", "Ascending"], ["down", "Descending"]], (order) => choose({ order })),
     picker("Group by", chosen.group, [["none", "No groups"], ["type", "Type"], ["modified", "Date changed"], ["size", "Size"], ["color", "Color"]], (group) => choose({ group })),
   ),
-  h("div", { class: "switches" }, toggle("folders", "Folders first"), toggle("hidden", "Show hidden files")),
+  h("div", { class: "switches" }, toggle("folders", "Folders first"), toggle("hidden", "Show hidden files"), toggle("weigh", "Count folder sizes")),
 ];
 
 const set = (theme) => h("span", { class: "set", "data-theme": theme, "aria-hidden": "true" }, h("i"), h("b"));

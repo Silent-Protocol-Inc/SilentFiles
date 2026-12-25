@@ -19,8 +19,8 @@ use crate::{
     problem::{explain, problem, refuse},
     remote::Servers,
     storage::{
-        Entry, Inside, Listing, OpenFile, Pack, Space, Storage, Upload, Wanted, clean, join, name_of, numbered,
-        parent_of,
+        Entry, Inside, Listing, OpenFile, Pack, Space, Storage, Upload, Wanted, Weights, clean, join, name_of,
+        numbered, parent_of,
         rights::{Checkup, Details, Refused, Repair, for_file},
     },
 };
@@ -616,6 +616,10 @@ impl Disk {
         progress.end_file();
         refused.note(&place.full(), done);
         Ok(())
+    }
+
+    pub fn weigh(&self, path: &str, after: &str) -> io::Result<Weights> {
+        self.storage.weigh(&self.own(path, "Folders on other servers can't be counted.")?, after)
     }
 
     pub fn check_up(&self) -> io::Result<Checkup> {

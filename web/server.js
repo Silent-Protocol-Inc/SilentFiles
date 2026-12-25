@@ -82,6 +82,12 @@ export async function call(method, url, { body, headers } = {}) {
   throw new Problem(response.status, await response.text().catch(() => ""));
 }
 
+/** Kinds of pictures the server can make a small copy of */
+const SMALL = /\.(jpe?g|png|gif|webp|bmp)$/i;
+/** The address of a picture that is at least `side` pixels long, or of the original where a copy would not help. */
+export const stillUrl = (item, side) =>
+  SMALL.test(item.path) && item.size > 60_000 && !onServer(item.path) ? `/api/still?path=${encodeURIComponent(item.path)}&side=${side}` : fileUrl(item.path);
+
 /** Creates a file and returns its path. When the name is taken, adds a number to it. */
 export async function putNew(path, body, send = (url) => call("PUT", url, { body })) {
   for (let number = 1; ; number++) {

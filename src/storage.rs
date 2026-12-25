@@ -4,7 +4,7 @@
 //! Paths are relative to the root and use `/`; an empty path is the root. Every call blocks.
 
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{BTreeMap, HashSet, VecDeque},
     fs::File,
     io::{self, ErrorKind, Read},
     path::{Path, PathBuf},
@@ -39,6 +39,10 @@ pub const KEPT_UPLOAD: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_TEXT: u64 = 4_000_000;
 const SEARCH_TIME: Duration = Duration::from_secs(8);
 const LONGEST_LINE: usize = 160;
+
+/// How long the folders of a list are counted before an answer goes out, and how long a single one may take.
+const WEIGH_TURN: Duration = Duration::from_millis(600);
+const WEIGH_ONE: Duration = Duration::from_secs(8);
 
 pub struct Storage {
     root: Dir,
@@ -308,6 +312,51 @@ impl Storage {
             let (more, others) = self.measure(&join(path, name))?;
             Ok((bytes + more, files + others))
         })
+    }
+
+    /// Counts what is in each folder at `path`, from the name behind `after` on. Stops after a while and says where, so that
+    /// a page can show the first ones soon.
+    pub fn weigh(&self, path: &str, after: &str) -> io::Result<Weights> {
+        let (path, started) = (self.clean(path)?, Instant::now());
+        let mut names = self.names(or_root(&path))?;
+        names.sort();
+        let mut weights = Weights::default();
+        for name in names.into_iter().filter(|name| name.as_str() > after) {
+            let folder = join(&path, &name);
+            if folder == TRASH || !self.root.symlink_metadata(&folder).is_ok_and(|meta| meta.is_dir()) {
+                continue;
+            }
+            if started.elapsed() > WEIGH_TURN {
+                weights.next = weights.folders.last_key_value().map(|(name, _)| name.clone());
+                break;
+            }
+            weights.folders.insert(name, self.weigh_one(folder));
+        }
+        Ok(weights)
+    }
+
+    /// The bytes of all files below, and whether that is everything: a folder can be too large or closed to this program.
+    fn weigh_one(&self, folder: String) -> (u64, bool) {
+        let (mut bytes, mut all, started) = (0, true, Instant::now());
+        let mut folders = vec![folder];
+        while let Some(folder) = folders.pop() {
+            if started.elapsed() > WEIGH_ONE {
+                return (bytes, false);
+            }
+            let Ok(names) = self.names(&folder) else {
+                all = false;
+                continue;
+            };
+            for name in names {
+                let path = join(&folder, &name);
+                match self.root.symlink_metadata(&path) {
+                    Ok(meta) if meta.is_dir() => folders.push(path),
+                    Ok(meta) => bytes += meta.len(),
+                    Err(_) => all = false,
+                }
+            }
+        }
+        (bytes, all)
     }
 
     /// Opening a named pipe would block forever, so only normal files are opened.
@@ -691,6 +740,15 @@ impl Wanted {
                 && time.contains(&entry.modified)
         }
     }
+}
+
+/// What the folders inside a folder hold.
+#[derive(Default, Serialize)]
+pub struct Weights {
+    /// By name: the bytes, and whether everything was counted.
+    pub folders: BTreeMap<String, (u64, bool)>,
+    /// Where to go on, when there are more.
+    pub next: Option<String>,
 }
 
 /// Files that contain a text.

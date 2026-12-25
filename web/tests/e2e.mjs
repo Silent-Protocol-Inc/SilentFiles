@@ -27,7 +27,7 @@ async function walk(name, part) {
   page.on("console", (message) => {
     // The preview may ask for an item in the moment it is deleted or renamed.
     const gone = /status of 404/.test(message.text()) && /\/api\/(list|file)\?path=.+\.(sh|png|log|zip|txt)$/.test(message.location().url);
-    const expected = gone || /status of (400|401|409)/.test(message.text());
+    const expected = gone || /status of (400|401|409|415)/.test(message.text());
     if (message.type() === "error" && !expected) problems.push(`${message.text()} ${message.location().url}`);
   });
   const folder = `Trip photos & notes ${name}`;
@@ -1853,6 +1853,137 @@ async function walk(name, part) {
       await page.locator(".hits").waitFor({ state: "detached" });
     },
 
+    async subs() {
+      // Subtitles next to a film appear on the glass, whatever way their file was written.
+      const clip = await readFile(new URL("media/clip.webm", import.meta.url));
+      const at = `${server.folder}/${folder}`;
+      await mkdir(at, { recursive: true });
+      for (const file of ["trip.webm", "plain.webm"]) await writeFile(`${at}/${file}`, clip);
+      const srt = "1\r\n00:00:00,000 --> 00:00:01,400\r\n<i>Caf\u00e9 at the harbour</i>\r\nTwo lines <b>of words</b>\r\n\r\n2\r\n00:00:01,500 --> 00:00:03,500\r\n{\\an8}<img src=x onerror=alert(1)>\r\n";
+      await writeFile(`${at}/trip.en.srt`, Buffer.from(srt, "latin1"));
+      await writeFile(`${at}/trip.id.vtt`, "WEBVTT\n\n00:00.000 --> 00:03.500\nKafe &amp; pelabuhan\n");
+      await page.goto(`/browse/${encodeURIComponent(folder)}`);
+      await link("trip.webm").click();
+      const words = dialog.locator(".words-now");
+      await words.getByText("Caf\u00e9 at the harbour", { exact: true }).waitFor({ state: "attached" });
+      await dialog.getByRole("button", { name: "Pause" }).waitFor();
+      await control("Pause");
+      const seek = (time) => page.evaluate((time) => (document.querySelector(".cinema video").currentTime = time), time);
+      await seek(0.7);
+      await words.getByText("Two lines of words", { exact: true }).waitFor();
+      await fits("subs");
+      const rows = () => page.evaluate(() => { const [keys, knob] = [".transport .side", ".cinema .dial"].map((one) => document.querySelector(one).getBoundingClientRect()); return !knob.width || knob.top < keys.bottom; });
+      assert.ok(await rows(), "the knob stands beside the keys");
+      await seek(2);
+      await words.getByText("<img src=x onerror=alert(1)>").waitFor();
+      assert.ok(await words.evaluate((node) => node.hasAttribute("data-top") && !node.querySelector("img")), "shown at the top, and only as text");
+      await control("Subtitles: English");
+      await words.getByText("Kafe & pelabuhan").waitFor();
+      await fits("subs-note");
+      await page.keyboard.press("c");
+      await dialog.getByRole("button", { name: "Subtitles: Off" }).waitFor();
+      assert.equal(await words.textContent(), "");
+      await page.keyboard.press("c");
+      await page.keyboard.press("c");
+      await dialog.getByRole("button", { name: "Subtitles: Indonesian" }).waitFor();
+      if (name === "desktop") {
+        await control("Full screen");
+        await dialog.getByRole("button", { name: "Leave full screen" }).waitFor();
+        await words.getByText("Kafe & pelabuhan").waitFor();
+        const clear = () => page.evaluate(() => document.querySelector(".words-now span").getBoundingClientRect().bottom <= document.querySelector(".cinema .front").getBoundingClientRect().top);
+        assert.ok(await clear(), "the words stand above the keys on a full screen");
+        await shot("subs-full");
+        await control("Leave full screen");
+      }
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      // The language is remembered, and a film without subtitles has no key for them.
+      await link("trip.webm").click();
+      await dialog.getByRole("button", { name: "Subtitles: Indonesian" }).waitFor();
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      await link("plain.webm").click();
+      await dialog.getByRole("button", { name: "Pause" }).waitFor();
+      assert.equal(await dialog.locator(".cc").isVisible(), false);
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+    },
+    async sizes() {
+      // Folders show what they hold, and sorting by size counts them too.
+      for (const [name, bytes] of [["Light", 10], ["Heavy", 3_000_000], ["Middle", 40_000]]) {
+        await mkdir(`${server.folder}/${folder}/${name}/inside`, { recursive: true });
+        await writeFile(`${server.folder}/${folder}/${name}/inside/a.bin`, new Uint8Array(bytes));
+      }
+      await page.goto(`/browse/${encodeURIComponent(folder)}`);
+      const cell = (name) => page.locator(`tr[data-path="${folder}/${name}"] td.size`);
+      await cell("Heavy").getByText("3.0 MB").waitFor();
+      await cell("Light").getByText("10 B").waitFor();
+      const order = () => page.locator("tr[data-dir]").evaluateAll((rows) => rows.map((row) => row.dataset.path.split("/").pop()));
+      await page.getByRole("button", { name: "Size", exact: true }).click();
+      assert.deepEqual((await order()).filter((name) => /Light|Middle|Heavy/.test(name)), ["Light", "Middle", "Heavy"]);
+      await fits("sizes");
+      const apart = await page.evaluate(() => {
+        const [scope, narrow] = [".finder .scope", ".finder .narrow"].map((name) => document.querySelector(name).getBoundingClientRect());
+        return [...document.querySelectorAll(".finder .scope span")].every((span) => span.getBoundingClientRect().right <= narrow.left + 0.5) && scope.right <= narrow.left + 0.5;
+      });
+      assert.ok(apart, "the keys of the search machine do not lie on each other");
+      // They can be turned off, for slow disks.
+      const asked = [];
+      page.on("request", (request) => request.url().includes("/api/weights") && asked.push(request.url()));
+      await press("View");
+      await page.getByText("Count folder sizes", { exact: true }).click();
+      await page.keyboard.press("Escape");
+      await page.reload();
+      await link("Heavy").waitFor();
+      await page.waitForTimeout(300);
+      assert.deepEqual(asked, []);
+
+      // Tiles load small copies of large photos, turned the right way up.
+      const large = await page.evaluate(async () => {
+        const canvas = Object.assign(document.createElement("canvas"), { width: 1600, height: 1200 });
+        const pen = canvas.getContext("2d");
+        // An evening at the sea, with grain
+        const sky = pen.createLinearGradient(0, 0, 0, 760);
+        [["#27476e", 0], ["#c9788a", 0.6], ["#f6c27a", 1]].forEach(([color, at]) => sky.addColorStop(at, color));
+        pen.fillStyle = sky;
+        pen.fillRect(0, 0, 1600, 760);
+        pen.fillStyle = "#fff1c9";
+        pen.beginPath();
+        pen.arc(980, 640, 90, 0, 7);
+        pen.fill();
+        pen.fillStyle = "#2f5e78";
+        pen.fillRect(0, 760, 1600, 440);
+        pen.fillStyle = "#1f2d38";
+        pen.beginPath();
+        [[0, 520], [260, 380], [520, 600], [760, 760], [0, 760]].forEach(([x, y]) => pen.lineTo(x, y));
+        pen.fill();
+        for (let i = 0; i < 60000; i++) (pen.fillStyle = `rgb(${i % 2 ? "255 230 190" : "0 0 0"} / .09)`), pen.fillRect((i * 97) % 1601, (i * 61) % 1201, 3, 2);
+        return canvas.toDataURL("image/jpeg", 0.95).split(",")[1];
+      });
+      await writeFile(`${server.folder}/${folder}/view.jpg`, Buffer.from(large, "base64"));
+      await writeFile(`${server.folder}/${folder}/fake.jpg`, Buffer.alloc(80_000, "no picture "));
+      const loaded = [];
+      page.on("response", async (response) => /\/api\/(still|file)\?/.test(response.url()) && loaded.push([response.url(), response.status(), Number(response.headers()["content-length"])]));
+      await page.reload();
+      await press("View");
+      await page.getByRole("radio", { name: "Large icons" }).check({ force: true });
+      await page.keyboard.press("Escape");
+      await page.locator(`tr[data-path="${folder}/view.jpg"]`).scrollIntoViewIfNeeded(); // Tiles out of sight wait.
+      await page.waitForFunction((path) => document.querySelector(`tr[data-path="${path}"] img`)?.naturalWidth === 480, `${folder}/view.jpg`);
+      await page.locator(`tr[data-path="${folder}/fake.jpg"]`).scrollIntoViewIfNeeded();
+      await page.waitForFunction((path) => document.querySelector(`tr[data-path="${path}"] svg.type`), `${folder}/fake.jpg`);
+      const still = loaded.find(([address]) => address.includes("still") && address.includes("view.jpg") && address.includes("side=480"));
+      assert.ok(still[2] < (large.length * 0.75) / 4, `a small copy is small: ${still[2]} of ${large.length * 0.75}`);
+      assert.ok(!loaded.some(([address]) => address.includes("/api/file") && address.includes("view.jpg")), "the original is not loaded");
+      // A picture is an instant photo with its whole frame inside the tile.
+      const inside = await page.evaluate((path) => {
+        const [tile, frame, window] = ["", " .snapshot", " .snapshot-face"].map((part) => document.querySelector(`tr[data-path="${path}"]${part}`).getBoundingClientRect());
+        return frame.left >= tile.left && frame.right <= tile.right && frame.bottom <= tile.bottom && window.bottom < frame.bottom - (window.left - frame.left) * 2;
+      }, `${folder}/view.jpg`);
+      assert.ok(inside, "the frame of the photo lies in its tile, with the wide edge below");
+      await fits("stills");
+    },
+
     async chapters() {
       // From the menu: the page slides in, unlike one opened by its address, which the reload below covers.
       await page.getByRole("link", { name: "Settings", exact: true }).first().click();
@@ -2443,7 +2574,7 @@ function paper(pages) {
 /** One page that says "Secret", locked with the password "sesame" */
 const LOCKED = "JVBERi0xLjcKJcfsj6IKJSVJbnZvY2F0aW9uOiBncyAtcSAtZE5PUEFVU0UgLWRCQVRDSCAtc0RFVklDRT1wZGZ3cml0ZSAtZEVtYmVkQWxsRm9udHM9ZmFsc2UgLXNPd25lclBhc3N3b3JkPT8gLXNVc2VyUGFzc3dvcmQ9PyAtZEVuY3J5cHRpb25SPTMgLWRLZXlMZW5ndGg9MTI4IC1zT3V0cHV0RmlsZT0/ID8KNSAwIG9iago8PC9MZW5ndGggNiAwIFIvRmlsdGVyIC9GbGF0ZURlY29kZT4+CnN0cmVhbQowz9/Er1Vm/qr2E9pO3i4Qk0efvsLUlfvFFM/PTu1bsU0YgVzN4kQru2T7dK3yS5xMcHTZ2Czh7eGO7n6mL7ebDtvdmljriUwY15uXRHK0ZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjc5CmVuZG9iago0IDAgb2JqCjw8L1R5cGUvUGFnZS9NZWRpYUJveCBbMCAwIDU5NSA4NDJdCi9Sb3RhdGUgMC9QYXJlbnQgMyAwIFIKL1Jlc291cmNlczw8L1Byb2NTZXRbL1BERiAvVGV4dF0KL0ZvbnQgOCAwIFIKPj4KL0NvbnRlbnRzIDUgMCBSCj4+CmVuZG9iagozIDAgb2JqCjw8IC9UeXBlIC9QYWdlcyAvS2lkcyBbCjQgMCBSCl0gL0NvdW50IDEKPj4KZW5kb2JqCjEgMCBvYmoKPDwvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMyAwIFIKL01ldGFkYXRhIDkgMCBSCj4+CmVuZG9iago4IDAgb2JqCjw8L1I3CjcgMCBSPj4KZW5kb2JqCjcgMCBvYmoKPDwvQmFzZUZvbnQvSGVsdmV0aWNhL1R5cGUvRm9udAovU3VidHlwZS9UeXBlMT4+CmVuZG9iago5IDAgb2JqCjw8L1R5cGUvTWV0YWRhdGEKL1N1YnR5cGUvWE1ML0xlbmd0aCAxMTgzPj5zdHJlYW0KPD94cGFja2V0IGJlZ2luPSfvu78nIGlkPSdXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQnPz4KPD9hZG9iZS14YXAtZmlsdGVycyBlc2M9IkNSTEYiPz4KPHg6eG1wbWV0YSB4bWxuczp4PSdhZG9iZTpuczptZXRhLycgeDp4bXB0az0nWE1QIHRvb2xraXQgMi45LjEtMTMsIGZyYW1ld29yayAxLjYnPgo8cmRmOlJERiB4bWxuczpyZGY9J2h0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMnIHhtbG5zOmlYPSdodHRwOi8vbnMuYWRvYmUuY29tL2lYLzEuMC8nPgo8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIiB4bWxuczpwZGY9J2h0dHA6Ly9ucy5hZG9iZS5jb20vcGRmLzEuMy8nIHBkZjpQcm9kdWNlcj0nR1BMIEdob3N0c2NyaXB0IDEwLjAwLjAnLz4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSdodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvJz48eG1wOk1vZGlmeURhdGU+MjAyNi0xMi0yNVQxNToyNToyNSswNzowMDwveG1wOk1vZGlmeURhdGU+Cjx4bXA6Q3JlYXRlRGF0ZT4yMDI2LTEyLTI1VDE1OjI1OjI1KzA3OjAwPC94bXA6Q3JlYXRlRGF0ZT4KPHhtcDpDcmVhdG9yVG9vbD5Vbmtub3duQXBwbGljYXRpb248L3htcDpDcmVhdG9yVG9vbD48L3JkZjpEZXNjcmlwdGlvbj4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eGFwTU09J2h0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8nIHhhcE1NOkRvY3VtZW50SUQ9J3V1aWQ6NDhhOGFhMmYtMzg1OS0xMWZkLTAwMDAtYjEzMTNhOTc5OTVmJy8+CjxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOmRjPSdodHRwOi8vcHVybC5vcmcvZGMvZWxlbWVudHMvMS4xLycgZGM6Zm9ybWF0PSdhcHBsaWNhdGlvbi9wZGYnPjxkYzp0aXRsZT48cmRmOkFsdD48cmRmOmxpIHhtbDpsYW5nPSd4LWRlZmF1bHQnPlVudGl0bGVkPC9yZGY6bGk+PC9yZGY6QWx0PjwvZGM6dGl0bGU+PC9yZGY6RGVzY3JpcHRpb24+CjwvcmRmOlJERj4KPC94OnhtcG1ldGE+CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKPD94cGFja2V0IGVuZD0ndyc/PgplbmRzdHJlYW0KZW5kb2JqCjIgMCBvYmoKPDwvUHJvZHVjZXIoXDAwM2Q/XDAxM1wzMjZcMjAzXDI2M1wyMTNcMjc0XDAzNlwyNzA6XDM2M1wzNDBcMzA3XDMyMVwyNTI+VVwwMDNcMjYydlwwMjApCi9DcmVhdGlvbkRhdGUoXDAwMFwwMTZBXDAzM1wyNDNcMzM1XDM1NVwzMTJcMzcyWFwzNTJ9XDI1MFwyNDVcMjAxXDMwNFwyNjA+TFwwMjRcMjYyaFwwMDcpCi9Nb2REYXRlKFwwMDBcMDE2QVwwMzNcMjQzXDMzNVwzNTVcMzEyXDM3MlhcMzUyfVwyNTBcMjQ1XDIwMVwzMDRcMjYwPkxcMDI0XDI2MmhcMDA3KT4+ZW5kb2JqCjEwIDAgb2JqCjw8L0ZpbHRlciAvU3RhbmRhcmQgL1YgMiAvTGVuZ3RoIDEyOCAvUiAzIC9QIDQyOTQ5NjcyOTIgL08gKFxytZVMzSNlaedlkGyvZORCmkwg1umW/e+WPptQgPnggykKL1UgKEJBIKBb1KpYz3wfAs3odohcKL9OXk51ikFkAE5W//oBCCk+PgplbmRvYmoKeHJlZgowIDExCjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDU0NCAwMDAwMCBuIAowMDAwMDAxOTYwIDAwMDAwIG4gCjAwMDAwMDA0ODUgMDAwMDAgbiAKMDAwMDAwMDM0NCAwMDAwMCBuIAowMDAwMDAwMTc3IDAwMDAwIG4gCjAwMDAwMDAzMjYgMDAwMDAgbiAKMDAwMDAwMDYzNyAwMDAwMCBuIAowMDAwMDAwNjA4IDAwMDAwIG4gCjAwMDAwMDA3MDEgMDAwMDAgbiAKMDAwMDAwMjIzOSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDExIC9Sb290IDEgMCBSIC9JbmZvIDIgMCBSCi9JRCBbPDQwNTlCNzM2NTZFMUY3NTc4QzgxQzVBQTk2OTIwOEIxPjw0MDU5QjczNjU2RTFGNzU3OEM4MUM1QUE5NjkyMDhCMT5dCi9FbmNyeXB0IDEwIDAgUiA+PgpzdGFydHhyZWYKMjM5MQolJUVPRgo=";
 
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "chapters", "next", "narrow", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "chapters", "next", "narrow", "sizes", "subs", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

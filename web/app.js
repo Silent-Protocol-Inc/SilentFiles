@@ -22,7 +22,7 @@ import { choose, editorSettings, onSettings, picker, setting, settingsSheet, vie
 import { gauge, isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
 import { bay, tell, terminal } from "./terminal.js";
 import {
-  Problem, SERVERS, TRASH, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, titleOf, urlOf,
+  Problem, SERVERS, TRASH, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, stillUrl, titleOf, urlOf,
 } from "./server.js";
 import { arriving, letShow } from "./shelve.js";
 import { burst, play, searching, television } from "./sound.js";
@@ -400,6 +400,7 @@ function shortcutsSheet() {
         ["Back or forward 10 seconds", ["←", "→"]],
         ["Louder or quieter", ["↑", "↓"]],
         ["Sound on or off", ["M"]],
+        ["Subtitles", ["C"]],
         ["Full screen", ["F"]],
         ["Next or previous video", ["N", "P"]],
       ],
@@ -625,7 +626,7 @@ async function display(item, position, how) {
     let found;
     const search = setTimeout(() => (found = searching()), 350);
     settle = () => (clearTimeout(search), found?.());
-    const picture = await programs.draw(item, { fileUrl, load });
+    const picture = await programs.draw(item, { fileUrl, stillUrl, load });
     if (displayed !== item) return;
     settle();
     program = picture;
@@ -759,8 +760,9 @@ const ORDER = {
   name: (a, b) => collator.compare(a.label, b.label),
   modified: (a, b) => a.modified - b.modified,
   type: (a, b) => collator.compare(extension(a), extension(b)) || ORDER.name(a, b),
-  size: (a, b) => a.size - b.size,
+  size: (a, b) => bytesOf(a) - bytesOf(b),
 };
+const bytesOf = (item) => (item.dir ? (weights.get(item.path)?.[0] ?? 0) : item.size);
 const extension = (item) => (item.dir ? "" : item.label.slice(item.label.lastIndexOf(".") + 1));
 
 /** The group of an item: its place among the groups and its name. */
@@ -905,6 +907,14 @@ function folderSheet(path, entries, back) {
   const finder = createFinder(look, { choice: path && !trashed && !onServer(path) && path !== SERVERS, place: path, hint: onServer(path) || path === SERVERS ? "Name" : "Name or text", filters: { type: FILTERS.type, size: FILTERS.size, age: FILTERS.age } });
   const search = finder.input;
   list();
+  if (setting("weigh") && !onServer(path) && path !== SERVERS && items.some((item) => item.dir)) {
+    const mine = here;
+    const known = () => items.map((item) => weights.get(item.path)?.[0]).join();
+    const before = known();
+    void weigh(path, () => here === mine && here.redraw === list).then((all) => {
+      if (all && !found && here === mine && setting("sort") === "size" && known() !== before) shuffle(list);
+    });
+  }
   // Coming back, the item that was open is still selected.
   queueMicrotask(() => tune(items.find((item) => back && (back === item.path || back.startsWith(`${item.path}/`))) ?? folder));
 
@@ -1070,14 +1080,63 @@ function shuffle(redraw) {
   }
 }
 
+/** Pictures that were seen once. They do not develop again when the list is drawn anew. */
+const developed = new Set();
+/** A picture as an instant photo. It lies a little askew, always the same way, and develops when it arrives. */
+function snapshot(item, photo) {
+  const lean = ([...item.path].reduce((sum, letter) => (sum * 31 + letter.codePointAt(0)) >>> 0, 7) % 9) / 2 - 2;
+  photo.addEventListener("load", () => {
+    // Very long ones, and small icons, are shown whole.
+    const [wide, tall] = [photo.naturalWidth, photo.naturalHeight];
+    photo.toggleAttribute("data-whole", Math.max(wide, tall) < 96 || Math.max(wide / tall, tall / wide) > 1.9);
+    if (!developed.has(item.path) && !isCalm()) photo.animate({ opacity: [0, 0.5, 1] }, { duration: 700, easing: "ease-out" });
+    developed.add(item.path);
+  });
+  return h("i", { class: "snapshot", style: `--lean: ${lean}deg` }, h("i", { class: "snapshot-face" }, photo));
+}
+
 const picture = (item) => {
   const icon = fileIcon(item.label, item.dir);
   const tiles = setting("view") === "icons" || setting("view") === "gallery";
-  if (!tiles || kindOf(item.label) !== "image" || item.dir || item.size > 8 * MB) return icon;
-  const photo = h("img", { class: "type", src: fileUrl(item.path), alt: "", loading: "lazy", decoding: "async" });
-  photo.addEventListener("error", () => photo.replaceWith(icon));
-  return photo;
+  if (!tiles || kindOf(item.label) !== "image" || item.dir) return icon;
+  const large = item.size > 8 * MB; // Too much to load for a tile
+  const small = stillUrl(item, setting("view") === "icons" ? 240 : 480);
+  if (large && small === fileUrl(item.path)) return icon;
+  const photo = h("img", { src: small, alt: "", loading: "lazy", decoding: "async" });
+  const whole = snapshot(item, photo);
+  photo.addEventListener("error", () => {
+    // A kind the server does not know may be one the browser does.
+    if (large || photo.getAttribute("src") === fileUrl(item.path)) whole.replaceWith(icon);
+    else photo.src = fileUrl(item.path);
+  });
+  return whole;
 };
+
+/** What was counted in folders, by path: the bytes, and whether that is everything. It stays while other folders are shown. */
+const weights = new Map();
+function weightOf(path) {
+  const [bytes, all] = weights.get(path) ?? [];
+  return bytes === undefined ? "" : all ? size(bytes) : `over ${size(bytes)}`;
+}
+
+/** Counts the folders in `path` one after the other and writes their sizes into the list. `stays()` says whether it is still shown. */
+async function weigh(path, stays) {
+  for (let after = ""; after !== null; ) {
+    const answer = await call("GET", `/api/weights?path=${encodeURIComponent(path)}&q=${encodeURIComponent(after)}`).then((answer) => answer.json()).catch(() => undefined);
+    if (!answer || !stays()) return false; // The list is right without them.
+    for (const [name, weight] of Object.entries(answer.folders)) {
+      const inner = join(path, name);
+      const before = weightOf(inner);
+      weights.set(inner, weight);
+      const cell = rowOf(inner)?.querySelector("td.size");
+      if (!cell || weightOf(inner) === before) continue;
+      cell.textContent = weightOf(inner);
+      if (!isCalm()) cell.animate({ opacity: [0, 1] }, { duration: 220 });
+    }
+    after = answer.next;
+  }
+  return true;
+}
 
 function row(item, onpick) {
   return h(
@@ -1086,7 +1145,7 @@ function row(item, onpick) {
     h("td", { role: "cell", class: "pick" }, h("input", { type: "checkbox", "aria-label": `Select ${item.label}`, onchange: onpick })),
     h("td", { role: "cell", class: "name" }, placeLink(item.path, {}, picture(item), h("span", { title: item.label }, item.label, item.hit && h("small", {}, h("b", {}, `Line ${item.hit.line}`), item.hit.text)), marks(item.path))),
     h("td", { role: "cell", class: "modified" }, dates.format(item.modified)),
-    h("td", { role: "cell", class: "size" }, item.dir ? "" : size(item.size)),
+    h("td", { role: "cell", class: "size" }, item.dir ? weightOf(item.path) : size(item.size)),
     h("td", { role: "cell", class: "more" }, iconButton("more", `Actions for ${item.label}`, (event) => itemMenu(event.currentTarget, [item]))),
   );
 }

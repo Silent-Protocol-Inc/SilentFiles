@@ -16,14 +16,14 @@ const clock = (seconds) => {
   const [hours, minutes, rest] = [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, String(whole % 60).padStart(2, "0")];
   return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
 };
-const kept = () => {
+export const kept = () => {
   try {
     return JSON.parse(localStorage.getItem(KEPT)) ?? {};
   } catch {
     return {};
   }
 };
-const keep = (change) => localStorage.setItem(KEPT, JSON.stringify({ ...kept(), ...change }));
+export const keep = (change) => localStorage.setItem(KEPT, JSON.stringify({ ...kept(), ...change }));
 
 const PRESSED = { Play: "resume", Pause: "pause", Mute: "mute", Unmute: "unmute" };
 

@@ -360,7 +360,7 @@ export async function code(text) {
 }
 
 /** `item` is a listing entry with its `path`; a folder can bring its `entries`. The picture has `broken` when the file couldn't be read as what it says it is. */
-export async function draw(item, { fileUrl, load }) {
+export async function draw(item, { fileUrl, stillUrl, load }) {
   await ready;
   if (item.dir) {
     const entries = item.entries ?? (await load(item.path)).entries;
@@ -370,9 +370,11 @@ export async function draw(item, { fileUrl, load }) {
   const kind = kindOf(item.name);
   let broken = false;
   try {
-    if (kind === "image" && item.size < 20e6) {
-      const image = Object.assign(new Image(), { src: fileUrl(item.path) });
-      await image.decode();
+    const small = stillUrl(item, 960);
+    if (kind === "image" && (item.size < 20e6 || small !== fileUrl(item.path))) {
+      const image = Object.assign(new Image(), { src: small });
+      // A kind the server does not know may be one the browser does.
+      await image.decode().catch(() => ((image.src = fileUrl(item.path)), image.decode()));
       return photo(image, image.naturalWidth, image.naturalHeight);
     }
     if (kind === "video") {

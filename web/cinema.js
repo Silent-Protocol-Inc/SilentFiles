@@ -8,6 +8,7 @@ import { SKIP, swap, transport } from "./player.js";
 import { nameOf } from "./server.js";
 import { setting } from "./settings.js";
 import { burst, hushFor, play, searching } from "./sound.js";
+import { createSubtitles } from "./subtitles.js";
 import { createTube } from "./tube.js";
 import { createSlot, createTape, eject, exchange, fill, swallow } from "./vcr.js";
 
@@ -72,6 +73,7 @@ export function openCinema(paths, at, { download, home, set }) {
     prepare();
     const video = h("video", { playsinline: true, preload: "auto" });
     hushFor(video);
+    const subtitles = createSubtitles(video);
     const title = h("h2", { id: "cinema" });
     const place = h("p");
     const slot = createSlot();
@@ -90,6 +92,7 @@ export function openCinema(paths, at, { download, home, set }) {
         place.textContent = paths.length > 1 ? `Video ${paths.indexOf(path) + 1} of ${paths.length}` : "";
         video.setAttribute("aria-label", nameOf(path));
         began = start;
+        void subtitles.load(path);
         void (turn++ ? change(path) : enter(path));
       },
     });
@@ -100,14 +103,14 @@ export function openCinema(paths, at, { download, home, set }) {
       if (room.requestFullscreen) return room.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
       video.webkitEnterFullscreen?.(); // iPhones only fill the screen with the video itself.
     });
-    stage = h("div", { class: "glass screen", "data-plain": !tube.works() }, video, canvas, h("span", { class: "buffering", "aria-hidden": "true" }));
+    stage = h("div", { class: "glass screen", "data-plain": !tube.works() }, video, canvas, subtitles.node, h("span", { class: "buffering", "aria-hidden": "true" }));
     const dial = createDial(controls.volume, video);
     const front = h(
       "div",
       { class: "front" },
       h("div", { class: "readout" }, h("div", { class: "about" }, title, place), controls.status, controls.scrub),
       h("div", { class: "vcr" }, slot, h("i", { class: "vent" }), key([icon("eject"), "Eject"], () => leave(), { class: "eject", "data-sound": "panel" })),
-      h("div", { class: "transport" }, controls.keys, h("div", { class: "keys side" }, controls.pace, controls.mute, whole, iconKey("download", "Download", () => download(controls.path()))), dial.node),
+      h("div", { class: "transport" }, controls.keys, h("div", { class: "keys side" }, controls.pace, subtitles.key, controls.mute, whole, iconKey("download", "Download", () => download(controls.path()))), dial.node),
     );
     const hull = h("i", { class: "case hull", "aria-hidden": "true" });
     const machine = h("div", { class: "theatre" }, hull, stage, front);
@@ -124,6 +127,7 @@ export function openCinema(paths, at, { download, home, set }) {
       ArrowDown: () => dial.by(-2),
       m: () => controls.mute.click(),
       f: () => whole.click(),
+      c: () => subtitles.key.click(),
       n: () => controls.next.click(),
       p: () => controls.back.click(),
     };

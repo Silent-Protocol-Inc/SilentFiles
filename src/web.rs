@@ -20,7 +20,10 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
+use tokio::{
+    io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt},
+    sync::Semaphore,
+};
 use tokio_util::io::ReaderStream;
 use tower_http::{compression::CompressionLayer, set_header::SetResponseHeaderLayer};
 
@@ -33,8 +36,9 @@ use crate::{
     labels::{Change, Label, Labels},
     problem::{explain, problem, refuse},
     shares::Shares,
+    stills::{Still, Stills},
     storage::{
-        Inside, Listing, Pack, Space, Wanted,
+        Inside, Listing, Pack, Space, Wanted, Weights, clean,
         rights::{Checkup, Details, Repair},
     },
     trash::Keeping,
@@ -72,6 +76,10 @@ struct App {
     shares: Arc<Shares>,
     door: Arc<shares::Door>,
     versions: Arc<Versions>,
+    stills: Arc<Stills>,
+    /// Making a small copy takes memory and a processor, and counting folders a disk. Only a few do so at once.
+    darkroom: Arc<Semaphore>,
+    scales: Arc<Semaphore>,
     keeping: Arc<Keeping>,
     /// Held while a shared folder is packed.
     packing: Arc<tokio::sync::Mutex<()>>,
@@ -103,6 +111,9 @@ pub fn router(
         shares: Arc::new(Shares::open(data)?),
         door: Arc::default(),
         versions: Arc::new(Versions::open(data)?),
+        stills: Arc::new(Stills::open(data)?),
+        darkroom: Arc::new(Semaphore::new(3)),
+        scales: Arc::new(Semaphore::new(2)),
         keeping: Arc::new(Keeping::open(data)?),
         packing: Arc::default(),
         uploads: Arc::default(),
@@ -113,11 +124,13 @@ pub fn router(
         .route("/api/list", get(list))
         .route("/api/search", get(search))
         .route("/api/search/inside", get(search_inside))
+        .route("/api/weights", get(weigh))
         .route("/api/labels", get(list_labels).post(change_labels))
         .route("/api/space", get(space))
         .route("/api/activity", get(list_activity).delete(forget_activity))
         .layer(CompressionLayer::new())
         .route("/api/file", get(read).put(write))
+        .route("/api/still", get(still))
         .route("/api/upload", post(uploads::open).patch(uploads::piece).delete(uploads::stop))
         .route("/api/shares", get(shares::list).post(shares::add).delete(shares::end))
         .route("/api/folder", put(create_folder))
@@ -202,7 +215,7 @@ pub fn router(
 fn watch_trash(app: &App) {
     let (activity, keeping, storage) =
         (Arc::downgrade(&app.activity), Arc::downgrade(&app.keeping), Arc::downgrade(&app.storage));
-    let rest = (app.labels.clone(), app.versions.clone());
+    let rest = (app.labels.clone(), app.versions.clone(), app.stills.clone());
     tokio::spawn(async move {
         let mut hours = tokio::time::interval(std::time::Duration::from_secs(60 * 60));
         loop {
@@ -212,8 +225,12 @@ fn watch_trash(app: &App) {
             else {
                 return;
             };
-            let (labels, versions) = rest.clone();
-            let done = blocking(move || clear_trash(&activity, &keeping, &storage, &labels, &versions)).await;
+            let (labels, versions, stills) = rest.clone();
+            let done = blocking(move || {
+                stills.trim()?;
+                clear_trash(&activity, &keeping, &storage, &labels, &versions, &stills)
+            })
+            .await;
             if let Err(e) = done {
                 tracing::warn!("cannot look through the trash: {e}");
             }
@@ -227,6 +244,7 @@ fn clear_trash(
     storage: &Disk,
     labels: &Labels,
     versions: &Versions,
+    stills: &Stills,
 ) -> io::Result<()> {
     let names: Vec<String> = storage.trashed()?;
     for name in keeping.due(&names)? {
@@ -234,6 +252,7 @@ fn clear_trash(
         let change = activity.begin("expire", &path, None);
         let result = storage.delete(&path).and_then(|()| {
             labels.follow(&path, None)?;
+            stills.forget(&path);
             versions.follow(&path, None)
         });
         change.end(&result, None);
@@ -326,6 +345,49 @@ async fn search(State(app): State<App>, Query(at): Query<At>, Query(wanted): Que
     Ok(response)
 }
 
+/// The sizes of the folders in a folder, a part at a time. `q` is the name to go on behind.
+async fn weigh(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Weights>, Error> {
+    let _turn = app.scales.clone().acquire_owned().await.map_err(io::Error::other)?;
+    Ok(Json(blocking(move || app.storage.weigh(&at.path, &at.q)).await?))
+}
+
+#[derive(Deserialize)]
+struct Print {
+    path: String,
+    side: u32,
+}
+
+/// A small copy of a picture. The browser asks each time whether it is still right, so nothing is seen after signing out.
+async fn still(
+    State(app): State<App>,
+    Query(Print { path, side }): Query<Print>,
+    headers: HeaderMap,
+) -> Result<Response, Error> {
+    let _turn = app.darkroom.clone().acquire_owned().await.map_err(io::Error::other)?;
+    let known = headers.get(header::IF_NONE_MATCH).cloned();
+    let made = blocking(move || {
+        let path = clean(&path)?;
+        let original = app.storage.read(&path)?;
+        let version = original.version.clone();
+        if known.is_some_and(|known| known == version.as_str()) {
+            return Ok((version, None));
+        }
+        Ok((version, Some(app.stills.of(&path, original, side)?)))
+    })
+    .await;
+    let (version, still) = match made {
+        Err(problem) if problem.kind() == io::ErrorKind::Unsupported => {
+            return Ok(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
+        }
+        made => made?,
+    };
+    let keep = [(header::ETAG, version), (header::CACHE_CONTROL, "private, no-cache".into())];
+    Ok(match still {
+        None => (StatusCode::NOT_MODIFIED, keep).into_response(),
+        Some(Still { bytes, kind }) => (keep, [(header::CONTENT_TYPE, kind)], bytes).into_response(),
+    })
+}
+
 async fn search_inside(
     State(app): State<App>,
     Query(at): Query<At>,
@@ -371,6 +433,7 @@ async fn trash(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Tras
         app.keeping.arrived(place.rsplit('/').next().unwrap_or_default())?;
         app.labels.follow(&at.path, Some(&place))?;
         app.versions.follow(&at.path, Some(&place))?;
+        app.stills.forget(&at.path);
         app.shares.follow(&at.path, None)?; // Nobody expects a link to show what is in the trash.
         Ok(place)
     });
@@ -400,7 +463,7 @@ async fn keeping(State(app): State<App>) -> Json<Days> {
 async fn keep_for(State(app): State<App>, Json(Days { days }): Json<Days>) -> Result<StatusCode, Error> {
     blocking(move || {
         app.keeping.set_days(days)?;
-        clear_trash(&app.activity, &app.keeping, &app.storage, &app.labels, &app.versions)
+        clear_trash(&app.activity, &app.keeping, &app.storage, &app.labels, &app.versions, &app.stills)
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -601,6 +664,7 @@ impl App {
     fn follow(&self, from: &str, to: Option<&str>) -> io::Result<()> {
         self.labels.follow(from, to)?;
         self.versions.follow(from, to)?;
+        self.stills.forget(from);
         self.shares.follow(from, to)
     }
 
@@ -831,6 +895,7 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("cassette.js", "text/javascript", include_bytes!("../web/cassette.js")),
     ("walkman.js", "text/javascript", include_bytes!("../web/walkman.js")),
     ("passage.js", "text/javascript", include_bytes!("../web/passage.js")),
+    ("subtitles.js", "text/javascript", include_bytes!("../web/subtitles.js")),
     ("player.js", "text/javascript", include_bytes!("../web/player.js")),
     ("sound.js", "text/javascript", include_bytes!("../web/sound.js")),
     ("foley.js", "text/javascript", include_bytes!("../web/foley.js")),
@@ -1295,6 +1360,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn folders_are_counted_and_pictures_have_small_copies() {
+        let browser = Browser::new().await;
+        fs::create_dir_all(browser.path("heavy/deep")).unwrap();
+        fs::write(browser.path("heavy/one"), "12345").unwrap();
+        fs::write(browser.path("heavy/deep/two"), "123").unwrap();
+        let weights = browser.get("/api/weights").await.json();
+        assert_eq!((&weights["folders"]["heavy"], &weights["next"]), (&json!([8, true]), &json!(null)));
+        assert!(browser.get("/api/weights?q=heavy").await.json()["folders"].get("heavy").is_none());
+
+        image::RgbImage::new(800, 400).save(browser.path("photo.png")).unwrap();
+        let still = browser.get("/api/still?path=photo.png&side=240").await;
+        assert_eq!(
+            (still.status, &still.headers[header::CONTENT_TYPE]),
+            (200, &HeaderValue::from_static("image/jpeg"))
+        );
+        let version = still.headers[header::ETAG].to_str().unwrap().to_owned();
+        let again = browser.send("GET", "/api/still?path=photo.png&side=240", &[("if-none-match", &version)], "").await;
+        assert_eq!(again.status, 304);
+        assert_eq!(browser.get("/api/still?path=heavy/one&side=240").await.status, 415);
+        assert_eq!(browser.get("/api/still?path=../photo.png&side=240").await.status, 400);
+    }
+
+    #[tokio::test]
     async fn search_can_ask_for_a_kind_a_size_and_a_time() {
         let browser = Browser::new().await;
         fs::create_dir(browser.path("trip.mp4")).unwrap();
@@ -1326,6 +1414,8 @@ mod tests {
         let calls = [
             ("GET", "/api/list"),
             ("GET", "/api/search?q=a"),
+            ("GET", "/api/weights"),
+            ("GET", "/api/still?path=a.png&side=240"),
             ("GET", "/api/file?path=docs"),
             ("PUT", "/api/file?path=new"),
             ("PUT", "/api/folder?path=new"),

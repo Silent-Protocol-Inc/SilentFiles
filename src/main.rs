@@ -10,6 +10,7 @@ mod labels;
 mod problem;
 mod remote;
 mod shares;
+mod stills;
 mod storage;
 mod trash;
 mod updates;
