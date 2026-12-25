@@ -38,18 +38,18 @@ Static is the voice of the set. It comes with a change of the picture, never wit
 
 | Event | Sound | Seconds | Weight |
 |---|---|---|---|
-| Another file of the same kind | `micro` | 0.12 | A breath |
-| Another kind of picture | `preview` | 0.2 | Soft |
-| Previous and next item on the set | `channel` | 0.18 | Clear |
+| Another file of the same kind | `micro` | 0.12 | Light |
+| Another kind of picture | `preview` | 0.36 | Clear |
+| Previous and next item on the set | `channel` | 0.36 | Clear |
 | A preview that takes longer than 0.35 seconds | `seekRun`, then `signal` | until it is there, at most about 5; 0.2 | Quiet, then clear |
 | A file without a preview | `unsupported` | 0.19 | Dull |
 | A damaged picture or video | `broken` | 0.4 | Unstable |
 | The item is out of reach | `glitch` | 0.24 | Uneasy |
 | Passkey or code wanted; wrong password | `ask`; `denied` | 0.3; 0.42 | Soft; unstable |
-| Signed in; signed out | `dive`; `dark` | 0.4 of static in each scene | Strong |
+| Signed in; signed out | `dive`; `dark` | 2.1 of static, dying away under the files; 0.4 | Strong |
 | Switched on; switched off in the settings | `warm`; `cool` | 0.8 of static; 0.32 | Strong |
 | Another picture setting | `mode` | 0.14 | Soft |
-| No signal, on the sign-in page | `static` | runs on, off unless switched on | Soft |
+| No signal, on the sign-in page | `static` | runs on, strong for three seconds, then at 70% | Clear |
 
 - News about the same item, such as a folder that changed, renews the picture without tearing and without static.
 - An upload ends on the shelf: `door` and `glide` while the cassette is taken out and carried, `seat` when it is pushed into its slot, a `slot` for each one behind it.
@@ -78,7 +78,7 @@ Static is the voice of the set. It comes with a change of the picture, never wit
   all the way up, the eight loudest sounds at once still stay below the limit.
 - Off for everything is silent mode. The knob of the television turns the main volume in steps of 10%, and a press switches it off and on.
 - A switch that goes on, or a slider that is let go, plays a sample of its object.
-- Two extras are off at first: the hiss while the television has no signal, and a tick while pointing at things.
+- The static of the sign-in page has a switch of its own. A tick while pointing at things is off at first.
 
 The choices are kept in this browser. In a tab that is not in view all sounds pause, music goes on.
 
@@ -195,24 +195,24 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 
 | Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
 |---|---|---|---|---|---|---|---|
-| `dive` | Into the screen, and the tube switches on | charge, friction, coil, relay, static, tearing static, mains hum | tv | static | 1.60 s | 0.36 | 1 |
+| `dive` | Into the screen, and the tube switches on | charge, friction, coil, relay, static, tearing static, mains hum | tv | static | 3.10 s | 0.40 | 1 |
 | `dark` | Signing out: the tube switches off | relay, coil, tearing static, static, charge | tv | static | 0.80 s | 0.34 | 1 |
 | `warm` | The television is switched on in the settings | relay, coil, mains hum, charge, tearing static, static | tv | static | 1.10 s | 0.34 | 1 |
 | `cool` | The television is switched off in the settings | relay, coil, tearing static, charge | tv | static | 0.32 s | 0.26 | 1 |
-| `mode` | Another kind of television picture in the settings | relay, mains hum, tearing static | tv | static | 0.14 s | 0.08 | 2 |
-| `micro` | The picture follows the pointer or the arrow keys | tearing static | tv | static | 0.12 s | 0.04 | 8 |
-| `preview` | Another kind of picture: from a folder to a photo, from a song to a text | tearing static, mains hum | tv | static | 0.20 s | 0.08 | 6 |
-| `unsupported` | A kind of file the set has no picture for | tearing static, relay | tv | static | 0.19 s | 0.05 | 4 |
-| `channel` | The two item keys of the television | relay, tearing static, mains hum | tv | static | 0.18 s | 0.13 | 7 |
-| `signal` | A picture that took a while is found | tearing static, mains hum, relay | tv | static | 0.20 s | 0.12 | 5 |
-| `seekRun` | A picture is on its way, after 0.35 seconds | static, mains hum, tearing static | tv | static | runs on | 0.04 | 1 |
-| `broken` | A damaged file | mains hum, tearing static, relay | tv | static | 0.40 s | 0.13 | 5 |
-| `ask` | Sign-in: the set asks for a passkey or a code | tearing static, charge, relay | tv | static | 0.30 s | 0.08 | 3 |
-| `denied` | Sign-in: the red card after a wrong password | relay, tearing static, mains hum | tv | static | 0.42 s | 0.12 | 3 |
-| `glitch` | The item is out of reach, the old picture stays | mains hum, static | tv | static | 0.24 s | 0.10 | 3 |
+| `mode` | Another kind of television picture in the settings | relay, mains hum, tearing static | tv | static | 0.14 s | 0.18 | 2 |
+| `micro` | The picture follows the pointer or the arrow keys | tearing static | tv | static | 0.12 s | 0.10 | 8 |
+| `preview` | Another kind of picture: from a folder to a photo, from a song to a text | static, tearing static, mains hum | tv | static | 0.36 s | 0.18 | 6 |
+| `unsupported` | A kind of file the set has no picture for | tearing static, relay | tv | static | 0.19 s | 0.14 | 4 |
+| `channel` | The two item keys of the television | static, relay, tearing static, mains hum | tv | static | 0.36 s | 0.19 | 7 |
+| `signal` | A picture that took a while is found | tearing static, mains hum, relay | tv | static | 0.20 s | 0.19 | 5 |
+| `seekRun` | A picture is on its way, after 0.35 seconds | static, mains hum, tearing static | tv | static | runs on | 0.12 | 1 |
+| `broken` | A damaged file | mains hum, tearing static, relay | tv | static | 0.40 s | 0.20 | 5 |
+| `ask` | Sign-in: the set asks for a passkey or a code | tearing static, charge, relay | tv | static | 0.30 s | 0.17 | 3 |
+| `denied` | Sign-in: the red card after a wrong password | relay, tearing static, mains hum | tv | static | 0.42 s | 0.19 | 3 |
+| `glitch` | The item is out of reach, the old picture stays | mains hum, static | tv | static | 0.24 s | 0.21 | 3 |
 | `panel` | Raised buttons of the television | keycap, cabinet, steel catch | tv | controls | 0.12 s | 0.25 | 5 |
 | `tune` | The volume knob | steel catch, hollow plastic shell | tv | controls | 0.16 s | 0.24 | 4 |
-| `static` | No signal yet, on the sign-in page | static, mains hum | tv | ambience | runs on | 0.05 | 1 |
+| `static` | No signal yet, on the sign-in page | static, mains hum | tv | ambience | runs on | 0.15 | 1 |
 
 ### Work on files
 
@@ -368,9 +368,6 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `cassette.lock` | `door` | The door of the player falls shut. It is there and it moves |
 | `cassette.engage` | `roll` | The play key goes down and the reels start |
 | `cassette.end` | `autostop` | The last song is over |
-| `cassette.eject` | `stop` on the key, then `latch`, `door` | The lid springs open, and shuts behind the cassette |
-| `cassette.home` | `rackSeat` | It is back at its file |
-| `player.leave` | `stow` | The empty player goes |
 | `rack.pickup` | `pull` | A cassette slides out under the pointer |
 | `rack.return` | `push` | And back |
 | `rack.open` | `take` | Pressed, the file opens |

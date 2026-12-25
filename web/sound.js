@@ -190,18 +190,21 @@ function loop(name, level, rate = 1) {
   };
 }
 
-/** What a tube gives off while it is on: the coil, and snow far behind the picture. */
+/** What a tube gives off without a signal: the coil, and snow. It comes in strong and settles, because it may run for long. */
 let loudness = 0;
 let tube;
 function air() {
-  const level = ready() && setting("tv") && setting("hiss") && hasPicture() ? loudness : 0;
+  const level = ready() && setting("tv") && setting("snow") && hasPicture() ? loudness : 0;
   if (!level) {
     if (context) tube?.stop(0.12);
     tube = undefined;
-  } else if (tube) tube.run(1, level, 0.3);
-  else tube = loop("static", level);
+  } else if (tube) tube.run(1, level * 0.7, 0.3);
+  else {
+    tube = loop("static", level);
+    tube?.run(1, level * 0.7, 1.5, context.currentTime + 3);
+  }
 }
-/** The hiss of a set without a signal, from 0 for none to 1, if it is switched on. It waits for the first press, because browsers allow no sound before that. */
+/** The static of a set without a signal, from 0 for none to 1, unless it is switched off. It waits for the first press, because browsers allow no sound before that. */
 export function television(level) {
   loudness = level;
   air();

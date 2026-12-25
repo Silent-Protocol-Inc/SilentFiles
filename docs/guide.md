@@ -228,8 +228,9 @@ connection.
 
 ## Sounds and motion
 
-The television answers every change of its picture with a little static: a breath for the next file, stronger for a new channel,
-unsteady for a damaged file. A soft hiss while it has no signal, on the sign-in page, can be switched on in the settings.
+The television answers every change of its picture with static: short for the next file, stronger for a new channel,
+unsteady for a damaged file. On the sign-in page it has no
+signal, and its static runs on until you are in. You can switch that off in the settings.
 Browsers allow sound only after the first press, so a page that has just opened is silent.
 [All sounds and the rules behind them](sounds.md).
 

@@ -99,7 +99,7 @@ async function walk(name, part) {
       await page.getByLabel("Password").fill("wrong password");
       await press("Sign in");
       await page.getByText("That password isn't right").waitFor();
-      assert.equal(await page.evaluate(() => window.loops), 0); // The hiss of the television is off unless it is asked for.
+      await page.waitForFunction(() => window.loops === 1); // A set without a signal is heard.
       await fits("sign-in");
       await page.getByLabel("Password").fill(password);
       await press("Sign in");

@@ -120,7 +120,7 @@ const DEFAULTS = {
   volume: 50,
   ...Object.fromEntries(OBJECTS.flatMap(([name]) => [[name, true], [`${name}Volume`, 50]])),
   pointing: false,
-  hiss: false,
+  snow: true,
   hidden: true,
   remove: "ask",
   archive: "zip",
@@ -241,7 +241,7 @@ function mixer() {
     const level = h("span", { class: "percent", "aria-hidden": "true" });
     return { name, volume, on, slider, level, node: h("div", { class: "strip" }, h("label", { class: "switch" }, on, h("span", {}, label)), slider, level) };
   });
-  const hiss = toggle("hiss", "Hiss while the television has no signal");
+  const snow = toggle("snow", "Static while the television has no signal");
   const pointing = toggle("pointing", "Tick while pointing at things");
   showMixer = () => {
     for (const { name, volume, on, slider, level } of strips) {
@@ -253,11 +253,11 @@ function mixer() {
       slider.setAttribute("aria-valuetext", `${chosen[volume]}%`);
       level.textContent = slider.disabled ? "Off" : `${chosen[volume]}%`;
     }
-    hiss.firstChild.disabled = !chosen.sound || !chosen.tv;
+    snow.firstChild.disabled = !chosen.sound || !chosen.tv;
     pointing.firstChild.disabled = !chosen.sound || !chosen.controls;
   };
   showMixer();
-  return h("fieldset", { class: "mixer" }, h("legend", {}, "Sounds"), strips.map(({ node }) => node), h("div", { class: "switches" }, hiss, pointing));
+  return h("fieldset", { class: "mixer" }, h("legend", {}, "Sounds"), strips.map(({ node }) => node), h("div", { class: "switches" }, snow, pointing));
 }
 
 function choices(name, legend, options, className = "segments") {

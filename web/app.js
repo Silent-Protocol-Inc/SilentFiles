@@ -520,7 +520,7 @@ const label = h("strong");
 const facts = h("span");
 const counter = h("span", { class: "counter" });
 const glass = placeLink("", { class: "glass" }, screen);
-// The set on the sign-in page has no signal yet, so it may hiss. In front of the files each change of the picture brings its own static.
+// The set on the sign-in page has no signal yet, so its static runs on. In front of the files each change of the picture brings its own static.
 new ResizeObserver(() => television(glass.offsetWidth && app.querySelector(".door") ? 1 : 0)).observe(glass);
 /** The item on the screen, and the items around it that the two arrow keys step through. */
 let tuned;
