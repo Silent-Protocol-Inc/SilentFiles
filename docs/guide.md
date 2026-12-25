@@ -18,7 +18,9 @@ See-through. Both choices are kept in this browser.
 
 - **Select** lets you pull several items out of the shelf, like tapes: press the ones you want, and press again to put one back.
   On a desktop, Ctrl or Shift and a click do the same.
-- **View** changes the layout, the order, groups and filters, and shows hidden files.
+- **View** changes the layout, the order, groups and filters, and shows hidden files. **Count folder sizes** can be turned off
+  there when the disk is slow.
+- In the two icon views a picture is an instant photo that shows a small copy of it.
 - **A right-click** on an item, or its ⋮, opens everything you can do with it.
 - **`?`** shows every shortcut.
 
@@ -42,6 +44,9 @@ When an upload is done, its cassette leaves the deck and slides into its place i
 
 The machine above the list searches **All files**, or only **This folder** and the folders in it. Press `/` to type, and Enter or
 **Find** to search at once. Its lamp says what it does and how many it found.
+
+**Filter** narrows it by type, size and time of the last change. The chips below the machine show what is chosen; press one to
+drop it. With a filter you can search without typing: all videos over 1 GB, for example.
 
 The search looks at names first, then inside text files. A result shows the line, and opens there. It leaves out files over 4 MB,
 `.git`, the trash and other servers, and stops after 200 files or eight seconds.
@@ -167,11 +172,16 @@ Giving files to another user needs the administrator, so SilentFiles shows the c
 
 A song opens in the cassette player, which stays open while you browse. The next songs of the folder follow. **–** puts it away; a
 keychain with a small cassette stays at the edge. Press or tap it, or pull it towards you with the mouse or a finger, and the player is back.
+After the last song the player opens, the cassette goes back to its file, and the player leaves. Press **Play** on the way to
+hear it again.
 
 A video becomes a tape. It comes out of its row, goes into the recorder of the television, and the view moves up to the screen.
 On a phone the view goes down to a television below the files. Press anywhere to skip the scene. **Eject**, or Escape, brings the
 tape back to its file. **F** shows the film alone on the whole screen. The knob sets the volume and snaps from step to step; on
 phones that can, you feel each step. In calm mode there are no scenes.
+
+**Subtitles** come from `.srt` and `.vtt` files in the same folder that begin with the name of the video, such as `Trip.srt` or
+`Trip.id.srt`. The key **CC**, or **C**, goes through the languages and Off. SilentFiles remembers your choice.
 
 What can play depends on your browser.
 
@@ -207,6 +217,14 @@ Settings, **About and updates** shows the version and what SilentFiles is made o
 version, only when you press it. **Update now** downloads it, compares its checksum, tries it, and restarts SilentFiles with it. The
 version from before stays next to it as `silentfiles.previous`. Where SilentFiles can't replace itself, on Windows and in Docker, the
 page shows the command to run.
+
+**What comes next** opens the roadmap: what is planned, how useful it is, how hard it is to build, and what was left out on purpose.
+
+## On your phone or as an app
+
+**On this device** on the same page puts SilentFiles on the home screen or among your apps, where it opens without the bars of
+the browser. This needs HTTPS. On an iPhone or iPad, use the steps shown there. Your files stay on the server, so it needs a
+connection.
 
 ## Sounds and motion
 

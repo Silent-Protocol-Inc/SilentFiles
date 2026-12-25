@@ -11,7 +11,8 @@ The first version.
 - **Uploads** of files and whole folders, by a key or dragged from the device onto the page or onto one folder. They go on
   after a broken connection. The finished cassette is put into its
   place in the list.
-- **Search** in names and inside text files, in all files or one folder.
+- **Search** in names and inside text files, in all files or one folder, by type, size and time.
+- **Folder sizes** in the list, and **small copies of photos**, shown as instant prints.
 - **Links for others** to a file or folder, or to put files into a folder, with an end date, limits and a password.
 - **Microfiche reader** for PDF files: every page is a frame on a film that moves under a lens. Page numbers, zoom, turning, light
   text on dark, full screen, text that can be copied, and files with a password.
@@ -30,7 +31,10 @@ The first version.
 - **Slide viewer** for pictures: each one becomes a mounted slide that goes into a lit viewer, with zoom and a full screen
   that shows nothing but the picture. On a phone held upright the viewer lies on its side for a wide picture, so that it
   fills the screen, or stays upright if you choose so.
-- **Cassette player** for music, and a television with a recorder that plays videos as tapes.
+- **Cassette player** for music. After the last song the cassette goes back to its file.
+- **Television with a recorder** that plays videos as tapes, with subtitles from `.srt` and `.vtt` files.
+- **On the home screen** of a phone, or as an app on a computer.
+- **Roadmap** in the program: what may come next.
 - **Other servers** over SFTP, FTP and FTPS.
 - **Security**: two-step sign-in, passkeys, signed-in devices, access log, activity log.
 - **Television** in five sizes, chosen by the screen or by you, and five models: Classic, Walnut, Studio, Space age and

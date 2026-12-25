@@ -30,7 +30,8 @@ Scope: the whole repository, read from the source on 25 December 2026 (version 1
 | `/access` | `web/account.js#accessSheet` | `/api/access`, `/api/places` | `account` |
 | `/servers` | `web/servers.js#serversSheet` | `/api/servers` | `servers.mjs` |
 | `/git`, `/git/…` | `web/git.js#gitSheet` | `/api/git*` | `git` |
-| `/about` | `web/about.js` | `/api/about`, `/api/update` | `update.mjs` |
+| `/about` | `web/about.js`; `web/install.js#installPart` (home screen) with `web/app.webmanifest` and the icons | `/api/about`, `/api/update` | `update.mjs`, `next` |
+| `/roadmap` | `web/roadmap.js`, reads `ROADMAP.md` | asset `roadmap.md` | `next` |
 | `/shortcuts` | `web/app.js#shortcutsSheet` | none | `press.mjs` |
 
 ## Controls
@@ -50,6 +51,9 @@ Scope: the whole repository, read from the source on 25 December 2026 (version 1
 | Select, View, New, Upload | `web/app.js#folderSheet`, `web/settings.js#viewControls`, `web/app.js#create` | `/api/search`, `/api/folder`, `/api/file` |
 | Upload files or a folder, go on after a broken connection | `web/send.js` (pieces, also for guests), `web/upload.js#upload`, `#fromPicker`, `#fromDrop`; dragged from the device: `web/app.js` (dragover, drop), `web/landing.js` | `/api/upload` |
 | Search inside files | `web/app.js#folderSheet` | `/api/search/inside` |
+| Search by type, size and time | `web/finder.js` (key Filter), `web/app.js#SEARCHED`; test part `narrow` | `src/storage.rs#Wanted` |
+| Folder sizes | `web/app.js#weigh`, `#weightOf`, setting `weigh`; test part `sizes` | `/api/weights`, `src/storage.rs#weigh` |
+| Photo previews: instant print in the icon views, picture on the television | `web/app.js#picture`, `#snapshot`, `web/server.js#stillUrl`; test part `sizes` | `/api/still`, `src/stills.rs` |
 | Share links: make, list, end, password | `web/shares.js`; the page of a guest is `web/share.js`; test part `share` | `/api/shares`, `/s/{id}`, `/api/shared/{id}` |
 | Ask for files: a link that takes them | `web/shares.js#askForFiles`; the page of a guest is `web/inbox.js`; test part `inbox` | `src/shares.rs`, `src/web/shares.rs`, `src/web/uploads.rs` |
 | Details and permissions, repair | `web/details.js`; repair is on `/settings`; test part `rights` | `src/storage/rights.rs`, `src/archive.rs`, `src/remote.rs` |
@@ -73,8 +77,9 @@ Scope: the whole repository, read from the source on 25 December 2026 (version 1
 | Split screen, drag between panes | `web/panes.js`, `web/app.js#folderUnder` | none |
 | Live preview and console | `web/panes.js#openLive`, `web/bridge.js` | `/api/live`, `/live/{id}/…` |
 | Slide viewer: pictures from a row, a rack tape or a file page (`web/app.js#look`) | `web/viewer.js#openViewer` holds what is shown, zoom and full screen; `web/optic.js#createScene` moves slide, viewer and view; test part `slides` | `/api/file` |
-| Music | `web/player.js#playAudio`, `web/walkman.js`, `web/cassette.js`, `web/shelve.js` (an upload is put into the list), `web/keychain.js` (the charm is brushed, pulled, brings the player back), `web/rope.js` (how it hangs and moves) | `/api/file` |
+| Music | `web/player.js#playAudio`, `web/walkman.js` (`insert`, `eject` after the last song, `back`), `web/cassette.js`, `web/shelve.js` (an upload is put into the list), `web/keychain.js` (the charm is brushed, pulled, brings the player back), `web/rope.js` (how it hangs and moves) | `/api/file` |
 | Video | `web/cinema.js#openCinema` (scenes, camera, full screen), `web/player.js#transport` (keys and sliders), `web/vcr.js` (slot and tapes, also on the sign-in page), `web/knob.js#turnable` (volume knob, also for the sounds knob of the television), `web/tube.js` (film and snow on the glass) | `/api/file` |
+| Subtitles | `web/subtitles.js`, used by `web/cinema.js`; test part `subs` | `/api/list`, `/api/file` |
 | Shortcut keys | the `keydown` listeners in `web/app.js`, `web/player.js`, `web/viewer.js` | none |
 
 ## Shared parts of the interface

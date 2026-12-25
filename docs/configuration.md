@@ -42,6 +42,7 @@ On Linux, macOS and Termux only your user can read it. When it lies inside the f
 | `shares.json` | Links for others, with hashes of their passwords |
 | `trash.json` | How long the trash keeps things, and since when each is in it |
 | `versions/` | Earlier versions of texts, as they were |
+| `stills/` | Small copies of pictures, up to 1 GB. You can delete it: they are made again |
 | `github.json` | The GitHub token, if you connected an account |
 | `servers.json` | Other servers, with their passwords or keys |
 | `countries.mmdb` | The country list, if you downloaded it |

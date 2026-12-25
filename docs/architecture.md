@@ -22,6 +22,7 @@ src/web.rs ── routes, sign-in check, headers
         │     └── remote.rs   SFTP, FTP, FTPS
         ├── git.rs       runs the git program
         ├── versions.rs, trash.rs   earlier texts, and when the trash goes
+        ├── stills.rs    small copies of pictures, in the data folder
         ├── updates.rs   finds, checks and installs a new version
         └── labels.rs, shares.rs, visitor.rs, github.rs, problem.rs
 ```

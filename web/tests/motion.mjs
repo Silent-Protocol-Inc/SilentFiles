@@ -1,7 +1,8 @@
 // Watches every kind of movement frame by frame: nothing may block the page while it moves, nothing may jump, and only
 // properties that a graphics chip moves by itself may be animated.
 import assert from "node:assert/strict";
-import { copyFile, mkdir, writeFile } from "node:fs/promises";
+import { Buffer } from "node:buffer";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { startServer } from "./server.mjs";
 
@@ -21,7 +22,12 @@ await mkdir(`${server.folder}/shop/tapes`, { recursive: true });
 await Promise.all(Array.from({ length: 300 }, (_, i) => writeFile(`${server.folder}/shop/tape ${i}.py`, "print(1)\n".repeat(50))));
 await writeFile(`${server.folder}/shop/main.rs`, 'fn main() {\n    println!("open");\n}\n'.repeat(200));
 await copyFile(new URL("media/clip.webm", import.meta.url), `${server.folder}/shop/ab.webm`);
-for (const side of ["aa.wav", "ab.wav"]) await copyFile(new URL("media/tone.wav", import.meta.url), `${server.folder}/shop/${side}`);
+// A minute long, because the player leaves after the last song.
+const tone = await readFile(new URL("media/tone.wav", import.meta.url));
+const song = Buffer.concat([tone.subarray(0, 44), ...Array(12).fill(tone.subarray(44))]);
+song.writeUInt32LE(song.length - 8, 4);
+song.writeUInt32LE(song.length - 44, 40);
+for (const side of ["aa.wav", "ab.wav"]) await writeFile(`${server.folder}/shop/${side}`, song);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 const canvas = await browser.newPage({ viewport: { width: 2400, height: 1600 } });
 await canvas.setContent('<body style="background: conic-gradient(teal, tan, navy, teal)">');
@@ -153,6 +159,8 @@ async function pass() {
         await page.mouse.up();
       },
       "pulling the keychain": async () => page.getByRole("button", { name: /^Show the player/ }).click(),
+      "the cassette going home": async () => (await player.getByRole("slider", { name: "Position" }).evaluate((node) => ((node.value = node.max - 0.05), node.dispatchEvent(new Event("change")))), await player.waitFor({ state: "detached" })),
+      "starting music again": async () => (await link("aa.wav").click(), await player.getByRole("button", { name: "Pause" }).waitFor()),
       "closing the player": async () => player.getByRole("button", { name: "Close the player" }).click(),
       "inserting a video": async () => (await link("ab.webm").click(), await page.waitForFunction(() => document.querySelector(".cinema video")?.currentTime > 0.2)),
       "ejecting it": async () => (await page.getByRole("button", { name: "Eject" }).click(), await page.locator(".cinema").waitFor({ state: "detached" }), await page.locator(".carried").waitFor({ state: "detached" })),
