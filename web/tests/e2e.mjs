@@ -28,8 +28,8 @@ async function walk(name, part) {
     // The preview may ask for an item in the moment it is deleted or renamed.
     const gone = /status of 404/.test(message.text()) && /\/api\/(list|file)\?path=.+\.(sh|png|log|zip|txt)$/.test(message.location().url);
     const expected = gone || /status of (400|401|409|415)/.test(message.text());
-    // WebKit's words for the editor that was still on its way, for later, when the page was left. The next page asks again.
-    const left = /WebKit encountered an internal error/.test(message.text()) && message.location().url.endsWith("/editor.js");
+    // The editor is fetched ahead for later. Leaving the page or going offline stops that, and whoever needs it asks again.
+    const left = /WebKit encountered an internal error|ERR_INTERNET_DISCONNECTED/.test(message.text()) && message.location().url.endsWith("/editor.js");
     if (message.type() === "error" && !expected && !left) problems.push(`${message.text()} ${message.location().url}`);
   });
   const folder = `Trip photos & notes ${name}`;
@@ -2280,6 +2280,8 @@ async function walk(name, part) {
       await page.route("**/shortcuts", (route) => route.fulfill(check));
       await Promise.all([page.waitForEvent("load"), look()]);
       await page.locator('.desk .contact[data-state="on"]').waitFor({ state: "attached" });
+      // Only one address is stopped here. An answer from another one, still on its way, would say that all is well.
+      await page.waitForLoadState("networkidle");
       // It comes back at once, so the page says so and does not load for ever.
       await look();
       const card = page.getByText("Cloudflare wants to check your connection again");
