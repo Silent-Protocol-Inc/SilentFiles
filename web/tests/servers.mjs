@@ -94,6 +94,18 @@ async function files(kind) {
   await work("/api/compress", { paths: [`${top}/tree`], format: "zip", subfolders: true, to: `${top}/tree.zip` });
   await work("/api/extract", { path: `${top}/tree.zip` });
 
+  // Permissions, for one file and for everything in a folder. FTP does not say which ones an item has, so the same folder is
+  // read over SFTP.
+  const eye = { name: `EYE-${kind}`, kind: "sftp", host, port: KINDS.sftp, user: "tester", folder: kind, password: "correct horse" };
+  eye.trusted = (await (await expect(json("POST", "/api/servers", eye), 409)).json()).fingerprint;
+  await expect(json("POST", "/api/servers", eye), 204);
+  const mode = async (path) => (await (await expect(send(`/api/details?path=${encodeURIComponent(path.replace(home, `.servers/${eye.name}`))}&count=false`), 200)).json()).mode & 0o777;
+  await work("/api/rights", { paths: [`${top}/${odd}`], mode: 0o600, inside: false });
+  assert.equal(await mode(`${top}/${odd}`), 0o600);
+  await work("/api/rights", { paths: [`${top}/tree/a`], mode: 0o750, inside: true });
+  assert.equal(await mode(`${top}/tree/a/b`), 0o750);
+  assert.equal(await mode(`${top}/tree/a/b/7.txt`), 0o640, "A file in the folder got the wrong permissions.");
+
   // Moving within the server, and away from it
   const move = async (from, to) => {
     const answer = await json("POST", "/api/move", { from, to });

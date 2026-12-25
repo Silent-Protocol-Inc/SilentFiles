@@ -4,7 +4,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { signIn, startServer } from "./server.mjs";
 
-const server = await startServer();
+const server = await startServer({ env: { SILENTFILES_UPDATES: "http://127.0.0.1:9/" } });
 await mkdir(join(server.folder, "Documents/Letters"), { recursive: true });
 for (let i = 1; i <= 8; i++) await writeFile(join(server.folder, `Documents/note ${i}.md`), "# Note\n");
 const { cookie } = await signIn(server);
@@ -14,7 +14,7 @@ const state = join(server.outside, "session.json");
 await writeFile(state, JSON.stringify({ cookies: [session], origins: [] }));
 const config = join(server.outside, "press.json");
 // Paths as arguments press only those pages, so that several runs can share the work.
-const all = ["/", "/browse/Documents", "/browse/Documents/note%201.md", "/browse/.trash", "/browse/missing", "/settings", "/activity", "/shortcuts", "/access", "/servers", "/shares", "/git"];
+const all = ["/", "/browse/Documents", "/browse/Documents/note%201.md", "/browse/.trash", "/browse/missing", "/settings", "/activity", "/shortcuts", "/access", "/servers", "/shares", "/git", "/about"];
 const pages = process.argv.length > 2 ? process.argv.slice(2) : all;
 const runs = [...(pages.includes("/") ? [{ pages: ["/"] }] : []), { pages, storageState: state }];
 await writeFile(config, JSON.stringify({ baseUrl: server.url, runs, report: join(server.outside, "report.json"), skipText: "sign out|^upload$" }));
