@@ -21,6 +21,8 @@ const WORDS = {
   share: ["Creating a link to", "Created a link to", "Couldn't create a link to"],
   unshare: ["Ending the link to", "Ended the link to", "Couldn't end the link to"],
   upload: ["Uploading", "Uploaded", "Couldn't upload"],
+  receive: ["Receiving through a link:", "Arrived through a link:", "Didn't arrive through a link:"],
+  update: ["Updating", "Updated", "Couldn't update"],
   download: ["Packing", "Packed for download", "Couldn't pack"],
   save: ["Saving", "Saved", "Couldn't save"],
   file: ["Creating file", "Created file", "Couldn't create file"],
@@ -36,7 +38,7 @@ const WORDS = {
   folder: ["Creating folder", "Created folder", "Couldn't create folder"],
 };
 /** Which motor the tape deck runs for it. Everything else sounds like copying. */
-const KINDS = { move: "move", restore: "move", download: "download", clone: "download", pull: "download", push: "upload", compress: "compress", extract: "extract" };
+const KINDS = { move: "move", restore: "move", download: "download", clone: "download", update: "download", pull: "download", push: "upload", compress: "compress", extract: "extract" };
 const STATES = { running: "Running", done: "Done", failed: "Failed" };
 const times = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 

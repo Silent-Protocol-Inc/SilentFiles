@@ -33,6 +33,20 @@ pub struct Share {
     /// The hash of its password, when it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lock: Option<String>,
+    /// Set for a link that only takes files and shows nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inbox: Option<Inbox>,
+}
+
+/// How much a link takes in all, and how much came already.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Inbox {
+    pub most_files: u64,
+    pub most_bytes: u64,
+    #[serde(default)]
+    pub files: u64,
+    #[serde(default)]
+    pub bytes: u64,
 }
 
 pub struct Shares {
@@ -81,7 +95,7 @@ impl Shares {
         self.lock().iter().find(|share| share.id == id && share.until > now()).cloned()
     }
 
-    pub fn add(&self, path: &str, hours: u64, password: Option<&str>) -> io::Result<Share> {
+    pub fn add(&self, path: &str, hours: u64, password: Option<&str>, inbox: Option<(u64, u64)>) -> io::Result<Share> {
         if !(1..=LONGEST_HOURS).contains(&hours) {
             return Err(refuse("A link can last from one hour to one year."));
         }
@@ -91,10 +105,14 @@ impl Shares {
         if password.is_some_and(|password| password.chars().count() < SHORTEST_PASSWORD) {
             return Err(refuse("The password of a link needs at least 8 characters."));
         }
+        if inbox.is_some_and(|(files, bytes)| !(1..=10_000).contains(&files) || !(1..=1 << 40).contains(&bytes)) {
+            return Err(refuse("A link takes at most 10,000 files and 1 TB."));
+        }
+        let inbox = inbox.map(|(most_files, most_bytes)| Inbox { most_files, most_bytes, files: 0, bytes: 0 });
         let lock = password.map(hash).transpose()?;
         let made = now();
         let until = made + hours * 3600;
-        let share = Share { id: random_hex(24), path: path.into(), made, until, opened: 0, last: 0, lock };
+        let share = Share { id: random_hex(24), path: path.into(), made, until, opened: 0, last: 0, lock, inbox };
         self.update(|all| all.push(share.clone()))?;
         Ok(share)
     }
@@ -108,6 +126,16 @@ impl Shares {
             if let Some(share) = all.iter_mut().find(|share| share.id == id) {
                 share.opened += 1;
                 share.last = now();
+            }
+        })
+    }
+
+    /// Counts a file that came through a link.
+    pub fn received(&self, id: &str, size: u64) -> io::Result<()> {
+        self.update(|all| {
+            if let Some(inbox) = all.iter_mut().find(|share| share.id == id).and_then(|share| share.inbox.as_mut()) {
+                inbox.files += 1;
+                inbox.bytes += size;
             }
         })
     }
@@ -135,9 +163,9 @@ mod tests {
     fn links_follow_their_items_end_and_survive_a_restart() {
         let tmp = tempfile::tempdir().unwrap();
         let shares = Shares::open(tmp.path()).unwrap();
-        assert!(shares.add("a", 0, None).is_err());
-        assert!(shares.add("a", LONGEST_HOURS + 1, None).is_err());
-        let (one, two) = (shares.add("a/x", 1, None).unwrap(), shares.add("ab", 24, None).unwrap());
+        assert!(shares.add("a", 0, None, None).is_err());
+        assert!(shares.add("a", LONGEST_HOURS + 1, None, None).is_err());
+        let (one, two) = (shares.add("a/x", 1, None, None).unwrap(), shares.add("ab", 24, None, None).unwrap());
         assert_ne!(one.id, two.id);
         shares.follow("a", Some("b")).unwrap();
         shares.count(&one.id).unwrap();

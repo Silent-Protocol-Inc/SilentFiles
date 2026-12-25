@@ -12,6 +12,7 @@ mod remote;
 mod shares;
 mod storage;
 mod trash;
+mod updates;
 mod versions;
 mod visitor;
 mod web;
@@ -43,6 +44,7 @@ Settings (environment variables):
   SILENTFILES_ADDR      Address to listen on (default: 127.0.0.1:8097)
   SILENTFILES_PROXY     Set to yes behind a reverse proxy on another computer or in Docker, or to
                         cloudflare behind Cloudflare, so that the access list shows real addresses
+  SILENTFILES_UPDATES   Set to no to turn the search for updates off
   SILENTFILES_DATA      Folder for what SilentFiles remembers, such as the activity list
                         (default: a folder in your user profile)";
 

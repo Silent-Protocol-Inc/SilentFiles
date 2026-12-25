@@ -95,7 +95,13 @@ function askPassword() {
 async function start() {
   try {
     const response = await fetch(`/api/shared/${id}?path=${encodeURIComponent(path)}`);
-    if (response.ok) draw(await response.json());
+    if (response.ok) {
+      const found = await response.json();
+      if (found.files_left === undefined) return draw(found);
+      document.title = `Send files to ${found.top} · SilentFiles`;
+      const { inbox } = await import("./inbox.js");
+      sheet(inbox(id, found));
+    }
     else if (response.status === 401) askPassword();
     else sheet(h("header", {}, h("h1", {}, "Nothing to see here")), h("p", {}, response.status === 404 ? "This link has ended, or the file is no longer there. Ask the person who sent it for a new one." : "The server had a problem. Try again in a moment."));
   } catch {

@@ -6,11 +6,11 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(fileURLToPath(import.meta.url), "../../..");
-const program = resolve(process.env.SILENTFILES_BIN ?? join(root, "target/release/silentfiles"));
+export const built = resolve(process.env.SILENTFILES_BIN ?? join(root, "target/release/silentfiles"));
 export const password = "correct horse battery";
 
 /** `outside` is next to the served folder: nothing in it may ever be reachable. */
-export async function startServer() {
+export async function startServer({ program = built, env = {} } = {}) {
   const outside = await mkdtemp(join(tmpdir(), "silentfiles-"));
   const folder = join(outside, "files");
   await mkdir(folder);
@@ -25,6 +25,7 @@ export async function startServer() {
         SILENTFILES_PASSWORD: password,
         SILENTFILES_ADDR: "127.0.0.1:0",
         SILENTFILES_DATA: join(outside, "data"),
+        ...env,
       },
       stdio: ["ignore", "pipe", "inherit"],
     });

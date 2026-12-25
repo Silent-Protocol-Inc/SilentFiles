@@ -1,48 +1,10 @@
 // Bringing files and folders from this device. Larger files go in pieces, so a broken connection costs one piece at most.
 import { problemCard, uploadDeck } from "./activity.js";
-import { Problem, announce, call, fileUrl, join, listings, nameOf, parentOf, putNew, signedOutNow } from "./server.js";
-
-const PIECE = 8 * 1024 * 1024; // Also below what proxies such as Cloudflare let through at once.
-const SILENT = 40_000;
-const MOST_TRIES = 40;
-/** The connection or a proxy in between has a problem, so trying again makes sense. */
-const passing = ({ status }) => status === 0 || status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 524);
+import { MOST_TRIES, PIECE, connection, passing, send } from "./send.js";
+import { announce, call, fileUrl, join, listings, nameOf, parentOf, putNew, signedOutNow } from "./server.js";
 
 let running = 0;
 export const isUploading = () => running > 0;
-
-/** `fetch` cannot report upload progress. */
-function send(method, url, body, onprogress, stop) {
-  return new Promise((resolve, reject) => {
-    const request = (stop.request = new XMLHttpRequest());
-    let watch;
-    // A connection can die without a word.
-    const heard = () => (clearTimeout(watch), (watch = setTimeout(() => request.abort(), SILENT)));
-    request.open(method, url);
-    request.setRequestHeader("X-SilentFiles", "1");
-    request.upload.onprogress = (event) => (heard(), onprogress(event.loaded));
-    request.onloadend = () => clearTimeout(watch);
-    request.onload = () => {
-      if (request.status < 300) return resolve(request.responseText);
-      if (request.status === 401) signedOutNow();
-      const problem = new Problem(request.status, request.responseText);
-      if (request.status === 409 && request.responseText.startsWith("{")) problem.at = JSON.parse(request.responseText).at;
-      reject(problem);
-    };
-    request.onerror = request.onabort = () => reject(new Problem(0));
-    heard();
-    request.send(body);
-  });
-}
-
-/** Waits a little longer each time, or until the device is online again. */
-const connection = (tries, stop) =>
-  new Promise((done) => {
-    const go = () => (clearTimeout(timer), removeEventListener("online", go), done());
-    const timer = setTimeout(go, Math.min(1000 * 2 ** tries, 30_000));
-    addEventListener("online", go);
-    stop.now = go;
-  });
 
 /** Sends one file to a free path and goes on after every break. */
 async function sendFile(path, file, deck, stop) {
@@ -63,6 +25,7 @@ async function sendFile(path, file, deck, stop) {
       known.at = answer.at;
       if (answer.done) return (stop.id = undefined);
     } catch (problem) {
+      if (problem.status === 401) signedOutNow();
       if (stop.pressed) throw problem;
       if (problem.at !== undefined) {
         known.at = problem.at;

@@ -3,6 +3,7 @@
 import { dropAllDrafts } from "./drafts.js";
 import { h, icon, iconButton, iconKey, face, isCalm, canTransition, transition, key, plain } from "./dom.js";
 import { GROUPS, fileIcon, kindOf, typeOf } from "./files.js";
+import { aboutSheet } from "./about.js";
 import { accessSheet, signInWays } from "./account.js";
 import { activitySheet, move, problemCard, run, showMoved } from "./activity.js";
 import { openDetails } from "./details.js";
@@ -32,7 +33,7 @@ import { createDoor, dive, switchOff } from "./door.js";
 import { createIdle, watchActions } from "./idle.js";
 import { createLanding } from "./landing.js";
 import { ask, openMenu, popUp, route, toast } from "./ui.js";
-import { share, sharesSheet } from "./shares.js";
+import { askForFiles, share, sharesSheet } from "./shares.js";
 import { fromDrop, fromPicker, isUploading, upload } from "./upload.js";
 import { openViewer } from "./viewer.js";
 
@@ -337,6 +338,7 @@ const PAGES = {
   servers: { title: "Servers", draw: () => serversSheet({ go, refresh }) },
   shares: { title: "Shared links", draw: () => sharesSheet({ refresh }) },
   shortcuts: { title: "Shortcuts", draw: shortcutsSheet },
+  about: { title: "About", draw: aboutSheet },
   activity: {
     title: "Activity",
     async draw() {
@@ -1089,6 +1091,7 @@ function itemMenu(anchor, items) {
     one && !item.dir && kindOf(item.path) === "archive" && ["Extract here", () => extract(item)],
     change && ["Color, flag and tags…", () => labelPanel(anchor, items, () => here.redraw?.())],
     one && change && !onServer(item.path) && ["Share link…", () => share(item)],
+    one && change && item.dir && !onServer(item.path) && ["Ask for files…", () => askForFiles(item)],
     one && !trashed && [isPinned(item.path) ? "Unpin from the rack" : "Pin to the rack", () => pin(item)],
     one && change && ["Rename", () => rename(item), "F2"],
     !fixed && ["Move to…", () => place(items, "move")],

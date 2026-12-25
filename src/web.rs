@@ -38,6 +38,7 @@ use crate::{
         rights::{Checkup, Details, Repair},
     },
     trash::Keeping,
+    updates,
     versions::{Held, Kept, Versions},
     visitor::{AccessLog, Places, Proxy, VISITOR, Visitor, device},
 };
@@ -127,6 +128,8 @@ pub fn router(
         .route("/api/download", get(prepared).post(prepare))
         .route("/api/trash", post(trash))
         .route("/api/trash/keeping", get(keeping).put(keep_for))
+        .route("/api/about", get(about))
+        .route("/api/update", get(look_for_update).post(update))
         .route("/api/details", get(details))
         .route("/api/rights", post(set_rights))
         .route("/api/repair", get(check_up).post(repair))
@@ -157,6 +160,7 @@ pub fn router(
     let public = Router::new()
         .route("/", get(page))
         .route("/settings", get(page))
+        .route("/about", get(page))
         .route("/activity", get(page))
         .route("/shortcuts", get(page))
         .route("/access", get(page))
@@ -176,6 +180,7 @@ pub fn router(
         .route("/api/login/passkey/confirm", post(account::sign_in_passkey))
         .route("/live/{id}/{*path}", get(live::read))
         .route("/api/shared/{id}", get(shares::look).post(shares::unlock))
+        .route("/api/shared/{id}/send", post(shares::offer).patch(shares::give).delete(shares::take_back))
         .route("/api/shared/{id}/file", get(shares::read))
         .route("/api/shared/{id}/zip", get(shares::pack))
         .route("/health", get(|| async { "ok" }));
@@ -626,6 +631,26 @@ impl App {
     }
 }
 
+async fn about() -> Result<Json<updates::About>, Error> {
+    Ok(Json(blocking(|| Ok(updates::about())).await?))
+}
+
+async fn look_for_update() -> Result<Json<updates::Found>, Error> {
+    Ok(Json(blocking(updates::look).await?))
+}
+
+async fn update(State(app): State<App>) -> Json<Started> {
+    app.start("update", "SilentFiles", None, |_, progress| {
+        let program = updates::install(progress)?;
+        std::thread::spawn(move || {
+            // The page needs a moment to hear that it worked.
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            updates::restart(&program);
+        });
+        Ok(String::new())
+    })
+}
+
 async fn details(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Details>, Error> {
     Ok(Json(blocking(move || app.storage.details(&at.path, at.count)).await?))
 }
@@ -814,6 +839,9 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("files.js", "text/javascript", include_bytes!("../web/files.js")),
     ("optic.js", "text/javascript", include_bytes!("../web/optic.js")),
     ("floppy.js", "text/javascript", include_bytes!("../web/floppy.js")),
+    ("about.js", "text/javascript", include_bytes!("../web/about.js")),
+    ("send.js", "text/javascript", include_bytes!("../web/send.js")),
+    ("inbox.js", "text/javascript", include_bytes!("../web/inbox.js")),
     ("details.js", "text/javascript", include_bytes!("../web/details.js")),
     ("drafts.js", "text/javascript", include_bytes!("../web/drafts.js")),
     ("versions.js", "text/javascript", include_bytes!("../web/versions.js")),
@@ -1091,6 +1119,52 @@ mod tests {
             browser.send("POST", &other, &[], knock("wrong")).await;
         }
         assert_eq!(browser.send("POST", &other, &[], knock("open sesame")).await.status, 429);
+    }
+
+    #[tokio::test]
+    async fn a_link_that_takes_files_shows_nothing_and_has_limits() {
+        let browser = Browser::new().await;
+        fs::write(browser.path("docs/bill.txt"), "mine").unwrap();
+        let link = |path: &str| json!({ "path": path, "hours": 1, "inbox": [3, 20] }).to_string();
+        assert_eq!(browser.send("POST", "/api/shares", &[], link("docs/bill.txt")).await.status, 400);
+        let made = browser.send("POST", "/api/shares", &[], link("docs")).await.json();
+        let place = format!("/api/shared/{}", made["id"].as_str().unwrap());
+        let shown = browser.get(&place).await;
+        assert!(!shown.body.contains("a.txt") && !shown.body.contains("entries"), "{}", shown.body);
+        for part in ["/file?path=bill.txt", "/zip"] {
+            assert_eq!(browser.get(&format!("{place}{part}")).await.status, 404, "{part}");
+        }
+        let send = format!("{place}/send");
+        let offer = |name: &str, size: u64| json!({ "name": name, "size": size, "modified": 7 }).to_string();
+        for name in ["../out.txt", "deep/in.txt", ".bashrc", "", "a\\b", "line\nbreak"] {
+            assert_eq!(browser.send("POST", &send, &[], offer(name, 1)).await.status, 400, "{name}");
+        }
+        // A taken name gets a number, and the owner's file stays.
+        let started = browser.send("POST", &send, &[], offer("bill.txt", 6)).await.json();
+        let at = |at: u64| format!("{send}?id={}&at={at}", started["id"].as_str().unwrap());
+        assert_eq!(browser.send("PATCH", &at(0), &[], "yo").await.json()["at"], 2);
+        assert_eq!(browser.send("POST", &send, &[], offer("bill.txt", 6)).await.json()["at"], 2, "it goes on");
+        let own = format!("/api/upload?id={}&at=2", started["id"].as_str().unwrap());
+        assert_eq!(browser.send("PATCH", &own, &[], "urs!").await.status, 404, "each way in has its own uploads");
+        // What is on its way counts as well.
+        assert_eq!(browser.send("POST", &send, &[], offer("large", 15)).await.status, 400);
+        assert_eq!(browser.send("PATCH", &at(2), &[], "urs!").await.json()["done"], true);
+        assert_eq!(fs::read_to_string(browser.path("docs/bill.txt")).unwrap(), "mine");
+        assert_eq!(fs::read_to_string(browser.path("docs/bill (2).txt")).unwrap(), "yours!");
+        for name in ["one", "two"] {
+            assert_eq!(browser.send("POST", &send, &[], offer(name, 1)).await.status, 200);
+        }
+        assert_eq!(browser.send("POST", &send, &[], offer("three", 1)).await.status, 400);
+        let listed = &browser.get("/api/shares").await.json()[0]["inbox"];
+        assert_eq!((&listed["files"], &listed["bytes"]), (&json!(1), &json!(6)));
+        // An ended link takes nothing more, also not the rest of a file.
+        browser.send("DELETE", &format!("/api/shares?id={}", made["id"].as_str().unwrap()), &[], "").await;
+        assert_eq!(browser.send("PATCH", &at(6), &[], "x").await.status, 404);
+        // A link to look at takes nothing.
+        let wanted = json!({ "path": "docs", "hours": 1 }).to_string();
+        let look = browser.send("POST", "/api/shares", &[], wanted).await.json();
+        let send = format!("/api/shared/{}/send", look["id"].as_str().unwrap());
+        assert_eq!(browser.send("POST", &send, &[], offer("x", 1)).await.status, 404);
     }
 
     /// A body that ends with an error at "break".

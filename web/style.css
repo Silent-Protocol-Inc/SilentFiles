@@ -1805,6 +1805,47 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 .lent .sheet { flex: 1; min-height: 0; overflow: auto; }
 .lent h1 { overflow-wrap: anywhere; }
 .lent .trail { margin-bottom: .375rem; overflow-wrap: anywhere; }
+/* About: the rating plate from the back of a machine, stamped and held by four screws */
+.rating { position: relative; max-width: 38rem; margin: 1rem 0 2.5rem; padding: .25rem 1rem .5rem; border: 1.25rem solid transparent; border-image: var(--screws) 64 / .9375rem; border-radius: 6px; background: linear-gradient(115deg, transparent 20%, rgb(255 255 255 / .28) 34%, transparent 48%), repeating-linear-gradient(0deg, rgb(255 255 255 / .06) 0 1px, transparent 1px 3px), linear-gradient(#b9bdc1, #8f9499); background-origin: border-box; color: #141619; box-shadow: 0 0 0 1px #5c6166, 0 3px 0 #4d5256, 0 12px 20px rgb(0 0 0 / .4); }
+.maker { display: flex; align-items: center; gap: .5rem; margin: 0 0 .875rem; font: 400 clamp(1.625rem, 6vw, 2.25rem)/1 "Archivo Black", sans-serif; letter-spacing: -.035em; text-shadow: 0 1px 0 rgb(255 255 255 / .55); }
+.maker svg { width: 1em; height: 1em; }
+.rating dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 0; border: 2px solid #22262a; }
+.rating dl div { padding: .375rem .75rem .5rem; box-shadow: 0 0 0 1px #22262a; }
+.rating dt { font: 700 .9375rem/1.4 var(--display); color: #2b2f33; }
+.rating dd { margin: 0; font: 500 1rem/1.5 var(--mono); overflow-wrap: anywhere; text-shadow: 0 1px 0 rgb(255 255 255 / .45); }
+.caution { margin: .75rem 0 0; font-size: .9375rem; font-weight: 600; }
+.about-part { display: grid; gap: .75rem; max-width: 46rem; margin-bottom: 2.5rem; }
+.news { display: grid; gap: .625rem; }
+.news code { padding: .625rem .75rem; border-radius: 4px; background: #0a0f0a; color: #b9f27c; font: 500 .875rem/1.6 var(--mono); overflow-wrap: anywhere; user-select: all; }
+.notes { max-height: 16rem; padding: .75rem 1rem; overflow: auto; border-left: 4px solid var(--control); background: var(--hover); white-space: pre-wrap; overflow-wrap: anywhere; }
+.thanks { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .25rem 2rem; margin: 0; padding: 0; list-style: none; }
+.thanks li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; border-bottom: 1px solid var(--line); }
+.thanks a { padding: .5rem 0; }
+.thanks small { color: var(--muted); font: 500 .8125rem var(--mono); white-space: nowrap; }
+@media (max-width: 30rem) { .rating { padding: 0 .125rem .25rem; } .rating dl { grid-template-columns: 1fr; } }
+
+/* The return slot of a shop that is closed: a steel plate in the wall */
+.returns { --tape: min(2.375rem, (100vw - 6.5rem) / 11.46); display: grid; justify-items: center; gap: 1.125rem; margin: 1.25rem 0 1.5rem; padding: .5rem .75rem 1rem; border: 1.25rem solid transparent; border-image: var(--screws) 64 / .9375rem; border-radius: 10px; background: linear-gradient(rgb(255 255 255 / .5), transparent 3%), repeating-linear-gradient(90deg, rgb(255 255 255 / .05) 0 1px, transparent 1px 3px), linear-gradient(var(--case), color-mix(in oklab, var(--case), var(--case-low) 55%)); background-clip: border-box; background-origin: border-box; color: var(--on-case); box-shadow: 0 4px 0 var(--case-low), 0 14px 24px rgb(0 0 0 / .45); }
+.returns .sign { margin: 0; padding: .375rem 1rem; border-radius: 3px; background: #101114; color: #f5f2e9; font: 700 1.375rem/1.3 var(--display); text-align: center; box-shadow: inset 0 0 0 2px #101114, inset 0 0 0 3px rgb(245 242 233 / .5); }
+.returns .hint { color: inherit; }
+@media (pointer: coarse) { .returns .hint { display: none; } }
+.returns .flap { transition: transform 200ms var(--ease); }
+.returns[data-over] .flap { transform: rotateX(-88deg); }
+.returns[data-over] .slot { box-shadow: 0 0 0 2px #000, 0 0 0 5px var(--focus); }
+.sent { display: grid; gap: .5rem; margin: 0; padding: 0 0 2rem; list-style: none; }
+.sent li { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto auto; align-items: center; gap: .5rem .875rem; min-height: 3.75rem; padding: .5rem 0; border-top: 2px solid var(--line); }
+.sent li > div { display: grid; gap: .375rem; }
+.sent .type { width: 2rem; height: 2rem; }
+.sent .name { font-weight: 500; overflow-wrap: anywhere; }
+.sent .size { font: 500 .875rem/1.5 var(--mono); color: var(--muted); }
+.sent .gauge i { transition: transform 200ms linear; }
+.sent [data-failed] .size { color: var(--danger); font-family: inherit; }
+.sent [data-done] .gauge { visibility: hidden; height: 0; }
+@media (max-width: 40rem) {
+  .sent li { grid-template-columns: 2rem minmax(0, 1fr) auto; }
+  .sent .size { grid-column: 2; }
+  .sent li > :last-child { grid-column: 3; grid-row: 1 / span 2; }
+}
 .lent-lock { display: grid; gap: 1rem; max-width: 24rem; }
 .lent-lock label { display: grid; gap: .375rem; }
 .lent-lock .key { justify-self: start; }

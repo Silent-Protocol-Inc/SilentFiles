@@ -27,7 +27,8 @@ use crate::{
     auth::random_hex,
     disk::Incoming,
     problem::{problem, refuse},
-    storage::KEPT_UPLOAD,
+    shares::Share,
+    storage::{KEPT_UPLOAD, join, numbered},
 };
 
 /// A connection that is silent this long is given up, so the browser can go on over a new one.
@@ -36,12 +37,16 @@ const SILENT: Duration = Duration::from_secs(30);
 #[derive(Default)]
 pub struct Uploads {
     slots: Mutex<HashMap<String, Slot>>,
+    /// Held while a guest gets a place, see `shares::offer`.
+    pub turn: tokio::sync::Mutex<()>,
     /// The last ones that arrived, with their size. When only the answer got lost, the browser asks again.
     done: Mutex<VecDeque<(String, u64)>>,
 }
 
 struct Slot {
     wanted: Wanted,
+    /// The share link it comes through, and the name the guest gave it.
+    guest: Option<(String, String)>,
     used: Instant,
     /// Its number in the activity list.
     change: u64,
@@ -89,9 +94,9 @@ impl Uploads {
         self.slots.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn find(&self, id: &str) -> io::Result<Arc<tokio::sync::Mutex<Option<Arriving>>>> {
+    fn find(&self, id: &str, link: Option<&str>) -> io::Result<Arc<tokio::sync::Mutex<Option<Arriving>>>> {
         let mut all = self.all();
-        let slot = all.get_mut(id).ok_or_else(gone)?;
+        let slot = all.get_mut(id).filter(|slot| slot.comes_through(link)).ok_or_else(gone)?;
         slot.used = Instant::now();
         Ok(slot.arriving.clone())
     }
@@ -107,8 +112,38 @@ impl Uploads {
         done.push_front((id.into(), size));
     }
 
-    fn forget(&self, id: &str) -> Option<Slot> {
-        self.all().remove(id)
+    fn forget(&self, id: &str, link: Option<&str>) -> Option<Slot> {
+        let mut all = self.all();
+        all.get(id).is_some_and(|slot| slot.comes_through(link)).then(|| all.remove(id))?
+    }
+
+    /// Files and bytes that are on their way through a link.
+    pub fn under_way(&self, link: &str) -> (u64, u64) {
+        let mut all = self.all();
+        all.retain(|_, slot| slot.used.elapsed() < KEPT_UPLOAD);
+        let own = all.values().filter(|slot| slot.comes_through(Some(link)));
+        own.fold((0, 0), |(files, bytes), slot| (files + 1, bytes + slot.wanted.size))
+    }
+
+    /// Finds what a guest began before, so that it goes on from there.
+    pub async fn known(&self, link: &str, name: &str, size: u64, modified: u64) -> Option<Started> {
+        let id = {
+            let all = self.all();
+            let same = |slot: &Slot| {
+                slot.guest.as_ref().is_some_and(|(through, given)| through == link && given == name)
+                    && (slot.wanted.size, slot.wanted.modified) == (size, modified)
+            };
+            all.iter().find(|(_, slot)| same(slot)).map(|(id, _)| id.clone())
+        }?;
+        let arriving = self.find(&id, Some(link)).ok()?;
+        let at = arriving.lock().await.as_ref()?.at;
+        Some(Started { id, at })
+    }
+}
+
+impl Slot {
+    fn comes_through(&self, link: Option<&str>) -> bool {
+        self.guest.as_ref().map(|(link, _)| link.as_str()) == link
     }
 }
 
@@ -120,14 +155,47 @@ pub async fn open(State(app): State<App>, Json(wanted): Json<Wanted>) -> Result<
     let known = {
         let mut all = app.uploads.all();
         all.retain(|_, slot| slot.used.elapsed() < KEPT_UPLOAD);
-        all.iter().find(|(_, slot)| slot.wanted == wanted).map(|(id, _)| id.clone())
+        all.iter().find(|(_, slot)| slot.guest.is_none() && slot.wanted == wanted).map(|(id, _)| id.clone())
     };
     if let Some(id) = known
-        && let Ok(arriving) = app.uploads.find(&id)
+        && let Ok(arriving) = app.uploads.find(&id, None)
         && let Some(arriving) = arriving.lock().await.as_ref()
     {
         return Ok(Json(Started { id, at: arriving.at }));
     }
+    Ok(Json(begin(&app, wanted, None, 0).await?))
+}
+
+/// A guest can never fill the disk to its last byte.
+const SPARE: u64 = 500_000_000;
+
+/// Finds a free name in the folder of the link. The guest is not told which names are taken.
+pub async fn receive_from_guest(
+    app: &App,
+    share: &Share,
+    name: String,
+    size: u64,
+    modified: u64,
+) -> io::Result<Started> {
+    let wanted = join(&share.path, &name);
+    let coming: Vec<String> = app.uploads.all().values().map(|slot| slot.wanted.path.clone()).collect();
+    let storage = app.storage.clone();
+    let path = blocking(move || {
+        let mut path = wanted.clone();
+        for number in 2.. {
+            match storage.list(&path) {
+                Err(e) if e.kind() == ErrorKind::NotFound && !coming.contains(&path) => break,
+                Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+                _ => path = numbered(&wanted, number),
+            }
+        }
+        Ok(path)
+    })
+    .await?;
+    begin(app, Wanted { path, size, modified }, Some((share.id.clone(), name)), SPARE).await
+}
+
+async fn begin(app: &App, wanted: Wanted, guest: Option<(String, String)>, spare: u64) -> io::Result<Started> {
     let (storage, path, size) = (app.storage.clone(), wanted.path.clone(), wanted.size);
     let (incoming, file) = blocking(move || {
         match storage.list(&path) {
@@ -136,7 +204,7 @@ pub async fn open(State(app): State<App>, Json(wanted): Json<Wanted>) -> Result<
             Err(e) => return Err(e),
         }
         // Better now than after an hour.
-        if storage.space()?.free < size {
+        if storage.space()?.free < size.saturating_add(spare) {
             return Err(ErrorKind::StorageFull.into());
         }
         let mut incoming = storage.upload(&path)?;
@@ -144,25 +212,29 @@ pub async fn open(State(app): State<App>, Json(wanted): Json<Wanted>) -> Result<
         Ok((incoming, file))
     })
     .await?;
-    let change = app.activity.begin("upload", &wanted.path, None);
+    let change = app.activity.begin(if guest.is_some() { "receive" } else { "upload" }, &wanted.path, None);
     change.progress.expect(size);
     let id = random_hex(16);
     let number = change.id;
     let arriving = Arriving { incoming, file: tokio::fs::File::from_std(file), at: 0, size, change };
     let arriving = Arc::new(tokio::sync::Mutex::new(Some(arriving)));
-    app.uploads.all().insert(id.clone(), Slot { wanted, used: Instant::now(), change: number, arriving });
-    Ok(Json(Started { id, at: 0 }))
+    app.uploads.all().insert(id.clone(), Slot { wanted, guest, used: Instant::now(), change: number, arriving });
+    Ok(Started { id, at: 0 })
 }
 
 /// Takes one piece. It has to begin where the last one ended; otherwise the answer says where that is.
 pub async fn piece(State(app): State<App>, Query(which): Query<Which>, body: Body) -> Result<Response, Error> {
+    take_piece(app, which, None, body).await
+}
+
+pub async fn take_piece(app: App, which: Which, link: Option<String>, body: Body) -> Result<Response, Error> {
     // On its own, because a browser that leaves would otherwise stop this between writing and counting.
-    let work = tokio::spawn(async move { receive(&app, &which, body).await });
+    let work = tokio::spawn(async move { receive(&app, &which, link.as_deref(), body).await });
     Ok(work.await.map_err(io::Error::other).map_err(Error)??)
 }
 
-async fn receive(app: &App, which: &Which, body: Body) -> io::Result<Response> {
-    let slot = app.uploads.find(&which.id).ok();
+async fn receive(app: &App, which: &Which, link: Option<&str>, body: Body) -> io::Result<Response> {
+    let slot = app.uploads.find(&which.id, link).ok();
     let mut place = match &slot {
         Some(slot) => Some(slot.lock().await),
         None => None,
@@ -191,8 +263,12 @@ async fn receive(app: &App, which: &Which, body: Body) -> io::Result<Response> {
     };
     if result.is_ok() {
         app.uploads.remember(&which.id, at);
+        if let Some(link) = link {
+            // Before the place is given back, so that the link never takes more than it may.
+            app.shares.received(link, at)?;
+        }
     }
-    app.uploads.forget(&which.id);
+    app.uploads.forget(&which.id, link);
     change.end(&result, None);
     result?;
     Ok(Json(Arrived { at, done: true }).into_response())
@@ -239,7 +315,11 @@ impl Arriving {
 }
 
 pub async fn stop(State(app): State<App>, Query(which): Query<Which>) -> StatusCode {
-    if let Some(slot) = app.uploads.forget(&which.id) {
+    stop_one(&app, &which, None).await
+}
+
+pub async fn stop_one(app: &App, which: &Which, link: Option<&str>) -> StatusCode {
+    if let Some(slot) = app.uploads.forget(&which.id, link) {
         app.activity.stop(slot.change);
         // Waits for the piece that is being written.
         if let Some(arriving) = slot.arriving.lock().await.take() {

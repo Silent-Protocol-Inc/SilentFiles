@@ -10,6 +10,7 @@ use std::{
 
 use axum::{
     Json,
+    body::Body,
     extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{Html, IntoResponse, Response},
@@ -17,13 +18,13 @@ use axum::{
 use ring::hmac;
 use serde::{Deserialize, Serialize};
 
-use super::{App, Error, SHARE_PAGE, account, blocking, forget_old_packs, send, viewable};
+use super::{App, Error, SHARE_PAGE, account, blocking, forget_old_packs, send, uploads, viewable};
 use crate::{
     activity::Progress,
     archive::Format,
     auth::{hex, matches, random_hex},
-    problem::problem,
-    shares::Share,
+    problem::{problem, refuse},
+    shares::{Inbox, Share},
     storage::{Entry, Pack},
     visitor::current,
 };
@@ -36,6 +37,8 @@ pub struct Wanted {
     path: String,
     hours: u64,
     password: Option<String>,
+    /// For a link that takes files into this folder: how many, and how many bytes in all.
+    inbox: Option<(u64, u64)>,
 }
 
 /// A link as its owner sees it. The hash of its password stays here.
@@ -63,11 +66,14 @@ pub async fn list(State(app): State<App>) -> Json<Vec<Listed>> {
 }
 
 pub async fn add(State(app): State<App>, Json(wanted): Json<Wanted>) -> Result<Json<Listed>, Error> {
-    let Wanted { path, hours, password } = wanted;
+    let Wanted { path, hours, password, inbox } = wanted;
     let item = path.clone();
     let share = app.record("share", &item, None, move |app| {
         app.storage.can_share(&path)?;
-        app.shares.add(&path, hours, password.as_deref().filter(|password| !password.is_empty()))
+        if inbox.is_some() && app.storage.list(&path)?.entries.is_none() {
+            return Err(refuse("Only a folder can take files."));
+        }
+        app.shares.add(&path, hours, password.as_deref().filter(|password| !password.is_empty()), inbox)
     });
     Ok(Json(share.await?.into()))
 }
@@ -177,6 +183,96 @@ fn enter(app: &App, id: &str, headers: &HeaderMap) -> Result<Share, Response> {
     Err((StatusCode::UNAUTHORIZED, "This link has a password.").into_response())
 }
 
+/// Like `enter`, for everything that shows what is shared. A link that takes files never does.
+fn enter_to_look(app: &App, id: &str, headers: &HeaderMap) -> Result<Share, Response> {
+    let share = enter(app, id, headers)?;
+    if share.inbox.is_some() { Err(Error(ended()).into_response()) } else { Ok(share) }
+}
+
+fn enter_to_give(app: &App, id: &str, headers: &HeaderMap) -> Result<(Share, Inbox), Response> {
+    let share = enter(app, id, headers)?;
+    let inbox = share.inbox.ok_or_else(|| Error(ended()).into_response())?;
+    Ok((share, inbox))
+}
+
+/// What a link that takes files says about itself. Never what is in the folder.
+#[derive(Serialize)]
+struct Slot {
+    top: String,
+    until: u64,
+    files_left: u64,
+    bytes_left: u64,
+}
+
+fn left(app: &App, id: &str, inbox: Inbox) -> (u64, u64) {
+    let (files, bytes) = app.uploads.under_way(id);
+    let files = inbox.most_files.saturating_sub(inbox.files + files);
+    (files, inbox.most_bytes.saturating_sub(inbox.bytes + bytes))
+}
+
+#[derive(Deserialize)]
+pub struct Offer {
+    name: String,
+    size: u64,
+    modified: u64,
+}
+
+/// Somebody without an account wants to send a file.
+pub async fn offer(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    Json(offer): Json<Offer>,
+) -> Result<Response, Error> {
+    // One after the other, or many at once could each find the last free place.
+    let _turn = app.uploads.turn.lock().await;
+    let (share, inbox) = match enter_to_give(&app, &id, &headers) {
+        Ok(found) => found,
+        Err(answer) => return Ok(answer),
+    };
+    let Offer { name, size, modified } = offer;
+    let odd = |letter: char| letter.is_control() || matches!(letter, '/' | '\\' | ':');
+    if name.trim().is_empty() || name.starts_with('.') || name.len() > 200 || name.contains(odd) {
+        return Err(refuse("This file has a name that can't be used here. Rename it, then send it again.").into());
+    }
+    if let Some(started) = app.uploads.known(&id, &name, size, modified).await {
+        return Ok(Json(started).into_response());
+    }
+    let (files, bytes) = left(&app, &id, inbox);
+    if files == 0 {
+        return Err(refuse("This link takes no more files. Ask the person who sent it for a new one.").into());
+    }
+    if size > bytes {
+        return Err(refuse("This file is larger than what the link still takes.").into());
+    }
+    Ok(Json(uploads::receive_from_guest(&app, &share, name, size, modified).await?).into_response())
+}
+
+pub async fn give(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    Query(which): Query<uploads::Which>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<Response, Error> {
+    if let Err(answer) = enter_to_give(&app, &id, &headers) {
+        return Ok(answer);
+    }
+    uploads::take_piece(app, which, Some(id), body).await
+}
+
+pub async fn take_back(
+    State(app): State<App>,
+    Path(id): Path<String>,
+    Query(which): Query<uploads::Which>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(answer) = enter_to_give(&app, &id, &headers) {
+        return answer;
+    }
+    uploads::stop_one(&app, &which, Some(&id)).await.into_response()
+}
+
 #[derive(Deserialize)]
 pub struct Knock {
     password: String,
@@ -220,6 +316,12 @@ pub async fn look(
         Ok(share) => share,
         Err(answer) => return Ok(answer),
     };
+    if let Some(inbox) = share.inbox {
+        let (files_left, bytes_left) = left(&app, &id, inbox);
+        let top = share.path.rsplit('/').next().unwrap_or_default().into();
+        blocking(move || app.shares.count(&id)).await?;
+        return Ok(Json(Slot { top, until: share.until, files_left, bytes_left }).into_response());
+    }
     let shown = blocking(move || {
         let listing = app.storage.list_for_guest(&share.path, &at.path)?;
         if at.path.is_empty() {
@@ -237,7 +339,7 @@ pub async fn read(
     Query(at): Query<At>,
     headers: HeaderMap,
 ) -> Result<Response, Error> {
-    let share = match enter(&app, &id, &headers) {
+    let share = match enter_to_look(&app, &id, &headers) {
         Ok(share) => share,
         Err(answer) => return Ok(answer),
     };
@@ -254,7 +356,7 @@ pub async fn read(
 
 /// The whole folder as a ZIP file. One at a time, so that nobody can fill the disk or keep it busy by asking often.
 pub async fn pack(State(app): State<App>, Path(id): Path<String>, headers: HeaderMap) -> Result<Response, Error> {
-    let share = match enter(&app, &id, &headers) {
+    let share = match enter_to_look(&app, &id, &headers) {
         Ok(share) => share,
         Err(answer) => return Ok(answer),
     };

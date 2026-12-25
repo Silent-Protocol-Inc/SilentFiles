@@ -1336,6 +1336,56 @@ async function walk(name, part) {
       await stranger.close();
     },
 
+    async inbox() {
+      await mkdir(`${server.folder}/Invoices`, { recursive: true });
+      await writeFile(`${server.folder}/Invoices/secret plan.txt`, "mine");
+      await page.goto("/");
+      await menu("Invoices", "Ask for files…");
+      await dialog.getByLabel("It takes at most").selectOption({ label: "10 files" });
+      await fits("inbox-ask");
+      await press("Create link", dialog);
+      const address = await dialog.getByLabel("Link to Invoices").inputValue();
+      await press("Done", dialog);
+
+      const stranger = await browser.newContext({ ...options, baseURL: url });
+      const guest = await stranger.newPage();
+      guest.on("pageerror", (error) => problems.push(`guest: ${error.message}`));
+      guest.on("console", (message) => message.type() === "error" && !/50[0-9]|Failed to load/.test(message.text()) && problems.push(`guest: ${message.text()}`));
+      const photo = async (step) => process.env.SHOTS && (await guest.screenshot({ path: `${process.env.SHOTS}/${name}-inbox-${step}.png` }));
+      await guest.goto(address);
+      await guest.getByRole("heading", { name: "Send files to Invoices" }).waitFor();
+      await guest.getByText("It still takes 10 files and 1 GB").waitFor();
+      assert.ok(!(await guest.content()).includes("secret plan"));
+      await photo("empty");
+      // One name is taken, one file is empty, and one comes in two pieces with a break in between
+      const large = Buffer.alloc(9 * 1024 * 1024, "SilentFiles ");
+      let broken = 0;
+      await guest.route(/send\?id=.*&at=8388608/, (route) => (broken++ ? route.continue() : route.abort()));
+      const files = [["secret plan.txt", Buffer.from("theirs")], ["empty.txt", Buffer.alloc(0)], ["large.bin", large]].map(([name, buffer]) => ({ name, buffer, mimeType: "application/octet-stream" }));
+      await guest.locator("input[type=file]").setInputFiles(files);
+      await guest.waitForTimeout(350);
+      await photo("slot");
+      await guest.getByText("3 files are sent.").waitFor({ timeout: 20000 });
+      await guest.waitForTimeout(900);
+      await photo("sent");
+      assert.equal(await guest.locator(".carried").count(), 0);
+      assert.ok(broken > 1);
+      assert.equal(await readFile(`${server.folder}/Invoices/secret plan.txt`, "utf8"), "mine");
+      assert.equal(await readFile(`${server.folder}/Invoices/secret plan (2).txt`, "utf8"), "theirs");
+      assert.equal((await readFile(`${server.folder}/Invoices/empty.txt`)).length, 0);
+      assert.ok(large.equals(await readFile(`${server.folder}/Invoices/large.bin`)));
+      await guest.getByText("It still takes 7 files").waitFor();
+      const wide = await guest.evaluate(() => [document.documentElement, document.querySelector(".sheet")].some((node) => node.scrollWidth > node.clientWidth));
+      assert.ok(!wide, "the guest page is wider than the screen");
+      await stranger.close();
+
+      await page.goto("/shares");
+      await page.getByText("Takes files. 3 of 10 arrived").waitFor();
+      await fits("inbox-owner");
+      await page.goto("/activity");
+      await page.getByText("Arrived through a link:").first().waitFor();
+    },
+
     async rights() {
       const { chmod, stat } = await import("node:fs/promises");
       const mode = async (path) => ((await stat(`${server.folder}/${path}`)).mode & 0o777).toString(8);
@@ -2069,7 +2119,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides", "mixer", "computer", "safety", "rights"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));
