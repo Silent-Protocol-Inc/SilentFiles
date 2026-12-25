@@ -180,7 +180,7 @@ async function walk(name, part) {
       await dialog.getByText("Picture 2 of 2").waitFor();
       await dialog.getByText("100%").waitFor();
       await press("Zoom in", dialog);
-      assert.equal(await zoom(), 140);
+      await dialog.getByText("140%").waitFor(); // At once, or as soon as the slide sits.
       const stage = await dialog.locator(".stage").boundingBox();
       await page.waitForTimeout(500); // Until then a double press belongs to the click that opened the picture.
       await page.mouse.dblclick(stage.x + stage.width / 2, stage.y + stage.height / 2);
@@ -661,6 +661,19 @@ async function walk(name, part) {
         await page.locator(".darkroom").waitFor({ state: "detached" });
         assert.equal(await page.locator("[data-out], .slide").count(), 0, "nothing of the scene stays behind");
       };
+      // A press on Zoom before the picture is there is not lost.
+      await page.route(/\/api\/file\?path=.*small\.png/, async (route) => {
+        await new Promise((later) => setTimeout(later, 2500));
+        await route.continue();
+      });
+      await link("d small.png").click();
+      await settled();
+      await page.locator(".stage[aria-busy]").waitFor();
+      await page.keyboard.press("+");
+      await dialog.getByText("140%").waitFor();
+      await page.unroute(/\/api\/file\?path=.*small\.png/);
+      await page.keyboard.press("Escape");
+      await gone();
       /** The whole picture is on the glass, in its own shape. */
       const whole = async (shape) => {
         await page.waitForFunction(() => document.querySelectorAll(".plate").length === 1 && document.querySelector(".stage").getAnimations({ subtree: true }).every((one) => one.playState !== "running"));

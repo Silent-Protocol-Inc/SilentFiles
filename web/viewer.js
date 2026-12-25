@@ -114,6 +114,9 @@ export function openViewer(items, at, { download, home }) {
       zoom = next;
       draw(glide);
     }
+    /** A press while the slide still moves counts as soon as it sits. */
+    let early;
+    const soon = (run) => (ready ? run() : (early = run));
     const toggle = (spot) => (isFit() ? zoomTo(Math.max(1, zoom * 2.5), spot, true) : fit(true));
 
     /** The lamp comes on once the slide sits and its picture is there. */
@@ -142,6 +145,7 @@ export function openViewer(items, at, { download, home }) {
       image = h("img", { draggable: "false", alt: item.label, decoding: "async" });
       plate = h("div", { class: "plate" }, image);
       ready = false;
+      early = undefined;
       stage.setAttribute("aria-busy", "true");
       if (way !== undefined) room.dataset.lamp = "waits";
       image.addEventListener("load", async () => {
@@ -164,6 +168,7 @@ export function openViewer(items, at, { download, home }) {
         }
         ready = true;
         light(way === undefined);
+        early?.();
       });
       image.addEventListener("error", () => {
         if (mine !== turn) return;
@@ -256,8 +261,8 @@ export function openViewer(items, at, { download, home }) {
 
     // The viewer
 
-    const smaller = iconKey("zoom-out", "Zoom out", () => zoomTo(zoom / STEP, undefined, true));
-    const bigger = iconKey("zoom-in", "Zoom in", () => zoomTo(zoom * STEP, undefined, true));
+    const smaller = iconKey("zoom-out", "Zoom out", () => soon(() => zoomTo(zoom / STEP, undefined, true)));
+    const bigger = iconKey("zoom-in", "Zoom in", () => soon(() => zoomTo(zoom * STEP, undefined, true)));
     const whole = iconKey("full", "Full screen", async () => {
       if (document.fullscreenElement === room) return document.exitFullscreen();
       if (full) return through(false);
@@ -312,7 +317,7 @@ export function openViewer(items, at, { download, home }) {
             "=": () => bigger.click(),
             "-": () => smaller.click(),
             0: () => fit(true),
-            1: () => zoomTo(1, undefined, true),
+            1: () => soon(() => zoomTo(1, undefined, true)),
             f: () => whole.click(),
             ArrowRight: () => (isFit() ? step(1) : ((x -= 80), draw(true))),
             ArrowLeft: () => (isFit() ? step(-1) : ((x += 80), draw(true))),
