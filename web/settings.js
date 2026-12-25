@@ -414,7 +414,7 @@ export function settingsSheet({ version, signOut }) {
         h("dt", {}, "Address"),
         h("dd", {}, "Set by ", h("code", {}, "SILENTFILES_ADDR"), " when the server starts"),
       ),
-      h("div", { class: "actions" }, h("a", { class: "key", href: "/about", "data-page": "about" }, face("About and updates"))),
+      h("div", { class: "actions" }, h("a", { class: "key", href: "/about", "data-page": "about" }, face("About and updates")), h("a", { class: "key", href: "/roadmap", "data-page": "roadmap" }, face("Roadmap"))),
     ),
   );
 }

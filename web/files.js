@@ -269,6 +269,17 @@ export function typeOf(name, dir = false) {
   return names.get(lower) ?? types.get(lower.slice(lower.lastIndexOf(".") + 1)) ?? UNKNOWN;
 }
 
+/**
+ * What the server needs to find a group: endings and whole names, or all others after a "!". Folders are "/". Some names
+ * belong to another group than their ending, so `typeOf` has the last word about what comes back.
+ */
+export function endingsOf(group) {
+  if (group === "Folders") return "/";
+  const known = [...types, ...names];
+  const list = (test) => known.filter(([, type]) => test(type.group)).map(([key]) => key).join(",");
+  return group === UNKNOWN.group ? `!${list((other) => other !== group)}` : list((other) => other === group);
+}
+
 export const kindOf = (name) => typeOf(name).kind;
 
 // The drawing, on a 40 by 40 grid. The picture tube uses the same shapes on a canvas.

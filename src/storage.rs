@@ -4,7 +4,7 @@
 //! Paths are relative to the root and use `/`; an empty path is the root. Every call blocks.
 
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     fs::File,
     io::{self, ErrorKind, Read},
     path::{Path, PathBuf},
@@ -470,8 +470,9 @@ impl Storage {
     }
 
     /// Finds names that contain `query` below `path`, nearest first. Does not enter symlinks or the trash.
-    pub fn search(&self, path: &str, query: &str) -> io::Result<Vec<Entry>> {
-        let query = query.to_lowercase();
+    /// Also says whether a limit ended the search early.
+    pub fn search(&self, path: &str, query: &str, wanted: &Wanted) -> io::Result<(Vec<Entry>, bool)> {
+        let (query, fits) = (query.to_lowercase(), wanted.test());
         let (mut found, mut visited) = (Vec::new(), 0);
         let mut folders = VecDeque::from([self.clean(path)?]);
         while let Some(folder) = folders.pop_front() {
@@ -480,7 +481,7 @@ impl Storage {
             for name in names {
                 visited += 1;
                 if found.len() == MAX_RESULTS || visited > MAX_VISITED {
-                    return Ok(found);
+                    return Ok((found, true));
                 }
                 let path = join(&folder, &name);
                 let Ok(meta) = self.root.symlink_metadata(&path) else { continue };
@@ -488,17 +489,20 @@ impl Storage {
                     folders.push_back(path.clone());
                 }
                 if name.to_lowercase().contains(&query) {
-                    found.push(Entry::new(path, &meta));
+                    let entry = Entry::new(path, &meta);
+                    if fits(&entry) {
+                        found.push(entry);
+                    }
                 }
             }
         }
-        Ok(found)
+        Ok((found, false))
     }
 
     /// Finds text files with `query` in them below `path`, with the first line that has it. Leaves out links, the trash,
     /// what Git keeps for itself, and files over 4 MB.
-    pub fn search_inside(&self, path: &str, query: &str) -> io::Result<Inside> {
-        let (query, started) = (query.to_lowercase(), Instant::now());
+    pub fn search_inside(&self, path: &str, query: &str, wanted: &Wanted) -> io::Result<Inside> {
+        let (query, fits, started) = (query.to_lowercase(), wanted.test(), Instant::now());
         let mut found = Vec::new();
         if query.is_empty() {
             return Ok(Inside { found, all: true });
@@ -516,11 +520,15 @@ impl Storage {
                     if path != TRASH && name != ".git" {
                         folders.push_back(path);
                     }
-                } else if meta.is_file()
+                    continue;
+                }
+                let entry = Entry::new(path.clone(), &meta);
+                if meta.is_file()
                     && meta.len() <= MAX_TEXT
+                    && fits(&entry)
                     && let Some((line, text)) = self.root.open(&path).ok().and_then(|file| line_with(file, &query))
                 {
-                    found.push(Hit { entry: Entry::new(path, &meta), line, text });
+                    found.push(Hit { entry, line, text });
                 }
             }
         }
@@ -645,6 +653,44 @@ pub struct Pack {
     /// For a visitor with a link to this folder: leaves out hidden names and links that lead out of it.
     #[serde(skip)]
     pub guest: Option<String>,
+}
+
+/// Which files a search is for, next to their name. Without a value, any will do.
+#[derive(Default, Deserialize)]
+pub struct Wanted {
+    /// Endings and whole names in small letters, with commas between them. After a `!`, all but those. `/` is a folder.
+    #[serde(default)]
+    types: String,
+    /// The smallest and the largest size in bytes. Folders have none.
+    above: Option<u64>,
+    below: Option<u64>,
+    /// The earliest and the latest change, in milliseconds since 1970.
+    since: Option<u64>,
+    until: Option<u64>,
+}
+
+impl Wanted {
+    pub fn test(&self) -> impl Fn(&Entry) -> bool {
+        let but = self.types.starts_with('!');
+        let types: HashSet<&str> =
+            self.types.trim_start_matches('!').split(',').filter(|one| !one.is_empty()).collect();
+        let any_size = self.above.is_none() && self.below.is_none();
+        let size = self.above.unwrap_or(0)..=self.below.unwrap_or(u64::MAX);
+        let time = self.since.unwrap_or(0)..=self.until.unwrap_or(u64::MAX);
+        move |entry| {
+            let is_type = || {
+                if entry.dir {
+                    return types.contains("/");
+                }
+                let name = name_of(&entry.name).to_lowercase();
+                let ending = name.rsplit('.').next().unwrap_or_default();
+                (types.contains(ending) || types.contains(name.as_str())) != but
+            };
+            (types.is_empty() || is_type())
+                && (any_size || !entry.dir && size.contains(&entry.size))
+                && time.contains(&entry.modified)
+        }
+    }
 }
 
 /// Files that contain a text.
@@ -842,7 +888,7 @@ mod tests {
             assert!(storage.carry(path, "away", &Progress::default()).is_err(), "{path}");
         }
         assert!(storage.list("state").unwrap().entries.unwrap().is_empty());
-        assert!(storage.search("", "account").unwrap().is_empty());
+        assert!(storage.search("", "account", &Wanted::default()).unwrap().0.is_empty());
         storage.copy("state", "copied", &Progress::default()).unwrap();
         assert_eq!(fs::read_dir(tmp.path().join("copied")).unwrap().count(), 0);
         assert_eq!(fs::read(data.join("account.json")).unwrap(), b"secret");

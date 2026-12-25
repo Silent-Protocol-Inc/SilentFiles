@@ -136,7 +136,7 @@ label { font-weight: 600; }
 .contact[data-state="off"]::after { border-radius: 1px; background: #ff6a60; box-shadow: 0 0 6px #ff6a60; }
 @media (max-height: 56rem) { :is(.desk, .pc) { gap: .375rem; padding-block: .5rem .625rem; } .drawer .above { margin-top: -.25rem; } .drawer .sheet > header { padding: .25rem 0 .5rem; } .drawer h1 { font-size: 2.125rem; } }
 @media (max-height: 42rem) { .nameplate { display: none; } }
-@media (max-width: 22rem) { .finder { grid-template-columns: auto minmax(0, 1fr) 3rem; column-gap: .5rem; padding-inline: .75rem; } .finder[data-state="ready"]:not(:focus-within) .echo i { display: none; } }
+@media (max-width: 22rem) { .finder { grid-template-columns: auto auto minmax(0, 1fr) 3rem; column-gap: .5rem; padding-inline: .75rem; } .finder[data-state="ready"]:not(:focus-within) .echo i { display: none; } }
 /* Where the screen has no room for the rack, the storage is shown here */
 @media (min-width: 45.01rem) and (max-width: 62rem) and (max-height: 55.99rem) { .counts .space:not([hidden]) { display: grid; } }
 @container (max-width: 40rem) { .nameplate small { display: none; } }
@@ -478,8 +478,13 @@ header h1 { width: fit-content; }
 .actions .tools { display: flex; flex-wrap: wrap; gap: .625rem; margin-bottom: .875rem; }
 
 /* The machine that searches: the shell of the television, a display, a row of lamps and a key */
-.finder { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) 3.5rem; align-items: center; gap: .5rem .75rem; max-width: 34rem; margin: 0 2px 8px; padding: .625rem 1.125rem .75rem; border-radius: 12px; color: var(--on-case); background: linear-gradient(168deg, rgb(255 255 255 / .3), transparent 34% 72%, rgb(0 0 0 / .12)), var(--shell, linear-gradient(transparent 0 0)), var(--case); box-shadow: inset 0 0 0 2px rgb(0 0 0 / .5), inset 0 4px 0 rgb(255 255 255 / .3), 0 5px 0 var(--case-low), 0 6px 0 2px #000; }
+.finder { position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr) 3.5rem; align-items: center; gap: .5rem .75rem; max-width: 34rem; margin: 0 2px 8px; padding: .625rem 1.125rem .75rem; border-radius: 12px; color: var(--on-case); background: linear-gradient(168deg, rgb(255 255 255 / .3), transparent 34% 72%, rgb(0 0 0 / .12)), var(--shell, linear-gradient(transparent 0 0)), var(--case); box-shadow: inset 0 0 0 2px rgb(0 0 0 / .5), inset 0 4px 0 rgb(255 255 255 / .3), 0 5px 0 var(--case-low), 0 6px 0 2px #000; }
 .finder::before { content: ""; position: absolute; inset: .25rem; border: .8125rem solid transparent; border-image: var(--screws) 64 / .8125rem; pointer-events: none; }
+/* The switch for what is searched for. It stands out while it leaves something out. */
+.narrow { position: relative; min-height: 1.5rem; padding: 0 .625rem; border: 0; border-radius: 5px; background: #17191d; box-shadow: inset 0 2px 0 #000, 0 1px 0 rgb(255 255 255 / .35); color: #c9cdd2; font: 600 .8125rem/1.5rem var(--body); white-space: nowrap; cursor: pointer; }
+.narrow::after { content: ""; position: absolute; inset: -.625rem -.125rem -.375rem; } /* Easier to hit */
+.narrow[data-on] { background: linear-gradient(#f5f2e9, #cfcabb); color: #101114; box-shadow: inset 0 -2px 0 rgb(0 0 0 / .3), inset 0 1px 0 #fff; }
+.narrow:focus-visible { outline: 3px solid var(--on-case); outline-offset: 2px; }
 .finder .scope { display: flex; justify-self: start; min-width: 0; min-height: 1.5rem; font: 600 .8125rem/1.5rem var(--body); white-space: nowrap; }
 fieldset.scope { border-radius: 5px; background: #17191d; box-shadow: inset 0 2px 0 #000, 0 1px 0 rgb(255 255 255 / .35); }
 fieldset.scope label { position: relative; }
@@ -490,7 +495,7 @@ fieldset.scope input:checked + span { background: linear-gradient(#f5f2e9, #cfca
 fieldset.scope input:focus-visible + span { outline: 3px solid var(--on-case); outline-offset: 2px; }
 :is([data-model="walnut"], [data-model="clear"]) .finder span.scope { text-shadow: 0 0 3px #000, 0 0 8px #000; }
 /* Lamps in a dark strip. They run while it searches, and all stay lit for what was found. */
-.lamps { grid-column: 2 / -1; justify-self: end; display: flex; flex-wrap: wrap; overflow: hidden; height: 1.125rem; gap: 6px 3px; padding: 5px 6px; border-radius: 4px; background: #0c1510; box-shadow: inset 0 2px 0 #000, 0 1px 0 rgb(255 255 255 / .35); }
+.lamps { grid-column: 3 / -1; min-width: 0; justify-self: end; display: flex; flex-wrap: wrap; overflow: hidden; height: 1.125rem; gap: 6px 3px; padding: 5px 6px; border-radius: 4px; background: #0c1510; box-shadow: inset 0 2px 0 #000, 0 1px 0 rgb(255 255 255 / .35); }
 .lamps i { width: 6px; height: 8px; border-radius: 1px; background: #2c3a2d; }
 .lamps i::after { content: ""; display: block; height: 100%; border-radius: 1px; background: #b8f06a; box-shadow: 0 0 5px #8fd04a; opacity: 0; transition: opacity 140ms calc(var(--at) * 14ms); }
 [data-state="found"] .lamps i::after { opacity: 1; }
@@ -498,7 +503,7 @@ fieldset.scope input:focus-visible + span { outline: 3px solid var(--on-case); o
 [data-state="busy"] .lamps i::after { animation: passes .84s calc(var(--at) * 60ms - .84s) linear infinite; }
 @keyframes passes { 0%, 55%, 100% { opacity: 0; } 8% { opacity: 1; } }
 /* The display: what it does above, what is asked below. It is dim until it is used. */
-.lookup { grid-column: 1 / 3; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: .5rem; overflow: hidden; height: 3.5rem; padding: .3125rem .75rem .4375rem; border-radius: 6px; background: repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / .2) 2px 3px), linear-gradient(#16251b, #0a120d); color: #c3edaa; font: 500 1rem/1.5rem var(--mono); box-shadow: inset 0 0 0 2px #23272d, inset 0 6px 7px #000, 0 1px 0 rgb(255 255 255 / .35); cursor: text; }
+.lookup { grid-column: 1 / 4; position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: .5rem; overflow: hidden; height: 3.5rem; padding: .3125rem .75rem .4375rem; border-radius: 6px; background: repeating-linear-gradient(transparent 0 2px, rgb(0 0 0 / .2) 2px 3px), linear-gradient(#16251b, #0a120d); color: #c3edaa; font: 500 1rem/1.5rem var(--mono); box-shadow: inset 0 0 0 2px #23272d, inset 0 6px 7px #000, 0 1px 0 rgb(255 255 255 / .35); cursor: text; }
 .lookup:has(input:focus) { box-shadow: inset 0 0 0 2px #c3edaa, inset 0 6px 7px #000, 0 0 0 2px #101114; }
 .lookup::before { content: ""; position: absolute; z-index: 1; inset: 2px; border-radius: 4px; background: #050a07; opacity: 0; pointer-events: none; transition: opacity 180ms var(--ease); }
 [data-state="ready"]:not(:focus-within) .lookup::before { opacity: .22; }
@@ -1925,6 +1930,35 @@ html[data-motion="reduce"] .key:active .face { transform: none; }
 .thanks a { padding: .5rem 0; }
 .thanks small { color: var(--muted); font: 500 .8125rem var(--mono); white-space: nowrap; }
 @media (max-width: 30rem) { .rating { padding: 0 .125rem .25rem; } .rating dl { grid-template-columns: 1fr; } }
+
+.steps { display: grid; gap: .375rem; margin: 0; padding-left: 1.5rem; }
+
+/* Roadmap: a shelf for every version. Its tapes have a printed name and no recording yet. */
+.ahead { max-width: 46rem; margin: 0 0 1.5rem; }
+.release { container: release / inline-size; max-width: 68rem; margin-bottom: 2.5rem; }
+.release h2 { margin: 0 0 .25rem; font-size: 1.375rem; }
+.release h2 span { position: relative; display: inline-block; padding: .375rem 1.625rem .4375rem; border: 3px solid #8a9098; border-color: #c3c7cb #8a9098 #50555d; border-radius: 3px; background: #f5f2e9; box-shadow: 0 0 0 1px #000; color: #101114; }
+.release h2 span::before, .release h2 span::after { content: ""; position: absolute; top: calc(50% - .4375rem); left: .25rem; width: .875rem; height: .875rem; background: var(--screws) 0 0 / 2.625rem; }
+.release h2 span::after { left: auto; right: .25rem; background-position: 100% 0; }
+.release ul { margin: 0; padding: 0; list-style: none; }
+.release li { display: grid; grid-template-columns: auto minmax(12rem, 1fr) 17rem; align-items: center; gap: .5rem 1.5rem; padding: 1rem 0; border-bottom: 1px solid var(--line); }
+/* The place on the shelf: steel below, dark behind */
+.spot { padding: .625rem .75rem 0; border-radius: 4px 4px 0 0; border-bottom: 5px solid #8a9098; box-shadow: 0 2px 0 #3b4047, 0 0 0 1px #000; background: linear-gradient(90deg, rgb(0 0 0 / .55), transparent 14px calc(100% - 14px), rgb(0 0 0 / .55)), linear-gradient(#0b0c0e, #1a1d21); font: 400 clamp(1.25rem, 6.4vw, 1.625rem)/1 "Archivo Black", sans-serif; letter-spacing: -.04em; }
+.spot .video { margin-inline: auto; }
+.words h3 { margin: 0; font: 700 1.375rem/1.2 var(--display); }
+.words p { margin: .125rem 0 0; text-wrap: pretty; }
+.release dl { grid-template-columns: minmax(0, 1fr); gap: .25rem; margin: 0; }
+.level { display: grid; grid-template-columns: 5.25rem minmax(0, 1fr); align-items: baseline; gap: .5rem; font-size: .9375rem; }
+.level dt { color: var(--muted); }
+.level dd { display: flex; align-items: baseline; gap: .5rem; margin: 0; }
+.leds { flex: none; display: inline-flex; gap: 3px; padding: 3px 4px; border-radius: 3px; background: #0c1510; }
+.leds i { width: .4375rem; height: .5rem; border-radius: 1px; background: #2c3d31; }
+.leds[data-lit="1"] i:first-child, .leds[data-lit="2"] i:nth-child(-n + 2), .leds[data-lit="3"] i { background: #c3edaa; }
+.never { grid-template-columns: minmax(0, 1fr); gap: .75rem; margin: 0; }
+.never dt { font-weight: 600; }
+.never dd { margin: 0; color: var(--muted); }
+@container release (max-width: 58rem) { .release li { grid-template-columns: auto minmax(0, 1fr); } .spot { grid-row: 1 / 3; } }
+@container release (max-width: 40rem) { .release li { grid-template-columns: minmax(0, 1fr); } .spot { grid-row: auto; justify-self: start; } }
 
 /* The return slot of a shop that is closed: a steel plate in the wall */
 .returns { --tape: min(2.375rem, (100vw - 6.5rem) / 11.46); display: grid; justify-items: center; gap: 1.125rem; margin: 1.25rem 0 1.5rem; padding: .5rem .75rem 1rem; border: 1.25rem solid transparent; border-image: var(--screws) 64 / .9375rem; border-radius: 10px; background: linear-gradient(rgb(255 255 255 / .5), transparent 3%), repeating-linear-gradient(90deg, rgb(255 255 255 / .05) 0 1px, transparent 1px 3px), linear-gradient(var(--case), color-mix(in oklab, var(--case), var(--case-low) 55%)); background-clip: border-box; background-origin: border-box; color: var(--on-case); box-shadow: 0 4px 0 var(--case-low), 0 14px 24px rgb(0 0 0 / .45); }

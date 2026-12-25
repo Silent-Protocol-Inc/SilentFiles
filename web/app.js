@@ -2,8 +2,9 @@
 
 import { dropAllDrafts } from "./drafts.js";
 import { h, icon, iconButton, iconKey, face, isCalm, canTransition, transition, key, plain } from "./dom.js";
-import { GROUPS, fileIcon, kindOf, typeOf } from "./files.js";
+import { GROUPS, endingsOf, fileIcon, kindOf, typeOf } from "./files.js";
 import { aboutSheet } from "./about.js";
+import { roadmapSheet } from "./roadmap.js";
 import { accessSheet, signInWays } from "./account.js";
 import { activitySheet, move, problemCard, run, showMoved } from "./activity.js";
 import { openDetails } from "./details.js";
@@ -345,6 +346,7 @@ const PAGES = {
   shares: { title: "Shared links", draw: () => sharesSheet({ refresh }) },
   shortcuts: { title: "Shortcuts", draw: shortcutsSheet },
   about: { title: "About", draw: aboutSheet },
+  roadmap: { title: "Roadmap", draw: () => roadmapSheet({ version: app.dataset.version }) },
   activity: {
     title: "Activity",
     async draw() {
@@ -720,12 +722,15 @@ const DAY = 86_400_000;
 const MB = 1_000_000;
 const midnight = () => new Date().setHours(0, 0, 0, 0);
 /** What the filters offer. Every choice but the first has a test. */
+const SIZE_RANGES = [[0, MB - 1], [MB, 100 * MB], [100 * MB + 1, Infinity], [1000 * MB + 1, Infinity]];
+const ageRange = (age) => (age === "older" ? [0, midnight() - 365 * DAY - 1] : [midnight() - age * DAY, Infinity]);
+const within = (value, [from, to]) => value >= from && value <= to;
 const FILTERS = {
   type: ["Type", [["", "Every type"], ...GROUPS.map((group) => [group, group])], (item, group) => typeOf(item.label, item.dir).group === group],
   age: [
     "Changed",
-    [["", "Any time"], ["0", "Today"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["365", "Last 12 months"]],
-    (item, days) => item.modified >= midnight() - days * DAY,
+    [["", "Any time"], ["0", "Today"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["365", "Last 12 months"], ["older", "Longer ago"]],
+    (item, age) => within(item.modified, ageRange(age)),
   ],
   color: ["Color", [["", "Any color"], ...Object.entries(COLORS).map(([name, [title]]) => [name, title])], (item, color) => labelOf(item.path).color === color],
   flag: ["Flag", [["", "All items"], ["yes", "Flagged"]], (item) => labelOf(item.path).flag],
@@ -734,10 +739,17 @@ const FILTERS = {
   },
   size: [
     "Size",
-    [["", "Any size"], ["0", "Under 1 MB"], ["1", "1 to 100 MB"], ["2", "Over 100 MB"]],
-    (item, step) => !item.dir && sizeStep(item) === Number(step),
+    [["", "Any size"], ["0", "Under 1 MB"], ["1", "1 to 100 MB"], ["2", "Over 100 MB"], ["3", "Over 1 GB"]],
+    (item, step) => !item.dir && within(item.size, SIZE_RANGES[step]),
   ],
 };
+/** The filters the server can apply while it searches, as a part of the address */
+const SEARCHED = {
+  type: (group) => ({ types: endingsOf(group) }),
+  size: (step) => range("above", "below", SIZE_RANGES[step]),
+  age: (age) => range("since", "until", ageRange(age)),
+};
+const range = (low, high, [from, to]) => ({ [low]: from, ...(to < Infinity && { [high]: to }) });
 const sizeStep = (item) => (item.size < MB ? 0 : item.size <= 100 * MB ? 1 : 2);
 
 /** Filters belong to one folder, so nothing seems to be missing in the next one. */
@@ -781,6 +793,7 @@ function arrange(items) {
     .sort((a, b) => a.group[0] - b.group[0] || (setting("folders") && b.dir - a.dir) || direction * compare(a, b));
 }
 
+const TOO_MANY = "There may be more. Search in a smaller folder to see everything.";
 function folderSheet(path, entries, back) {
   const trashed = inTrash(path);
   const items = entries
@@ -806,11 +819,13 @@ function folderSheet(path, entries, back) {
     const empty = () => {
       if (visible.length) return "Nothing here matches these filters.";
       if (all.length) return ["Everything here is hidden.", key("Show hidden files", () => choose({ hidden: true }))];
+      if (found && !search.value.trim()) return "No file is like this.";
       if (found) return reading ? "No name matches so far." : `“${search.value.trim()}” is in no name and in no text file here.`;
       return trashed ? "The trash is empty." : "Nothing here yet. Drag files here from your device, or press Upload.";
     };
     body.replaceChildren(
       ...(active.length ? [activeFilters(active, shown.length, visible.length)] : []),
+      ...(found && finder.active().length ? [h("div", { class: "filters", role: "status" }, h("span", {}, "Searching only for"), chips(finder.active(), finder.wanted, (name) => finder.only(name, "")))] : []),
       ...(found && more ? [h("p", { class: "looking", role: "status" }, more)] : []),
       sorted.length ? table(sorted, back) : h("div", { class: "note" }, [empty()].flat()),
     );
@@ -824,17 +839,14 @@ function folderSheet(path, entries, back) {
     filters[name] = value;
     list();
   };
+  const chips = (names, chosen, off) =>
+    names.map((name) => {
+      const [title, options] = FILTERS[name];
+      const label = options.find(([value]) => value === chosen[name])[1];
+      return plain([label, icon("close")], () => off(name), { "aria-label": `Remove filter: ${title}, ${label}` });
+    });
   const activeFilters = (active, shown, total) =>
-    h(
-      "div",
-      { class: "filters", role: "status" },
-      h("span", {}, `Showing ${shown.toLocaleString()} of ${count(total)}`),
-      active.map((name) => {
-        const [title, options] = FILTERS[name];
-        const label = options.find(([value]) => value === filters[name])[1];
-        return plain([label, icon("close")], () => filter(name, ""), { "aria-label": `Remove filter: ${title}, ${label}` });
-      }),
-    );
+    h("div", { class: "filters", role: "status" }, h("span", {}, `Showing ${shown.toLocaleString()} of ${count(total)}`), chips(active, filters, (name) => filter(name, "")));
   here.redraw = list;
 
   let turn = 0;
@@ -843,35 +855,43 @@ function folderSheet(path, entries, back) {
     const query = search.value.trim();
     reading = false;
     more = "";
-    if (!query) {
+    const only = finder.active();
+    if (!query && !only.length) {
       found = undefined;
       return sift(body, undefined, list);
     }
     if (!now) await new Promise((done) => setTimeout(done, 120));
     if (mine !== turn) return;
-    finder.show("busy", "Searching names");
+    finder.show("busy", query ? "Searching names" : "Looking through files");
     const from = finder.from();
-    const ask = async (what) => (await call("GET", `/api/search${what}?path=${encodeURIComponent(from)}&q=${encodeURIComponent(query)}`)).json();
+    const asked = new URLSearchParams({ path: from, q: query, ...Object.assign({}, ...only.map((name) => SEARCHED[name](finder.wanted[name]))) });
+    const ask = (what) => call("GET", `/api/search${what}?${asked}`);
+    const isWanted = (item) => only.every((name) => FILTERS[name][2](item, finder.wanted[name]));
     const itemOf = (entry) => ({ ...entry, label: from ? entry.name.slice(from.length + 1) : entry.name, path: entry.name });
     try {
-      const names = await ask("");
+      const answer = await ask("");
+      const names = await answer.json();
       if (mine !== turn) return;
+      if (answer.headers.has("X-More")) more = TOO_MANY;
       // Reading files takes longer, so the names are shown first. One letter is in almost every file.
       reading = query.length > 1 && !onServer(from) && from !== SERVERS;
-      const all = names.map(itemOf);
+      const all = names.map(itemOf).filter(isWanted);
       await sift(body, new Set(all.map((item) => item.path)), () => ((found = all), list()), () => mine === turn);
       if (mine !== turn) return;
       if (reading) {
         if (!now) await new Promise((done) => setTimeout(done, 250));
         if (mine !== turn) return;
         if (!now) play("scan");
-        const { found: hits, all: whole } = await ask("/inside");
+        const { found: hits, all: whole } = await (await ask("/inside")).json();
         if (mine !== turn) return;
         const known = new Map(found.map((item) => [item.path, item]));
-        for (const { line, text, ...entry } of hits) known.set(entry.name, { ...itemOf(entry), hit: { line, text } });
+        for (const { line, text, ...entry } of hits) {
+          const item = { ...itemOf(entry), hit: { line, text } };
+          if (isWanted(item)) known.set(entry.name, item);
+        }
         found = [...known.values()];
         reading = false;
-        more = whole ? "" : "There may be more. Search in a smaller folder to see everything.";
+        if (!whole) more = TOO_MANY;
         sift(body, undefined, list);
       }
       play(found.length ? "found" : "missing", 0, now ? 1 : 0.6);
@@ -882,7 +902,7 @@ function folderSheet(path, entries, back) {
       toast(problem.message, undefined, "error");
     }
   };
-  const finder = createFinder(look, { choice: path && !trashed && !onServer(path) && path !== SERVERS, place: path, hint: onServer(path) || path === SERVERS ? "Name" : "Name or text" });
+  const finder = createFinder(look, { choice: path && !trashed && !onServer(path) && path !== SERVERS, place: path, hint: onServer(path) || path === SERVERS ? "Name" : "Name or text", filters: { type: FILTERS.type, size: FILTERS.size, age: FILTERS.age } });
   const search = finder.input;
   list();
   // Coming back, the item that was open is still selected.

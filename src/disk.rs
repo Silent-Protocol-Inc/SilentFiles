@@ -19,7 +19,8 @@ use crate::{
     problem::{explain, problem, refuse},
     remote::Servers,
     storage::{
-        Entry, Inside, Listing, OpenFile, Pack, Space, Storage, Upload, clean, join, name_of, numbered, parent_of,
+        Entry, Inside, Listing, OpenFile, Pack, Space, Storage, Upload, Wanted, clean, join, name_of, numbered,
+        parent_of,
         rights::{Checkup, Details, Refused, Repair, for_file},
     },
 };
@@ -625,12 +626,13 @@ impl Disk {
         self.storage.repair(what, progress)
     }
 
-    pub fn search(&self, path: &str, query: &str) -> io::Result<Vec<Entry>> {
-        let Some(place) = self.find(path)? else { return Ok(Vec::new()) };
-        let Place::There(server, path) = &place else { return self.storage.search(place.path(), query) };
-        let (query, started) = (query.to_lowercase(), Instant::now());
+    /// Also says whether a limit ended the search early.
+    pub fn search(&self, path: &str, query: &str, wanted: &Wanted) -> io::Result<(Vec<Entry>, bool)> {
+        let Some(place) = self.find(path)? else { return Ok((Vec::new(), false)) };
+        let Place::There(server, path) = &place else { return self.storage.search(place.path(), query, wanted) };
+        let (query, fits, started) = (query.to_lowercase(), wanted.test(), Instant::now());
         self.servers.with(server, |link| {
-            let mut found = Vec::new();
+            let (mut found, mut more) = (Vec::new(), false);
             let mut folders = VecDeque::from([path.clone()]);
             while let Some(folder) = folders.pop_front() {
                 for entry in link.list(&folder)? {
@@ -638,23 +640,24 @@ impl Disk {
                     if entry.dir && !entry.link {
                         folders.push_back(path.clone());
                     }
-                    if entry.name.to_lowercase().contains(&query) {
+                    if entry.name.to_lowercase().contains(&query) && fits(&entry) {
                         found.push(Entry { name: place.with(path).full(), ..entry });
                     }
                 }
                 if found.len() >= MAX_FOUND || started.elapsed() > SEARCH_TIME {
+                    more = !folders.is_empty() || found.len() > MAX_FOUND;
                     break;
                 }
             }
             found.truncate(MAX_FOUND);
-            Ok(found)
+            Ok((found, more))
         })
     }
 
     // Archives are read and made here. What belongs to a server is brought over first, and the result taken back.
 
-    pub fn search_inside(&self, path: &str, query: &str) -> io::Result<Inside> {
-        self.storage.search_inside(&self.own(path, "Text on other servers can't be searched.")?, query)
+    pub fn search_inside(&self, path: &str, query: &str, wanted: &Wanted) -> io::Result<Inside> {
+        self.storage.search_inside(&self.own(path, "Text on other servers can't be searched.")?, query, wanted)
     }
 
     /// Fails for what can't have a share link.

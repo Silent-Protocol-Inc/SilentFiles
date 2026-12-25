@@ -1,7 +1,7 @@
 // Walks through every feature in a real browser. SHOTS=folder saves screenshots.
 // Arguments pick sizes and parts, such as "phone account"; without any, everything runs.
 import assert from "node:assert/strict";
-import { mkdir, open, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { crc32, deflateSync } from "node:zlib";
@@ -1767,6 +1767,92 @@ async function walk(name, part) {
         assert.equal(await slider("All sounds").inputValue(), "60");
       } else assert.ok((await heard(() => on("All sounds").click())).count > 0, "back with a sample");
     },
+    async next() {
+      // The program as an app: what a browser reads before it offers to install it
+      const plan = await page.evaluate(async () => {
+        const link = document.querySelector('link[rel="manifest"]');
+        const manifest = await (await fetch(link.href)).json();
+        const icons = await Promise.all(manifest.icons.filter((icon) => icon.type === "image/png").map(async ({ src, sizes }) => {
+          const image = Object.assign(new Image(), { src: new URL(src, link.href).href });
+          await image.decode();
+          return `${image.naturalWidth}x${image.naturalHeight}` === sizes;
+        }));
+        return { manifest, icons };
+      });
+      assert.deepEqual([plan.manifest.id, plan.manifest.start_url, plan.manifest.display], ["/", "/", "standalone"]);
+      assert.deepEqual(plan.icons, [true, true, true]);
+      assert.doesNotMatch(await (await page.request.get("/s/nothing")).text(), /manifest/);
+
+      await page.getByRole("link", { name: "Settings", exact: true }).first().click();
+      await page.getByRole("link", { name: "About and updates" }).click();
+      await page.getByRole("heading", { name: "On this device" }).waitFor();
+      // The browser makes its offer; the key passes it on once.
+      await page.evaluate(() => {
+        window.asked = 0;
+        dispatchEvent(Object.assign(new Event("beforeinstallprompt", { cancelable: true }), { prompt: async () => void window.asked++ }));
+      });
+      await press("Install on this device");
+      assert.equal(await page.evaluate(() => window.asked), 1);
+      await page.evaluate(() => dispatchEvent(new Event("appinstalled")));
+      await page.getByText("Open SilentFiles from your home screen").waitFor();
+      await fits("about");
+
+      // The roadmap says what the file in the repository says.
+      await page.getByRole("link", { name: "Roadmap", exact: true }).click();
+      await page.getByRole("heading", { name: "Roadmap", exact: true }).waitFor();
+      const file = await page.evaluate(async () => (await fetch(new URL("roadmap.md", document.querySelector("script[type=module]").src))).text());
+      const rows = file.split("\n").filter((line) => line.startsWith("| ") && !line.startsWith("| Feature")).map((line) => line.split("|")[1].trim());
+      assert.ok(rows.length > 0);
+      assert.deepEqual(await page.locator(".release h3").allTextContents(), rows);
+      assert.equal(await page.locator(".release .leds[data-lit]").count(), rows.length * 2);
+      assert.equal(await page.locator(".never dt").count(), file.split("\n").filter((line) => line.startsWith("- **")).length);
+      await fits("roadmap");
+      await page.reload();
+      await page.getByRole("heading", { name: "Roadmap", exact: true }).waitFor();
+    },
+
+    async narrow() {
+      // Searching by kind, size and date, with and without a word, in all folders
+      await mkdir(`${server.folder}/${folder}/Deep/Deeper`, { recursive: true });
+      await writeFile(`${server.folder}/${folder}/Deep/Deeper/holiday.mp4`, new Uint8Array(2_000_000));
+      await writeFile(`${server.folder}/${folder}/Deep/holiday.txt`, "sea and holiday");
+      await writeFile(`${server.folder}/${folder}/Deep/README.md`, "holiday plans");
+      await writeFile(`${server.folder}/${folder}/Deep/old.mov`, new Uint8Array(10));
+      await utimes(`${server.folder}/${folder}/Deep/old.mov`, 1e9, 1e9);
+      const found = async (...names) => {
+        await page.waitForFunction((names) => {
+          const rows = [...document.querySelectorAll(".hits tr[data-path]")].map((row) => row.dataset.path.split("/").pop());
+          return rows.sort().join() === names.sort().join();
+        }, names).catch(async () => assert.deepEqual(await page.locator(".hits tr[data-path]").evaluateAll((rows) => rows.map((row) => row.dataset.path)), names));
+      };
+      const only = async (title, choice) => {
+        await page.getByRole("button", { name: /^Filter the search/ }).click();
+        await page.locator(".panel").getByRole("combobox", { name: title, exact: true }).selectOption({ label: choice });
+        await page.keyboard.press("Escape");
+      };
+      await page.goto("/");
+      await only("Type", "Videos");
+      await found("holiday.mp4", "old.mov");
+      await fits("narrow");
+      await only("Size", "1 to 100 MB");
+      await found("holiday.mp4");
+      await page.getByRole("button", { name: "Remove filter: Size, 1 to 100 MB" }).click();
+      await only("Changed", "Longer ago");
+      await found("old.mov");
+      await page.getByRole("button", { name: "Remove filter: Changed, Longer ago" }).click();
+      await page.getByRole("searchbox").fill("holiday");
+      await found("holiday.mp4");
+      await only("Type", "Documents");
+      await found("holiday.txt");
+      await page.getByRole("button", { name: "Filter the search, 1 on" }).click();
+      await page.locator(".panel").screenshot({ path: `${process.env.SHOTS ?? "/tmp"}/${name}-narrow-panel.png` });
+      await press("Search for everything");
+      await page.keyboard.press("Escape");
+      await found("holiday.mp4", "holiday.txt", "README.md");
+      await page.getByRole("searchbox").fill("");
+      await page.locator(".hits").waitFor({ state: "detached" });
+    },
+
     async chapters() {
       // From the menu: the page slides in, unlike one opened by its address, which the reload below covers.
       await page.getByRole("link", { name: "Settings", exact: true }).first().click();
@@ -2357,7 +2443,7 @@ function paper(pages) {
 /** One page that says "Secret", locked with the password "sesame" */
 const LOCKED = "JVBERi0xLjcKJcfsj6IKJSVJbnZvY2F0aW9uOiBncyAtcSAtZE5PUEFVU0UgLWRCQVRDSCAtc0RFVklDRT1wZGZ3cml0ZSAtZEVtYmVkQWxsRm9udHM9ZmFsc2UgLXNPd25lclBhc3N3b3JkPT8gLXNVc2VyUGFzc3dvcmQ9PyAtZEVuY3J5cHRpb25SPTMgLWRLZXlMZW5ndGg9MTI4IC1zT3V0cHV0RmlsZT0/ID8KNSAwIG9iago8PC9MZW5ndGggNiAwIFIvRmlsdGVyIC9GbGF0ZURlY29kZT4+CnN0cmVhbQowz9/Er1Vm/qr2E9pO3i4Qk0efvsLUlfvFFM/PTu1bsU0YgVzN4kQru2T7dK3yS5xMcHTZ2Czh7eGO7n6mL7ebDtvdmljriUwY15uXRHK0ZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjc5CmVuZG9iago0IDAgb2JqCjw8L1R5cGUvUGFnZS9NZWRpYUJveCBbMCAwIDU5NSA4NDJdCi9Sb3RhdGUgMC9QYXJlbnQgMyAwIFIKL1Jlc291cmNlczw8L1Byb2NTZXRbL1BERiAvVGV4dF0KL0ZvbnQgOCAwIFIKPj4KL0NvbnRlbnRzIDUgMCBSCj4+CmVuZG9iagozIDAgb2JqCjw8IC9UeXBlIC9QYWdlcyAvS2lkcyBbCjQgMCBSCl0gL0NvdW50IDEKPj4KZW5kb2JqCjEgMCBvYmoKPDwvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMyAwIFIKL01ldGFkYXRhIDkgMCBSCj4+CmVuZG9iago4IDAgb2JqCjw8L1I3CjcgMCBSPj4KZW5kb2JqCjcgMCBvYmoKPDwvQmFzZUZvbnQvSGVsdmV0aWNhL1R5cGUvRm9udAovU3VidHlwZS9UeXBlMT4+CmVuZG9iago5IDAgb2JqCjw8L1R5cGUvTWV0YWRhdGEKL1N1YnR5cGUvWE1ML0xlbmd0aCAxMTgzPj5zdHJlYW0KPD94cGFja2V0IGJlZ2luPSfvu78nIGlkPSdXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQnPz4KPD9hZG9iZS14YXAtZmlsdGVycyBlc2M9IkNSTEYiPz4KPHg6eG1wbWV0YSB4bWxuczp4PSdhZG9iZTpuczptZXRhLycgeDp4bXB0az0nWE1QIHRvb2xraXQgMi45LjEtMTMsIGZyYW1ld29yayAxLjYnPgo8cmRmOlJERiB4bWxuczpyZGY9J2h0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMnIHhtbG5zOmlYPSdodHRwOi8vbnMuYWRvYmUuY29tL2lYLzEuMC8nPgo8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIiB4bWxuczpwZGY9J2h0dHA6Ly9ucy5hZG9iZS5jb20vcGRmLzEuMy8nIHBkZjpQcm9kdWNlcj0nR1BMIEdob3N0c2NyaXB0IDEwLjAwLjAnLz4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSdodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvJz48eG1wOk1vZGlmeURhdGU+MjAyNi0xMi0yNVQxNToyNToyNSswNzowMDwveG1wOk1vZGlmeURhdGU+Cjx4bXA6Q3JlYXRlRGF0ZT4yMDI2LTEyLTI1VDE1OjI1OjI1KzA3OjAwPC94bXA6Q3JlYXRlRGF0ZT4KPHhtcDpDcmVhdG9yVG9vbD5Vbmtub3duQXBwbGljYXRpb248L3htcDpDcmVhdG9yVG9vbD48L3JkZjpEZXNjcmlwdGlvbj4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eGFwTU09J2h0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8nIHhhcE1NOkRvY3VtZW50SUQ9J3V1aWQ6NDhhOGFhMmYtMzg1OS0xMWZkLTAwMDAtYjEzMTNhOTc5OTVmJy8+CjxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOmRjPSdodHRwOi8vcHVybC5vcmcvZGMvZWxlbWVudHMvMS4xLycgZGM6Zm9ybWF0PSdhcHBsaWNhdGlvbi9wZGYnPjxkYzp0aXRsZT48cmRmOkFsdD48cmRmOmxpIHhtbDpsYW5nPSd4LWRlZmF1bHQnPlVudGl0bGVkPC9yZGY6bGk+PC9yZGY6QWx0PjwvZGM6dGl0bGU+PC9yZGY6RGVzY3JpcHRpb24+CjwvcmRmOlJERj4KPC94OnhtcG1ldGE+CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKPD94cGFja2V0IGVuZD0ndyc/PgplbmRzdHJlYW0KZW5kb2JqCjIgMCBvYmoKPDwvUHJvZHVjZXIoXDAwM2Q/XDAxM1wzMjZcMjAzXDI2M1wyMTNcMjc0XDAzNlwyNzA6XDM2M1wzNDBcMzA3XDMyMVwyNTI+VVwwMDNcMjYydlwwMjApCi9DcmVhdGlvbkRhdGUoXDAwMFwwMTZBXDAzM1wyNDNcMzM1XDM1NVwzMTJcMzcyWFwzNTJ9XDI1MFwyNDVcMjAxXDMwNFwyNjA+TFwwMjRcMjYyaFwwMDcpCi9Nb2REYXRlKFwwMDBcMDE2QVwwMzNcMjQzXDMzNVwzNTVcMzEyXDM3MlhcMzUyfVwyNTBcMjQ1XDIwMVwzMDRcMjYwPkxcMDI0XDI2MmhcMDA3KT4+ZW5kb2JqCjEwIDAgb2JqCjw8L0ZpbHRlciAvU3RhbmRhcmQgL1YgMiAvTGVuZ3RoIDEyOCAvUiAzIC9QIDQyOTQ5NjcyOTIgL08gKFxytZVMzSNlaedlkGyvZORCmkwg1umW/e+WPptQgPnggykKL1UgKEJBIKBb1KpYz3wfAs3odohcKL9OXk51ikFkAE5W//oBCCk+PgplbmRvYmoKeHJlZgowIDExCjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDU0NCAwMDAwMCBuIAowMDAwMDAxOTYwIDAwMDAwIG4gCjAwMDAwMDA0ODUgMDAwMDAgbiAKMDAwMDAwMDM0NCAwMDAwMCBuIAowMDAwMDAwMTc3IDAwMDAwIG4gCjAwMDAwMDAzMjYgMDAwMDAgbiAKMDAwMDAwMDYzNyAwMDAwMCBuIAowMDAwMDAwNjA4IDAwMDAwIG4gCjAwMDAwMDA3MDEgMDAwMDAgbiAKMDAwMDAwMjIzOSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDExIC9Sb290IDEgMCBSIC9JbmZvIDIgMCBSCi9JRCBbPDQwNTlCNzM2NTZFMUY3NTc4QzgxQzVBQTk2OTIwOEIxPjw0MDU5QjczNjU2RTFGNzU3OEM4MUM1QUE5NjkyMDhCMT5dCi9FbmNyeXB0IDEwIDAgUiA+PgpzdGFydHhyZWYKMjM5MQolJUVPRgo=";
 
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "chapters", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "chapters", "next", "narrow", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

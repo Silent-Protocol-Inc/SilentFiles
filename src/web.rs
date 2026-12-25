@@ -34,7 +34,7 @@ use crate::{
     problem::{explain, problem, refuse},
     shares::Shares,
     storage::{
-        Entry, Inside, Listing, Pack, Space,
+        Inside, Listing, Pack, Space, Wanted,
         rights::{Checkup, Details, Repair},
     },
     trash::Keeping,
@@ -161,6 +161,7 @@ pub fn router(
         .route("/", get(page))
         .route("/settings", get(page))
         .route("/about", get(page))
+        .route("/roadmap", get(page))
         .route("/activity", get(page))
         .route("/shortcuts", get(page))
         .route("/access", get(page))
@@ -315,12 +316,22 @@ async fn space(State(app): State<App>) -> Result<Json<Space>, Error> {
     Ok(Json(blocking(move || app.storage.space()).await?))
 }
 
-async fn search(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Vec<Entry>>, Error> {
-    Ok(Json(blocking(move || app.storage.search(&at.path, &at.q)).await?))
+/// Answers with `X-More` when a limit ended the search early.
+async fn search(State(app): State<App>, Query(at): Query<At>, Query(wanted): Query<Wanted>) -> Result<Response, Error> {
+    let (found, more) = blocking(move || app.storage.search(&at.path, &at.q, &wanted)).await?;
+    let mut response = Json(found).into_response();
+    if more {
+        response.headers_mut().insert("x-more", HeaderValue::from_static("yes"));
+    }
+    Ok(response)
 }
 
-async fn search_inside(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Inside>, Error> {
-    Ok(Json(blocking(move || app.storage.search_inside(&at.path, &at.q)).await?))
+async fn search_inside(
+    State(app): State<App>,
+    Query(at): Query<At>,
+    Query(wanted): Query<Wanted>,
+) -> Result<Json<Inside>, Error> {
+    Ok(Json(blocking(move || app.storage.search_inside(&at.path, &at.q, &wanted)).await?))
 }
 
 async fn create_folder(State(app): State<App>, Query(at): Query<At>) -> Result<StatusCode, Error> {
@@ -842,6 +853,14 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("style.css", "text/css", include_bytes!("../web/style.css")),
     ("icons.svg", "image/svg+xml", include_bytes!("../web/icons.svg")),
     ("mark.svg", "image/svg+xml", include_bytes!("../web/mark.svg")),
+    ("app.webmanifest", "application/manifest+json", include_bytes!("../web/app.webmanifest")),
+    ("icon-192.png", "image/png", include_bytes!("../web/icon-192.png")),
+    ("icon-512.png", "image/png", include_bytes!("../web/icon-512.png")),
+    ("icon-maskable.png", "image/png", include_bytes!("../web/icon-maskable.png")),
+    ("icon-apple.png", "image/png", include_bytes!("../web/icon-apple.png")),
+    ("install.js", "text/javascript", include_bytes!("../web/install.js")),
+    ("roadmap.js", "text/javascript", include_bytes!("../web/roadmap.js")),
+    ("roadmap.md", "text/markdown; charset=utf-8", include_bytes!("../ROADMAP.md")),
     ("files.js", "text/javascript", include_bytes!("../web/files.js")),
     ("optic.js", "text/javascript", include_bytes!("../web/optic.js")),
     ("floppy.js", "text/javascript", include_bytes!("../web/floppy.js")),
@@ -882,8 +901,12 @@ static PAGE: LazyLock<String> = LazyLock::new(|| {
         .replace("{release}", env!("CARGO_PKG_VERSION"))
 });
 
-/// The page for people with a share link. It loads its own small script and nothing of the file manager.
-static SHARE_PAGE: LazyLock<String> = LazyLock::new(|| PAGE.replace("/app.js\"", "/share.js\""));
+/// The page for people with a share link. It loads its own small script and nothing of the file manager, and it can't be
+/// installed: the program would open the sign-in of somebody else.
+static SHARE_PAGE: LazyLock<String> = LazyLock::new(|| {
+    let page = PAGE.replace("/app.js\"", "/share.js\"");
+    page.lines().filter(|line| !line.contains("rel=\"manifest\"")).map(|line| format!("{line}\n")).collect()
+});
 
 async fn page() -> Html<&'static str> {
     Html(&PAGE)
@@ -1269,6 +1292,32 @@ mod tests {
         assert_eq!((&hit["name"], &hit["line"]), (&json!("docs/deep/list.txt"), &json!(2)));
         assert_eq!(hit["text"], "Two Lemons");
         assert_eq!(browser.get("/api/search/inside?path=docs&q=secret").await.json()["found"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn search_can_ask_for_a_kind_a_size_and_a_time() {
+        let browser = Browser::new().await;
+        fs::create_dir(browser.path("trip.mp4")).unwrap();
+        for (name, size) in [("trip.mp4/a.MP4", 10), ("b.mp4", 3000), ("Dockerfile", 10), ("odd.xyz", 10)] {
+            fs::write(browser.path(name), vec![b'x'; size]).unwrap();
+        }
+        let names = async |query: &str| {
+            let found = browser.get(&format!("/api/search?{query}")).await.json();
+            let mut names: Vec<_> =
+                found.as_array().unwrap().iter().map(|one| one["name"].as_str().unwrap().to_owned()).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(names("types=mp4,webm").await, ["b.mp4", "trip.mp4/a.MP4"]);
+        assert_eq!(names("types=mp4&above=1000").await, ["b.mp4"]);
+        assert_eq!(names("types=mp4&below=1000").await, ["trip.mp4/a.MP4"]);
+        assert_eq!(names("types=mp4&until=1000").await, [""; 0]);
+        assert_eq!(names("q=trip&types=/").await, ["trip.mp4"]);
+        assert_eq!(names("types=dockerfile").await, ["Dockerfile"]);
+        let others = names("types=!mp4,dockerfile").await;
+        assert!(others.contains(&"odd.xyz".into()) && !others.contains(&"b.mp4".into()), "{others:?}");
+        let inside = browser.get("/api/search/inside?q=xxx&types=mp4&below=1000").await.json();
+        assert_eq!(inside["found"].as_array().unwrap().len(), 1);
     }
 
     #[tokio::test]

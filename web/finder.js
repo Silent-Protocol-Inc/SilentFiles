@@ -1,7 +1,9 @@
 // The machine that searches: a display with a prompt and a block for a cursor, a row of lamps, and a key. And how the list
 // below it closes up around what was found.
-import { h, iconKey, isCalm } from "./dom.js";
+import { h, iconKey, isCalm, key } from "./dom.js";
+import { picker } from "./settings.js";
 import { play } from "./sound.js";
+import { popUp } from "./ui.js";
 
 /** Kept until the page is left: whether all files are searched, or only the open folder. */
 let everywhere = true;
@@ -9,9 +11,10 @@ const LAMPS = 14;
 
 /**
  * `look(now)` is called when the words or the place change, with `now` when the owner asked for it and does not type on.
- * `choice` offers all files next to this folder, `hint` is what can be asked. Returns the machine and what sets its lamp.
+ * `choice` offers all files next to this folder, `hint` is what can be asked. `filters` are the ones it can search for,
+ * by name with a title and options. Returns the machine and what sets its lamp.
  */
-export function createFinder(look, { choice, place, hint }) {
+export function createFinder(look, { choice, place, hint, filters }) {
   const words = h("span");
   const block = h("i");
   const echo = h("span", { class: "echo", "aria-hidden": "true" }, words, block);
@@ -29,7 +32,7 @@ export function createFinder(look, { choice, place, hint }) {
     block.style.transform = `translateX(${Math.max(0, Math.min(words.offsetWidth - input.scrollLeft, end))}px)`;
   };
   const go = () => {
-    if (!input.value.trim()) {
+    if (!input.value.trim() && !active().length) {
       quiet = document.activeElement !== input;
       return input.focus();
     }
@@ -57,6 +60,32 @@ export function createFinder(look, { choice, place, hint }) {
     play("lookup");
     go();
   });
+  const wanted = {}; // The chosen option of every filter
+  const active = () => Object.keys(filters).filter((name) => wanted[name]);
+  const only = (name, value) => {
+    wanted[name] = value;
+    mark();
+    look(true);
+  };
+  const narrow = h("button", { type: "button", class: "narrow", "aria-haspopup": "dialog", onclick: () => ask() });
+  const mark = () => {
+    const count = active().length;
+    narrow.toggleAttribute("data-on", count > 0);
+    narrow.textContent = count ? `Filter ${count}` : "Filter";
+    narrow.setAttribute("aria-label", count ? `Filter the search, ${count} on` : "Filter the search");
+  };
+  mark();
+  function ask() {
+    const pickers = Object.entries(filters).map(([name, [title, options]]) => picker(title, wanted[name] ?? "", options, (value) => only(name, value)));
+    const all = key("Search for everything", () => {
+      for (const name of active()) delete wanted[name];
+      for (const one of pickers) one.querySelector("select").value = "";
+      mark();
+      look(true);
+    });
+    popUp(narrow, "panel", h("p", { class: "hint" }, "Search only for files like this. Without a word, it lists all of them."), h("div", { class: "pickers" }, pickers), h("div", { class: "actions" }, all));
+  }
+
   const scope = (all, text) =>
     h("label", {}, h("input", {
       type: "radio",
@@ -66,7 +95,7 @@ export function createFinder(look, { choice, place, hint }) {
         everywhere = all;
         input.setAttribute("aria-label", label());
         follow();
-        if (input.value.trim()) look(true);
+        if (input.value.trim() || active().length) look(true);
       },
     }), h("span", {}, text));
 
@@ -74,6 +103,7 @@ export function createFinder(look, { choice, place, hint }) {
     "div",
     { class: "finder", role: "search", "data-state": "ready" },
     choice ? h("fieldset", { class: "scope" }, h("legend", { class: "hidden" }, "Where to search"), scope(true, "All files"), scope(false, "This folder")) : h("span", { class: "scope" }, "File search"),
+    narrow,
     h("span", { class: "lamps", "aria-hidden": "true" }, Array.from({ length: LAMPS }, (_, at) => h("i", { style: `--at: ${at}` }))),
     h("span", { class: "lookup", onclick: () => input.focus() }, status, h("span", { class: "prompt", "aria-hidden": "true" }, ">"), h("span", { class: "line" }, input, echo)),
     iconKey("find", "Find", go, { class: "primary", "data-sound": "lookup" }),
@@ -84,6 +114,10 @@ export function createFinder(look, { choice, place, hint }) {
     input,
     /** The place to search in, as a path */
     from: () => (choice && everywhere ? "" : place),
+    /** The filters that are on, with their options; `only` sets one, or takes it off with "" */
+    wanted,
+    active,
+    only,
     /** `state`: ready, busy, found or none */
     show(state, text) {
       node.dataset.state = state;

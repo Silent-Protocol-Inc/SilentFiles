@@ -1,6 +1,7 @@
 // The plate on the back of the machine: what this is, which version, and whether there is a newer one.
 import { run as follow } from "./activity.js";
 import { face, h, icon, key } from "./dom.js";
+import { installPart } from "./install.js";
 import { call } from "./server.js";
 import { play } from "./sound.js";
 import { ask, toast } from "./ui.js";
@@ -88,6 +89,8 @@ export async function aboutSheet() {
       h("p", { class: "caution" }, "Your files stay on your own computer."),
     ),
     h("section", { class: "about-part" }, h("h2", {}, "Updates"), news, h("div", { class: "actions" }, look)),
+    installPart(),
+    h("section", { class: "about-part" }, h("h2", {}, "What comes next"), h("p", { class: "hint" }, "The features planned for the next versions, and what stays out on purpose."), h("div", { class: "actions" }, h("a", { class: "key", href: "/roadmap", "data-page": "roadmap" }, face("Roadmap")))),
     h("section", { class: "about-part" }, h("h2", {}, "Source and help"), h("div", { class: "actions" }, away("Source code", HOME), away("Guide", `${HOME}/blob/main/docs/guide.md`), away("Changes", `${HOME}/blob/main/CHANGELOG.md`), away("License", `${HOME}/blob/main/LICENSE`)), h("p", { class: "hint" }, "Found a security problem? Write to ", h("a", { href: "mailto:security@silentprotocol.top" }, "security@silentprotocol.top"), ".")),
     h("section", { class: "about-part" }, h("h2", {}, "With thanks to"), h("ul", { class: "thanks" }, CREDITS.map(([name, license, href]) => h("li", {}, h("a", { href, target: "_blank", rel: "noopener" }, name), h("small", {}, license))))),
   ];
