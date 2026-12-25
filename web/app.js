@@ -1,5 +1,6 @@
 // The interface: moving around, folders, files and everything that changes them.
 
+import { dropAllDrafts } from "./drafts.js";
 import { h, icon, iconButton, iconKey, face, isCalm, canTransition, transition, key, plain } from "./dom.js";
 import { GROUPS, fileIcon, kindOf, typeOf } from "./files.js";
 import { accessSheet, signInWays } from "./account.js";
@@ -1735,6 +1736,7 @@ async function signOut() {
   if (!(await mayLeave())) return;
   if (panes.isDirty() && !(await ask({ title: "Leave without saving?", text: "Another pane has changes that are not saved.", action: "Sign out" }))) return;
   const [known] = await Promise.all([signInWays(), call("POST", "/api/logout").catch(() => {})]);
+  dropAllDrafts(); // The next one at this device must not find them.
   listings.clear();
   here = { path: "" };
   await switchOff(() => showSignIn(known));

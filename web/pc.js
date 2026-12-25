@@ -2,6 +2,7 @@
 // other; how it looks follows the kind of file. floppy.js brings the machine in and takes it away again.
 import { canTransition, face, h, icon, iconButton, iconKey, isCalm, key, plain, transition } from "./dom.js";
 import { fileIcon, kindOf, typeOf } from "./files.js";
+import { dropDraft, findDraft, keepDraft } from "./drafts.js";
 import { createScene } from "./floppy.js";
 import { call, fileUrl, inTrash, join, listings, load, nameOf, onServer, parentOf, putNew, titleOf, urlOf } from "./server.js";
 import { choose, dressEditor, editorSettings, onSettings, setting } from "./settings.js";
@@ -9,6 +10,7 @@ import { play } from "./sound.js";
 import { createTable } from "./table.js";
 import { lampOf } from "./terminal.js";
 import { ask, openMenu, toast } from "./ui.js";
+import { openVersions } from "./versions.js";
 
 const app = document.getElementById("app");
 const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -147,6 +149,7 @@ export async function read(path) {
 }
 
 const isChanged = (doc) => Boolean(doc.state && !doc.state.doc.eq(doc.clean));
+const moment = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const isPlain = (doc) => Boolean(MODES[doc.mode].plain);
 const looksOf = (doc) => ({ ...editorSettings(), ...(isPlain(doc) && { numbers: false, wrap: true }), ...doc.look });
 const redress = () => editor.dress(looksOf(active), isPlain(active));
@@ -190,7 +193,7 @@ const breath = () => new Promise((resolve) => setTimeout(resolve));
 
 async function fill(doc, reading) {
   try {
-    const [found, tools] = await Promise.all([reading, import("./editor.js")]);
+    const [found, tools, draft] = await Promise.all([reading, import("./editor.js"), inTrash(doc.path) ? undefined : findDraft(doc.path)]);
     kit = tools;
     editor ??= kit.createEditor(letters);
     await breath();
@@ -198,6 +201,11 @@ async function fill(doc, reading) {
     doc.version = found.version;
     doc.state = await kit.createDocument({ text: found.text, name: nameOf(doc.path), settings: looksOf(doc), plain: isPlain(doc), locked: doc.locked }, calls);
     doc.clean = doc.state.doc;
+    if (draft && draft.text !== found.text) {
+      doc.state = kit.withText(doc.state, draft.text);
+      doc.back = { time: draft.time, older: draft.version !== found.version };
+      if (doc.locked) (doc.locked = false), (doc.unlock = true);
+    } else if (draft) dropDraft(doc.path);
   } catch (problem) {
     doc.problem = problem.message;
   }
@@ -213,10 +221,20 @@ const calls = {
     live?.update(kit.textOf(now));
     refresh();
     soon("counting", 250, study);
+    const doc = active;
+    soon(`draft ${doc.path}`, 500, () => guard(doc));
   },
   onMove: (now) => showPlace(now),
   onSave: () => save(),
 };
+
+/** Keeps what is not saved on this device, so that a crash doesn't take it. */
+function guard(doc) {
+  if (!docs.includes(doc) || !doc.state) return;
+  return isChanged(doc) ? keepDraft(doc.path, kit.textOf(doc.state), doc.version) : dropDraft(doc.path);
+}
+// A page in the background can be ended at any moment, above all on phones.
+document.addEventListener("visibilitychange", () => document.hidden && docs.filter(isChanged).forEach(guard));
 
 function turnTo(doc) {
   if (active === doc) return refresh();
@@ -247,6 +265,7 @@ function present() {
   if (active.state) {
     editor.show(active.state, { scroll: active.scroll });
     redress();
+    if (active.unlock) (active.unlock = false), editor.lock(false);
   }
   setView(active.view);
   study();
@@ -366,11 +385,25 @@ function refresh() {
 }
 
 function showNotice() {
-  const text = active.problem ?? (active.failed && `${nameOf(active.path)} was not saved. ${active.failed}`);
+  if (!isChanged(active)) active.back = undefined;
+  const { back } = active;
+  const returned = back && `Your unsaved changes from ${moment.format(back.time)} are back.${back.older ? " The file itself was changed since then." : ""}`;
+  const text = active.problem ?? (active.failed ? `${nameOf(active.path)} was not saved. ${active.failed}` : returned);
+  notice.toggleAttribute("data-calm", text === returned);
   notice.hidden = !text;
   if (!text) return notice.replaceChildren();
   if (notice.firstChild?.textContent === text) return;
+  if (text === returned) return notice.replaceChildren(h("p", {}, text), h("div", {}, plain("Keep them", () => ((active.back = undefined), refresh())), plain("Use the saved text", () => putText(active.clean.sliceString(0, undefined, active.state.lineBreak)))));
   notice.replaceChildren(h("p", {}, text), active.problem ? plain("Download", () => hooks.download(active.item)) : plain("Try again", () => save()));
+}
+
+/** Puts another text on the display, as a change like any other: it can be undone, and only saving makes it stay. */
+function putText(text) {
+  if (active.filter) filterLines("");
+  if (active.locked) setLocked(false);
+  const { state: now } = active;
+  editor.change({ from: 0, to: now.doc.length, insert: now.toText(text) });
+  if (active.view !== "text") setView(active.view);
 }
 
 /** Scrolls only `box`. `scrollIntoView` would also pull a machine that is still on its way into the page. */
@@ -512,6 +545,7 @@ async function save(doc = active, { asks = true } = {}) {
     doc.clean = now.doc;
     doc.failed = undefined;
     doc.fresh = true;
+    guard(doc);
     doc.item = { ...doc.item, size: new Blob([body]).size, modified: Date.now() };
     listings.clear();
     if (doc === active) hooks.stored(doc.item);
@@ -556,7 +590,7 @@ export async function mayClose(list = docs) {
     text: changed.length === 1 ? `Your changes to this file will be lost if you don't save them: ${names}` : `Changes to these files will be lost if you don't save them: ${names}`,
     action: "Save and leave",
     run: () => saveAll(changed),
-    other: ["Leave without saving", () => changed.forEach((doc) => (doc.clean = doc.state.doc))],
+    other: ["Leave without saving", () => changed.forEach((doc) => ((doc.clean = doc.state.doc), dropDraft(doc.path)))],
   });
 }
 
@@ -578,6 +612,7 @@ function remove(...gone) {
 /** Files that are gone. Resolves to whether any document is left. */
 export function forget(paths) {
   const gone = docs.filter((doc) => paths.includes(doc.path));
+  gone.forEach((doc) => dropDraft(doc.path));
   if (gone.length === docs.length) gone.forEach((doc) => doc.state && (doc.clean = doc.state.doc));
   else if (gone.length) remove(...gone);
   return docs.some((doc) => !gone.includes(doc));
@@ -585,6 +620,7 @@ export function forget(paths) {
 export function renamed(from, to) {
   const doc = docs.find((doc) => doc.path === from);
   if (!doc) return;
+  if (isChanged(doc)) dropDraft(from), soon(`draft ${to}`, 0, () => guard(doc));
   doc.path = to;
   doc.item = { ...doc.item, path: to, name: nameOf(to), label: nameOf(to) };
   drawn = undefined;
@@ -691,6 +727,7 @@ function fileMenu(anchor) {
     isChanged(doc) && ["Save", () => save(), press("Ctrl", "S")],
     changed.length > 1 && ["Save all", () => saveAll(changed).catch(() => {})],
     ["Download", () => hooks.download(doc.item)],
+    doc.state && !inTrash(doc.path) && !onServer(doc.path) && ["Earlier versions…", () => openVersions(doc.path, putText).catch((problem) => toast(problem.message, undefined, "error"))],
     ["More for this file…", () => hooks.menu(anchor, doc.item)],
     docs.length > 1 && [`Close ${nameOf(doc.path)}`, () => close(doc)],
     ["Eject", () => hooks.eject()],

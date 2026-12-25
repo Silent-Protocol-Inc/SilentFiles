@@ -2,7 +2,9 @@
 import { accountSections } from "./account.js";
 import { canTransition, face, h, isPhone, transition } from "./dom.js";
 import { githubSection } from "./git.js";
+import { call } from "./server.js";
 import { sizeChoices } from "./set.js";
+import { toast } from "./ui.js";
 
 const KEY = "silentfiles";
 const SECTIONS = ["Appearance", "Files", "Code editor", "Account", "Security", "GitHub", "Server"];
@@ -262,6 +264,27 @@ function sample(name) {
   return code;
 }
 
+const KEEPING = [["0", "Only when I empty it"], ["7", "After 7 days"], ["30", "After 30 days"], ["90", "After 90 days"], ["365", "After a year"]];
+/** When things in the trash go for good. The server does it, so this choice is kept there. */
+function trashChoice() {
+  const node = h("div", { class: "pickers" });
+  async function draw() {
+    const { days } = await (await call("GET", "/api/trash/keeping")).json();
+    const options = KEEPING.some(([value]) => value === String(days)) ? KEEPING : [...KEEPING, [String(days), `After ${days} days`]];
+    node.replaceChildren(picker("Empty the trash", String(days), options, async (value) => {
+      try {
+        await call("PUT", "/api/trash/keeping", { body: JSON.stringify({ days: Number(value) }), headers: { "Content-Type": "application/json" } });
+        toast(value === "0" ? "The trash keeps everything until you empty it." : "Saved. The time counts from when an item came to the trash.");
+      } catch (problem) {
+        toast(problem.message, undefined, "error");
+        draw();
+      }
+    }));
+  }
+  draw().catch((problem) => node.replaceChildren(h("p", { class: "hint" }, problem.message)));
+  return node;
+}
+
 export function settingsSheet({ version, signOut }) {
   const editors = [["match", "Match SilentFiles", sample("match")]];
   for (const [name, [label]] of Object.entries(EDITOR_THEMES)) editors.push([name, label, sample(name)]);
@@ -301,6 +324,7 @@ export function settingsSheet({ version, signOut }) {
       h("h2", {}, "Files"),
       viewControls(),
       choices("remove", "When deleting", [["ask", "Ask me"], ["trash", "Move to trash without asking"]]),
+      trashChoice(),
       h("div", { class: "actions" }, h("a", { class: "key", href: "/servers", "data-page": "servers" }, face("Other servers")), h("a", { class: "key", href: "/shares", "data-page": "shares" }, face("Shared links")), h("a", { class: "key", href: "/shortcuts", "data-page": "shortcuts" }, face("Keyboard shortcuts"))),
     ),
     h(

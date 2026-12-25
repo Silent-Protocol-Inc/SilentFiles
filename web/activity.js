@@ -13,6 +13,7 @@ const WORDS = {
   restore: ["Restoring", "Restored", "Couldn't restore"],
   trash: ["Moving to trash", "Moved to trash", "Couldn't move to trash"],
   delete: ["Deleting", "Deleted for good", "Couldn't delete"],
+  expire: ["Deleting", "Deleted after its time in the trash", "Couldn't delete from the trash"],
   extract: ["Extracting", "Extracted", "Couldn't extract"],
   compress: ["Compressing", "Compressed", "Couldn't compress"],
   share: ["Creating a link to", "Created a link to", "Couldn't create a link to"],

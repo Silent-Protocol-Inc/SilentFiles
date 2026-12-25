@@ -62,10 +62,44 @@ function draw({ name, top, dir, size, until, entries }) {
   );
 }
 
-try {
-  const response = await fetch(`/api/shared/${id}?path=${encodeURIComponent(path)}`);
-  if (response.ok) draw(await response.json());
-  else sheet(h("header", {}, h("h1", {}, "Nothing to see here")), h("p", {}, response.status === 404 ? "This link has ended, or the file is no longer there. Ask the person who sent it for a new one." : "The server had a problem. Try again in a moment."));
-} catch {
-  sheet(h("header", {}, h("h1", {}, "No connection")), h("p", {}, "The server can't be reached. Check your connection, then load this page again."));
+/** For a link with a password. Nothing about the shared item is known before it is right. */
+function askPassword() {
+  document.title = "Password needed · SilentFiles";
+  const input = h("input", { type: "password", required: true, autocomplete: "off" });
+  const error = h("p", { class: "error", role: "alert" });
+  const open = h("button", { class: "key primary" }, face("Open"));
+  async function onsubmit(event) {
+    event.preventDefault();
+    if (open.getAttribute("aria-busy")) return;
+    open.setAttribute("aria-busy", "true");
+    error.textContent = "";
+    try {
+      const headers = { "X-SilentFiles": "1", "Content-Type": "application/json" };
+      const answer = await fetch(`/api/shared/${id}`, { method: "POST", headers, body: JSON.stringify({ password: input.value }) });
+      if (answer.ok) return start();
+      error.textContent = await answer.text();
+      input.select();
+    } catch {
+      error.textContent = "The server can't be reached. Check your connection, then try again.";
+    } finally {
+      open.removeAttribute("aria-busy");
+    }
+  }
+  sheet(
+    h("header", {}, h("h1", {}, "This link has a password")),
+    h("form", { class: "lent-lock", onsubmit }, h("p", {}, "Whoever sent you the link knows it."), h("label", {}, "Password", input), error, open),
+  );
+  input.focus();
 }
+
+async function start() {
+  try {
+    const response = await fetch(`/api/shared/${id}?path=${encodeURIComponent(path)}`);
+    if (response.ok) draw(await response.json());
+    else if (response.status === 401) askPassword();
+    else sheet(h("header", {}, h("h1", {}, "Nothing to see here")), h("p", {}, response.status === 404 ? "This link has ended, or the file is no longer there. Ask the person who sent it for a new one." : "The server had a problem. Try again in a moment."));
+  } catch {
+    sheet(h("header", {}, h("h1", {}, "No connection")), h("p", {}, "The server can't be reached. Check your connection, then load this page again."));
+  }
+}
+start();

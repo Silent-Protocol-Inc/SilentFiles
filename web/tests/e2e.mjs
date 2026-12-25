@@ -1336,6 +1336,105 @@ async function walk(name, part) {
       await stranger.close();
     },
 
+    async safety() {
+      // Text that was not saved comes back after the page was killed
+      await writeFile(`${server.folder}/plan.txt`, "first\n");
+      const pc = page.getByRole("region", { name: "Computing terminal" });
+      const editor = page.locator(".cm-content");
+      const says = (text) => pc.locator(".counter").getByText(text, { exact: true }).waitFor();
+      const stored = () => readFile(`${server.folder}/plan.txt`, "utf8");
+      const open = async () => (await page.goto("/browse/plan.txt"), await editor.waitFor());
+      const drafts = () => page.evaluate(() => new Promise((done) => {
+        const asked = indexedDB.open("silentfiles", 1);
+        asked.onsuccess = () => (asked.result.transaction("drafts").objectStore("drafts").count().onsuccess = ({ target }) => (asked.result.close(), done(target.result)));
+      }));
+      const until = async (count) => {
+        for (let i = 0; (await drafts()) !== count; i++) (assert.ok(i < 50, `still ${await drafts()} drafts`), await page.waitForTimeout(100));
+      };
+      const type = async (text) => (await editor.click(), await page.keyboard.press("Control+Home"), await page.keyboard.type(text));
+      await open();
+      await type("typed ");
+      await until(1);
+      const kill = async () => {
+        // Nobody is asked: the program behind the page is gone.
+        await page.evaluate(() => addEventListener("beforeunload", (event) => event.stopImmediatePropagation(), { capture: true }));
+        await page.goto("about:blank");
+      };
+      page.on("dialog", (dialog) => dialog.accept());
+      await kill();
+      await open();
+      await pc.getByText(/Your unsaved changes from .* are back\./).waitFor();
+      assert.match(await editor.innerText(), /^typed first/);
+      await says("Modified");
+      await fits("safe-draft");
+      assert.equal(await stored(), "first\n");
+      await press("Use the saved text", pc);
+      await says("Ready");
+      assert.match(await editor.innerText(), /^first/);
+      await until(0);
+
+      // Every save keeps what was there, and an earlier version comes back as a change
+      for (const text of ["second ", "third "]) {
+        await type(text);
+        await pc.locator(".save").click();
+        await says("Saved");
+      }
+      await until(0);
+      await press("File", pc.locator(".menubar"));
+      await page.locator(".menu").getByRole("button", { name: "Earlier versions…" }).click();
+      const box = dialog.getByRole("radiogroup");
+      await box.waitFor();
+      assert.equal(await box.getByRole("radio").count(), 2);
+      await dialog.locator(".earlier").getByText("second first").waitFor();
+      await box.getByRole("radio").nth(1).check();
+      await dialog.locator(".earlier").getByText(/^first/).waitFor();
+      await fits("safe-versions");
+      await press("Bring this one back", dialog);
+      await says("Modified");
+      assert.match(await editor.innerText(), /^first/);
+      assert.equal(await stored(), "third second first\n");
+      await pc.locator(".save").click();
+      await says("Saved");
+      assert.equal(await stored(), "first\n");
+
+      // The trash keeps things for as long as the owner says
+      await page.goto("/settings");
+      const keep = page.getByLabel("Empty the trash");
+      assert.equal(await keep.inputValue(), "0");
+      await keep.selectOption({ label: "After 30 days" });
+      await page.getByText("The time counts from when").waitFor();
+      await page.reload();
+      await page.waitForFunction(() => document.querySelector("#files select option[value='30']")?.selected);
+      await page.locator("#files").scrollIntoViewIfNeeded();
+      await fits("safe-trash");
+
+      // A link with a password says nothing before it is right
+      await writeFile(`${server.folder}/gift.txt`, "surprise");
+      await page.goto("/");
+      await menu("gift.txt", "Share link");
+      await dialog.getByLabel("Password, if you want one").fill("open sesame");
+      await fits("safe-link");
+      await press("Create link", dialog);
+      const address = await dialog.getByLabel("Link to gift.txt").inputValue();
+      const stranger = await browser.newContext({ ...options, baseURL: url });
+      const guest = await stranger.newPage();
+      guest.on("pageerror", (error) => problems.push(`guest: ${error.message}`));
+      await guest.goto(address);
+      await guest.getByRole("heading", { name: "This link has a password" }).waitFor();
+      assert.ok(!(await guest.content()).includes("gift.txt"));
+      const password = guest.getByLabel("Password");
+      await password.fill("wrong one");
+      await guest.getByRole("button", { name: "Open" }).click();
+      await guest.getByText("This is not the password of this link.").waitFor();
+      if (process.env.SHOTS) await guest.screenshot({ path: `${process.env.SHOTS}/${name}-safe-guest.png` });
+      await password.fill("open sesame");
+      await guest.getByRole("button", { name: "Open" }).click();
+      await guest.getByRole("heading", { name: "gift.txt" }).waitFor();
+      const [file] = await Promise.all([guest.waitForEvent("download"), guest.getByRole("link", { name: "Download" }).click()]);
+      assert.equal(await readFile(await file.path(), "utf8"), "surprise");
+      await stranger.close();
+    },
+
     async mixer() {
       // The switches and volumes of the sounds, by what is really played and how loud
       await page.addInitScript(() => {
@@ -1907,7 +2006,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides", "mixer", "computer"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides", "mixer", "computer", "safety"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

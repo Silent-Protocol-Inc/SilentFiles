@@ -155,6 +155,8 @@ export function createEditor(parent) {
 
 /** The current text, with the line endings the file came with */
 export const textOf = (state) => state.sliceDoc();
+/** The same document with another text, as one change that can be undone */
+export const withText = (state, text) => state.update({ changes: { from: 0, to: state.doc.length, insert: state.toText(text) } }).state;
 
 /** The line of the first mistake in the syntax, where the language knows any */
 export function mistake(state) {

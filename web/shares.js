@@ -27,18 +27,25 @@ const field = (share) => {
 /** Asks how long, then shows the link. */
 export async function share(item) {
   let hours = "168";
+  const password = h("input", { type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "aria-describedby": "link-password" });
   let made;
   const done = await ask({
     title: `Share ${item.label ?? nameOf(item.path)}`,
     text: `Everyone who has the link can see and download ${item.dir ? "what is in this folder, except hidden files" : "this file"}. They can't change anything.`,
-    content: h("div", { class: "pickers" }, picker("The link works for", hours, LENGTHS, (value) => (hours = value))),
+    content: h(
+      "div",
+      { class: "link-choices" },
+      picker("The link works for", hours, LENGTHS, (value) => (hours = value)),
+      h("label", {}, "Password, if you want one", password),
+      h("p", { class: "hint", id: "link-password" }, "At least 8 characters. Send it separately from the link."),
+    ),
     action: "Create link",
-    run: async () => (made = await (await postJson("/api/shares", { path: item.path, hours: Number(hours) })).json()),
+    run: async () => (made = await (await postJson("/api/shares", { path: item.path, hours: Number(hours), password: password.value })).json()),
   });
   if (!done) return;
   await ask({
     title: "The link is ready",
-    text: `It works until ${when(made.until)}. You can end it earlier under Shared links.`,
+    text: `It works until ${when(made.until)}${made.locked ? " and asks for the password you chose. The password isn't shown again" : ""}. You can end it earlier under Shared links.`,
     content: h("div", {}, field(made), local && h("p", { class: "hint" }, "You opened SilentFiles on this computer itself, so this link works only here. Open SilentFiles under its address in your network to make links for others.")),
     action: "Done",
     only: true,
@@ -63,14 +70,14 @@ export async function sharesSheet({ refresh }) {
         "div",
         {},
         h("h2", {}, h("a", { href: urlOf(share.path), "data-path": share.path }, nameOf(share.path))),
-        h("p", { class: "hint" }, `${placeOf(share.path)}. Works until ${when(share.until)}.`),
+        h("p", { class: "hint" }, `${placeOf(share.path)}. Works until ${when(share.until)}.${share.locked ? " Asks for a password." : ""}`),
         h("p", { class: "hint" }, share.opened ? `Opened ${share.opened === 1 ? "once" : `${share.opened.toLocaleString()} times`}, last on ${when(share.last)}.` : "Not opened yet."),
       ),
       h("div", { class: "actions" }, h("a", { class: "key", href: addressOf(share), target: "_blank", rel: "noopener" }, face("Look")), key("Copy link", () => copy(share)), key("End link", () => end(share), { class: "danger" })),
     );
   return [
     h("header", {}, h("h1", { tabindex: "-1" }, "Shared links")),
-    h("p", { class: "kept" }, "Each link opens one file or folder, without a password, until its time is over. To make one, choose Share link in the menu of an item."),
+    h("p", { class: "kept" }, "Each link opens one file or folder until its time is over. To make one, choose Share link in the menu of an item."),
     shares.length ? h("ul", { class: "servers" }, shares.map(card)) : h("p", { class: "empty" }, "Nothing is shared at the moment."),
   ];
 }
