@@ -487,13 +487,16 @@ async function walk(name, part) {
         await page.waitForFunction(() => getComputedStyle(document.querySelector(".player .cassette")).transform === "none");
         await wind(59.6);
         await lifted();
-        const landing = name === "desktop" && page.evaluate(async (path) => {
+        const landing = name === "desktop" && page.evaluate((path) => {
           const cassette = document.querySelector(".player .cassette");
           const flight = cassette.getAnimations().find((one) => one.effect.getKeyframes().length > 4);
-          const { left, top, width, height } = await new Promise((done) => {
-            const look = () => (flight.effect.getComputedTiming().progress > 0.94 ? done(cassette.getBoundingClientRect()) : requestAnimationFrame(look));
-            look();
-          });
+          // Everything that moves it goes to the end and back at once. Waiting for that moment would miss it on a slow machine.
+          const ahead = flight.effect.getComputedTiming().endTime * 0.96 - flight.currentTime;
+          const moving = document.getAnimations().filter((one) => one.effect.target.contains(cassette) && !one.effect.pseudoElement);
+          const times = moving.map((one) => one.currentTime);
+          moving.forEach((one, i) => (one.currentTime = times[i] + ahead));
+          const { left, top, width, height } = cassette.getBoundingClientRect();
+          moving.forEach((one, i) => (one.currentTime = times[i]));
           return document.elementsFromPoint(left + width / 2, top + height / 2).some((node) => node.closest(`[data-path="${path}"]`));
         }, `${folder}/Second side.wav`);
         const empty = page.evaluate(async () => {
@@ -2784,14 +2787,18 @@ async function walk(name, part) {
     await large.close();
   }
 
+  // The longest part takes a minute. One that hangs says so, instead of using up the time of all.
+  let limit;
   try {
-    await steps();
+    await Promise.race([steps(), new Promise((_, fail) => (limit = setTimeout(() => fail(new Error("hangs")), 300_000)))]);
   } catch (error) {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${part}-FAILED.png` });
     const line = /e2e\.mjs:(\d+)/.exec(error.stack.replace(/.*at (press|link|menu|fits).*/g, ""))?.[1];
     console.error(`${name} ${part}, line ${line}: ${error.message}\n${problems.join("\n")}`);
     process.exitCode = 1;
     return server.stop();
+  } finally {
+    clearTimeout(limit);
   }
   await context.close();
   await server.stop();
