@@ -1,6 +1,7 @@
 // The owner's choices, kept in this browser, and the page to change them.
 import { accountSections } from "./account.js";
 import { canTransition, face, h, isPhone, transition } from "./dom.js";
+import { checkUp } from "./details.js";
 import { githubSection } from "./git.js";
 import { call } from "./server.js";
 import { sizeChoices } from "./set.js";
@@ -325,6 +326,7 @@ export function settingsSheet({ version, signOut }) {
       viewControls(),
       choices("remove", "When deleting", [["ask", "Ask me"], ["trash", "Move to trash without asking"]]),
       trashChoice(),
+      checkUp(),
       h("div", { class: "actions" }, h("a", { class: "key", href: "/servers", "data-page": "servers" }, face("Other servers")), h("a", { class: "key", href: "/shares", "data-page": "shares" }, face("Shared links")), h("a", { class: "key", href: "/shortcuts", "data-page": "shortcuts" }, face("Keyboard shortcuts"))),
     ),
     h(

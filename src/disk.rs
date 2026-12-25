@@ -20,6 +20,7 @@ use crate::{
     remote::Servers,
     storage::{
         Entry, Inside, Listing, OpenFile, Pack, Space, Storage, Upload, clean, join, name_of, numbered, parent_of,
+        rights::{Checkup, Details, Refused, Repair, for_file},
     },
 };
 
@@ -562,6 +563,66 @@ impl Disk {
             Place::Here(storage, path) => storage.trash(&path),
             Place::There(..) => Err(refuse("Other servers have no trash. Items there can only be deleted for good.")),
         }
+    }
+
+    pub fn details(&self, path: &str, count: bool) -> io::Result<Details> {
+        match self.item(path)? {
+            Place::Here(storage, path) => storage.details(&path, count),
+            Place::There(server, path) => self.servers.with(&server, |link| {
+                Ok(Details { entry: link.stat(&path)?, rights: link.rights(&path)?, inside: None })
+            }),
+        }
+    }
+
+    /// Sets the permissions of one item, or of a folder with everything in it.
+    pub fn set_rights(&self, path: &str, mode: u32, inside: bool, progress: &Progress) -> io::Result<()> {
+        match self.item(path)? {
+            Place::Here(storage, path) => storage.set_rights(&path, mode, inside, progress),
+            place @ Place::There(..) => {
+                let entry = self.stat(&place)?;
+                let mut refused = Refused::default();
+                self.set_rights_there(&place, &entry, mode, inside, 0, progress, &mut refused)?;
+                refused.result(0)
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn set_rights_there(
+        &self,
+        place: &Place,
+        entry: &Entry,
+        mode: u32,
+        inside: bool,
+        depth: usize,
+        progress: &Progress,
+        refused: &mut Refused,
+    ) -> io::Result<()> {
+        progress.add(0)?;
+        if inside && entry.dir {
+            for inner in self.inside(place, depth)?.iter().filter(|inner| !inner.link) {
+                self.set_rights_there(&place.inside(&inner.name), inner, mode, inside, depth + 1, progress, refused)?;
+            }
+        }
+        let Place::There(server, path) = place else { unreachable!("only for other servers") };
+        let done = self.servers.with(server, |link| {
+            let mut mode = mode;
+            if inside && !entry.dir {
+                mode = for_file(mode, link.rights(path)?.mode.unwrap_or(0));
+            }
+            link.set_mode(path, mode)
+        });
+        progress.end_file();
+        refused.note(&place.full(), done);
+        Ok(())
+    }
+
+    pub fn check_up(&self) -> io::Result<Checkup> {
+        self.storage.check_up()
+    }
+
+    pub fn repair(&self, what: Repair, progress: &Progress) -> io::Result<()> {
+        self.storage.repair(what, progress)
     }
 
     pub fn search(&self, path: &str, query: &str) -> io::Result<Vec<Entry>> {

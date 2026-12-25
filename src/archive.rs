@@ -34,6 +34,8 @@ pub struct Sink {
     folder: Dir,
     entries: u64,
     meter: Arc<Meter>,
+    /// Folders with the permissions they get at the end.
+    closing: Vec<(PathBuf, u32)>,
 }
 
 struct Meter {
@@ -74,7 +76,12 @@ struct Facts {
 impl Sink {
     pub fn new(folder: Dir, archive_size: u64, progress: Arc<Progress>) -> Self {
         let limit = (archive_size.saturating_mul(MAX_RATIO)).max(ALWAYS_FINE);
-        Self { folder, entries: 0, meter: Arc::new(Meter { progress, written: AtomicU64::new(0), limit }) }
+        Self {
+            folder,
+            entries: 0,
+            closing: Vec::new(),
+            meter: Arc::new(Meter { progress, written: AtomicU64::new(0), limit }),
+        }
     }
 
     /// The place for an entry, with the folders above it made. `None` for the archive's own top folder.
@@ -94,8 +101,22 @@ impl Sink {
         Ok(Some(path).filter(|path| !path.as_os_str().is_empty()))
     }
 
-    fn add_folder(&mut self, name: &str) -> io::Result<()> {
-        self.place(name)?.map_or(Ok(()), |path| self.folder.create_dir_all(path))
+    fn add_folder(&mut self, name: &str, mode: Option<u32>) -> io::Result<()> {
+        let Some(path) = self.place(name)? else { return Ok(()) };
+        self.folder.create_dir_all(&path)?;
+        self.closing.extend(mode.map(|mode| (path, mode)));
+        Ok(())
+    }
+
+    /// Gives the folders their permissions. Before everything is unpacked, those could keep the rest out.
+    pub fn finish(self) -> io::Result<()> {
+        #[cfg(unix)]
+        for (path, mode) in self.closing.iter().rev() {
+            use cap_std::fs::PermissionsExt;
+            let mode = cap_std::fs::Permissions::from_mode(mode & 0o777 | 0o700);
+            self.folder.set_permissions(path, mode)?;
+        }
+        Ok(())
     }
 
     fn create(&mut self, name: &str) -> io::Result<Counted> {
@@ -110,15 +131,20 @@ impl Sink {
             // Only a nicety: some disks refuse old dates.
             let _ = out.file.set_modified(time);
         }
-        #[cfg(unix)]
-        if let Some(mode) = facts.mode {
-            use std::os::unix::fs::PermissionsExt;
-            out.file.set_permissions(std::fs::Permissions::from_mode(mode & 0o777 | 0o600))?;
-        }
-        #[cfg(not(unix))]
-        let _ = facts.mode;
-        Ok(())
+        set_mode(&out.file, facts.mode)
     }
+}
+
+/// Whatever the archive says, the owner can read and change what was unpacked.
+#[cfg(unix)]
+fn set_mode(file: &File, mode: Option<u32>) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    mode.map_or(Ok(()), |mode| file.set_permissions(std::fs::Permissions::from_mode(mode & 0o777 | 0o600)))
+}
+
+#[cfg(not(unix))]
+fn set_mode(_: &File, _: Option<u32>) -> io::Result<()> {
+    Ok(())
 }
 
 /// Unpacks any known kind of archive. The content decides which kind it is; `name` only names a single packed file.
@@ -212,7 +238,7 @@ fn extract_tar(reader: impl Read, sink: &mut Sink) -> io::Result<()> {
         };
         let kind = header.entry_type();
         if kind.is_dir() {
-            sink.add_folder(&name)?;
+            sink.add_folder(&name, facts.mode)?;
         } else if kind.is_file() || kind.is_contiguous() || kind.is_gnu_sparse() {
             sink.add_file(&name, facts, &mut entry)?;
         } else {
@@ -235,7 +261,7 @@ fn extract_zip(file: File, password: Option<&str>, sink: &mut Sink) -> io::Resul
         let modified = entry.last_modified().and_then(|date| time::PrimitiveDateTime::try_from(date).ok());
         let facts = Facts { modified: modified.map(|date| date.assume_utc().into()), mode: entry.unix_mode() };
         if entry.is_dir() {
-            sink.add_folder(&name)?;
+            sink.add_folder(&name, facts.mode)?;
         } else if !entry.is_symlink() {
             sink.add_file(&name, facts, &mut entry)?;
         }
@@ -254,6 +280,13 @@ fn zip_problem(error: zip::result::ZipError) -> io::Error {
     }
 }
 
+const UNIX_BIT: u32 = 0x8000;
+
+fn seven_attributes(entry: &mut sevenz_rust2::ArchiveEntry, kind: u32, mode: u32) {
+    entry.has_windows_attributes = true;
+    entry.windows_attributes = (kind | mode) << 16 | UNIX_BIT | if entry.is_directory { 0x10 } else { 0x20 };
+}
+
 fn extract_7z(file: File, password: Option<&str>, sink: &mut Sink) -> io::Result<()> {
     let key = password.map_or_else(sevenz_rust2::Password::empty, Into::into);
     let explain = |error| seven_problem(error, password.is_some());
@@ -263,10 +296,13 @@ fn extract_7z(file: File, password: Option<&str>, sink: &mut Sink) -> io::Result
     let mut own = None;
     let result = archive.for_each_entries(|entry, content| {
         let modified = entry.has_last_modified_date.then(|| entry.last_modified_date.into());
+        // Unix programs put the permissions into the upper half and say so with one bit of the lower.
+        let attributes = entry.windows_attributes;
+        let mode = (entry.has_windows_attributes && attributes & UNIX_BIT != 0).then_some(attributes >> 16);
         let done = if entry.is_directory() {
-            sink.add_folder(entry.name())
+            sink.add_folder(entry.name(), mode)
         } else {
-            sink.add_file(entry.name(), Facts { modified, mode: None }, content)
+            sink.add_file(entry.name(), Facts { modified, mode }, content)
         };
         Ok(done.map_err(|e| own = Some(e)).is_ok())
     });
@@ -293,11 +329,15 @@ fn extract_rar(file: File, password: Option<&str>, sink: &mut Sink) -> io::Resul
     archive
         .extract_to_with_options(options(), |entry| {
             let name = String::from_utf8_lossy(&entry.name).into_owned();
+            let unix = matches!(entry.attr_source, rars::AttrSource::Unix);
+            let mode = unix.then_some(entry.file_attr as u32);
             if entry.is_directory {
-                sink.add_folder(&name)?;
+                sink.add_folder(&name, mode)?;
                 return Ok(Box::new(io::sink()));
             }
-            Ok(Box::new(BufWriter::with_capacity(128 * 1024, sink.create(&name)?)))
+            let out = sink.create(&name)?;
+            set_mode(&out.file, mode)?;
+            Ok(Box::new(BufWriter::with_capacity(128 * 1024, out)))
         })
         .map_err(rar_problem)
 }
@@ -469,20 +509,23 @@ impl Packer {
         Ok(Self { writer, progress })
     }
 
-    pub fn add_folder(&mut self, name: &str) -> io::Result<()> {
+    pub fn add_folder(&mut self, name: &str, mode: u32) -> io::Result<()> {
         match &mut self.writer {
-            Writer::Zip(zip, _) => {
-                zip.add_directory(name, zip::write::SimpleFileOptions::default()).map_err(zip_problem)
+            Writer::Zip(zip, _) => zip
+                .add_directory(name, zip::write::SimpleFileOptions::default().unix_permissions(mode))
+                .map_err(zip_problem),
+            Writer::SevenZip(writer) => {
+                let mut entry = sevenz_rust2::ArchiveEntry::new_directory(name);
+                seven_attributes(&mut entry, 0o040_000, mode);
+                writer.push_archive_entry::<io::Empty>(entry, None).map(|_| ()).map_err(|e| seven_problem(e, false))
             }
-            Writer::SevenZip(writer) => writer
-                .push_archive_entry::<io::Empty>(sevenz_rust2::ArchiveEntry::new_directory(name), None)
-                .map(|_| ())
-                .map_err(|e| seven_problem(e, false)),
-            Writer::Rar(builder, _) => builder.add_directory(name.into(), None, None).map_err(rar_problem),
+            Writer::Rar(builder, _) => {
+                builder.add_directory(name.into(), None, Some(0o040_000 | mode)).map_err(rar_problem)
+            }
             Writer::Tar(tar) => {
                 let mut header = tar::Header::new_gnu();
                 header.set_entry_type(tar::EntryType::Directory);
-                header.set_mode(0o755);
+                header.set_mode(mode);
                 header.set_size(0);
                 tar.append_data(&mut header, format!("{name}/"), io::empty())
             }
@@ -520,6 +563,7 @@ impl Packer {
             }
             Writer::SevenZip(writer) => {
                 let mut entry = sevenz_rust2::ArchiveEntry::new_file(name);
+                seven_attributes(&mut entry, 0o100_000, mode);
                 if let Some(date) = modified.and_then(|date| date.try_into().ok()) {
                     entry.has_last_modified_date = true;
                     entry.last_modified_date = date;
@@ -710,8 +754,8 @@ mod tests {
             fs::write(&source, &content).unwrap();
             let packed = tmp.path().join("packed");
             let mut packer = Packer::new(File::create(&packed).unwrap(), format, Arc::default()).unwrap();
-            packer.add_folder("träd").unwrap();
-            packer.add_folder("träd/empty").unwrap();
+            packer.add_folder("träd", 0o755).unwrap();
+            packer.add_folder("träd/empty", 0o755).unwrap();
             packer.add_file("träd/data.bin", move || File::open(&source)).unwrap();
             packer.finish().unwrap();
             let name = format!("x{}", format.ending());

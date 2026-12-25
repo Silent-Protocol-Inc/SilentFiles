@@ -31,9 +31,12 @@ use crate::{
     git::Git,
     github::GitHub,
     labels::{Change, Label, Labels},
-    problem::{explain, problem},
+    problem::{explain, problem, refuse},
     shares::Shares,
-    storage::{Entry, Inside, Listing, Pack, Space},
+    storage::{
+        Entry, Inside, Listing, Pack, Space,
+        rights::{Checkup, Details, Repair},
+    },
     trash::Keeping,
     versions::{Held, Kept, Versions},
     visitor::{AccessLog, Places, Proxy, VISITOR, Visitor, device},
@@ -124,6 +127,9 @@ pub fn router(
         .route("/api/download", get(prepared).post(prepare))
         .route("/api/trash", post(trash))
         .route("/api/trash/keeping", get(keeping).put(keep_for))
+        .route("/api/details", get(details))
+        .route("/api/rights", post(set_rights))
+        .route("/api/repair", get(check_up).post(repair))
         .route("/api/versions", get(list_versions).delete(forget_versions))
         .route("/api/versions/text", get(version_text))
         .route("/api/item", delete(delete_item))
@@ -271,6 +277,9 @@ struct At {
     q: String,
     #[serde(default)]
     download: bool,
+    /// Also counts what a folder holds, which takes a while.
+    #[serde(default)]
+    count: bool,
 }
 
 #[derive(Deserialize)]
@@ -617,6 +626,43 @@ impl App {
     }
 }
 
+async fn details(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Details>, Error> {
+    Ok(Json(blocking(move || app.storage.details(&at.path, at.count)).await?))
+}
+
+#[derive(Deserialize)]
+struct NewRights {
+    paths: Vec<String>,
+    mode: u32,
+    /// Also everything in a folder.
+    inside: bool,
+}
+
+async fn set_rights(State(app): State<App>, Json(new): Json<NewRights>) -> Result<Json<Started>, Error> {
+    let NewRights { paths, mode, inside } = new;
+    if mode > 0o777 || paths.is_empty() {
+        return Err(refuse("These permissions don't exist.").into());
+    }
+    let item = if let [only] = paths.as_slice() { only.clone() } else { format!("{} items", paths.len()) };
+    Ok(app.start("permissions", &item, None, move |app, progress| {
+        for path in &paths {
+            app.storage.set_rights(path, mode, inside, progress)?;
+        }
+        Ok(paths[0].clone())
+    }))
+}
+
+async fn check_up(State(app): State<App>) -> Result<Json<Checkup>, Error> {
+    Ok(Json(blocking(move || app.storage.check_up()).await?))
+}
+
+async fn repair(State(app): State<App>, Json(what): Json<Repair>) -> Json<Started> {
+    app.start("repair", "Files", None, move |app, progress| {
+        app.storage.repair(what, progress)?;
+        Ok(String::new())
+    })
+}
+
 #[derive(Deserialize)]
 struct Which {
     id: Option<u64>,
@@ -768,6 +814,7 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("files.js", "text/javascript", include_bytes!("../web/files.js")),
     ("optic.js", "text/javascript", include_bytes!("../web/optic.js")),
     ("floppy.js", "text/javascript", include_bytes!("../web/floppy.js")),
+    ("details.js", "text/javascript", include_bytes!("../web/details.js")),
     ("drafts.js", "text/javascript", include_bytes!("../web/drafts.js")),
     ("versions.js", "text/javascript", include_bytes!("../web/versions.js")),
     ("pc.js", "text/javascript", include_bytes!("../web/pc.js")),

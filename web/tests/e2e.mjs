@@ -1336,6 +1336,69 @@ async function walk(name, part) {
       await stranger.close();
     },
 
+    async rights() {
+      const { chmod, stat } = await import("node:fs/promises");
+      const mode = async (path) => ((await stat(`${server.folder}/${path}`)).mode & 0o777).toString(8);
+      await mkdir(`${server.folder}/kit/deep`, { recursive: true });
+      await writeFile(`${server.folder}/kit/run.sh`, "#!/bin/sh");
+      await writeFile(`${server.folder}/kit/deep/notes.txt`, "n".repeat(5000));
+      await writeFile(`${server.folder}/alone.txt`, "x");
+      for (const [path, bits] of [["kit", 0o755], ["kit/deep", 0o755], ["kit/run.sh", 0o755], ["kit/deep/notes.txt", 0o644], ["alone.txt", 0o644]]) await chmod(`${server.folder}/${path}`, bits);
+      await page.goto("/");
+
+      // One file, from the right-click menu
+      await link("alone.txt").click({ button: "right" });
+      await page.locator(".menu").getByRole("button", { name: "Details and permissions…" }).click();
+      const number = dialog.getByRole("status", { name: "Permissions as a number" });
+      assert.equal(await number.innerText(), "644");
+      await dialog.getByRole("switch", { name: "Group: change" }).check();
+      assert.equal(await number.innerText(), "664");
+      await fits("rights-file");
+      await control("Private");
+      assert.equal(await number.innerText(), "600");
+      await control("Set permissions");
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(await mode("alone.txt"), "600");
+
+      // A folder with everything in it: the program stays one, the text doesn't become one
+      await menu("kit", "Details and permissions…");
+      await dialog.getByText("2 files and 1 folder").waitFor();
+      await dialog.getByRole("button", { name: /^Open deep, / }).waitFor();
+      await dialog.getByRole("switch", { name: "Everyone else: read" }).uncheck();
+      await dialog.getByRole("switch", { name: "Everyone else: open" }).uncheck();
+      await dialog.getByText("Also for everything inside").click();
+      await fits("rights-folder");
+      await control("Set permissions");
+      await dialog.waitFor({ state: "hidden" });
+      for (let i = 0; (await mode("kit")) !== "750"; i++) (assert.ok(i < 40), await page.waitForTimeout(100));
+      assert.deepEqual([await mode("kit/deep"), await mode("kit/run.sh"), await mode("kit/deep/notes.txt")], ["750", "750", "640"]);
+
+      // The empty space belongs to the folder itself
+      await page.goto("/browse/kit");
+      await link("run.sh").waitFor();
+      await page.getByRole("heading", { name: "kit", exact: true }).click({ button: "right" });
+      await page.locator(".menu").getByRole("button", { name: "Details and permissions…" }).click();
+      await dialog.getByRole("heading", { name: "kit" }).waitFor();
+      await control("Cancel");
+
+      // The check-up looks first, and repairs only what was left on
+      await chmod(`${server.folder}/kit/deep/notes.txt`, 0o000);
+      await chmod(`${server.folder}/alone.txt`, 0o666);
+      await page.goto("/settings");
+      await press("Check the files");
+      await page.getByText("1 item the owner can't open").waitFor();
+      assert.equal(await mode("alone.txt"), "666");
+      await page.getByText("1 item every user can change").click();
+      await page.locator(".check-up").scrollIntoViewIfNeeded();
+      await fits("rights-check");
+      await press("Repair");
+      await page.getByText("1 item the owner can't open").waitFor({ state: "detached" });
+      assert.deepEqual([await mode("kit/deep/notes.txt"), await mode("alone.txt")], ["600", "666"]);
+      await press("Repair");
+      await page.getByText("All good.").waitFor();
+      assert.equal(await mode("alone.txt"), "664");
+    },
+
     async safety() {
       // Text that was not saved comes back after the page was killed
       await writeFile(`${server.folder}/plan.txt`, "first\n");
@@ -2006,7 +2069,7 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides", "mixer", "computer", "safety"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides", "mixer", "computer", "safety", "rights"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

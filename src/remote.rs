@@ -31,7 +31,7 @@ use tokio::{io::AsyncReadExt, io::AsyncWriteExt, runtime::Handle, time::timeout}
 
 use crate::{
     problem::{problem, refuse},
-    storage::{Entry, join, name_of, parent_of},
+    storage::{Entry, join, name_of, parent_of, rights::Rights},
     visitor::write_whole,
 };
 
@@ -168,6 +168,11 @@ pub trait Link: Send {
         self.remove_file(&aside)
     }
     fn remove_file(&mut self, path: &str) -> io::Result<()>;
+    /// Who may open an item, when the server says so.
+    fn rights(&mut self, _path: &str) -> io::Result<Rights> {
+        Ok(Rights { mine: true, ..Rights::default() })
+    }
+    fn set_mode(&mut self, path: &str, mode: u32) -> io::Result<()>;
     fn remove_folder(&mut self, path: &str) -> io::Result<()>;
     /// Whether the server still answers.
     fn is_alive(&mut self) -> bool;
@@ -463,6 +468,23 @@ impl Link for Sftp {
         })
     }
 
+    fn rights(&mut self, path: &str) -> io::Result<Rights> {
+        let meta = self.runtime.block_on(self.session.metadata(self.at(path))).map_err(from_sftp)?;
+        let name = |name: Option<String>, id: Option<u32>| name.or_else(|| id.map(|id| id.to_string()));
+        Ok(Rights {
+            mode: meta.permissions.map(|mode| mode & 0o777),
+            owner: name(meta.user.clone(), meta.uid),
+            group: name(meta.group.clone(), meta.gid),
+            mine: true,
+        })
+    }
+
+    fn set_mode(&mut self, path: &str, mode: u32) -> io::Result<()> {
+        let mut meta = russh_sftp::client::fs::Metadata::empty();
+        meta.permissions = Some(mode);
+        self.runtime.block_on(self.session.set_metadata(self.at(path), meta)).map_err(from_sftp)
+    }
+
     fn stat(&mut self, path: &str) -> io::Result<Entry> {
         let meta = self.runtime.block_on(self.session.metadata(self.at(path))).map_err(from_sftp)?;
         Ok(from_metadata(name_of(path).into(), &meta))
@@ -756,6 +778,10 @@ impl Read for Counted<'_> {
 }
 
 impl Link for Ftp {
+    fn set_mode(&mut self, path: &str, mode: u32) -> io::Result<()> {
+        self.stream.site(format!("CHMOD {mode:o} {}", here(path))).map(|_| ()).map_err(from_ftp)
+    }
+
     fn list(&mut self, path: &str) -> io::Result<Vec<Entry>> {
         let folder = here(path);
         let lines = if self.lists_well { self.stream.mlsd(Some(&folder)) } else { self.stream.list(Some(&folder)) };

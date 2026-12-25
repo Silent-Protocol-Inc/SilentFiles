@@ -5,6 +5,7 @@ import { h, icon, iconButton, iconKey, face, isCalm, canTransition, transition, 
 import { GROUPS, fileIcon, kindOf, typeOf } from "./files.js";
 import { accessSheet, signInWays } from "./account.js";
 import { activitySheet, move, problemCard, run, showMoved } from "./activity.js";
+import { openDetails } from "./details.js";
 import { cloneInto, create as createRepository, gitKey, gitSheet, gitUrl } from "./git.js";
 import { COLORS, allTags, labelOf, labelPanel, loadLabels, marks } from "./labels.js";
 import * as tabs from "./tabs.js";
@@ -892,11 +893,7 @@ function folderSheet(path, entries, back) {
   const [chooser, folderChooser] = [chooserOf(), chooserOf({ webkitdirectory: true })];
   const uploads = [["Upload files…", () => chooser.click()], "webkitdirectory" in folderChooser && ["Upload a folder…", () => folderChooser.click()]];
   const select = key([icon("check"), "Select"], () => setSelecting(!selecting), { class: "select", "aria-pressed": selecting });
-  body.addEventListener("contextmenu", (event) => {
-    if (event.target.closest(".rows tr[data-path]") || trashed || path === SERVERS) return;
-    event.preventDefault();
-    openMenu({ x: event.clientX, y: event.clientY }, [...making, ...uploads, ["Download this folder", () => download([folder])], ["Select everything", selectAll, isMac ? "⌘A" : "Ctrl A"]]);
-  });
+  here.folderMenu = trashed || path === SERVERS ? undefined : (point) => openMenu(point, [...making, ...uploads, ["Download this folder", () => download([folder])], ["Details and permissions…", () => details([folder])], ["Select everything", selectAll, isMac ? "⌘A" : "Ctrl A"]]);
   const clone = async () => {
     const made = await cloneInto(path);
     if (made) listings.clear(), go(made);
@@ -1073,6 +1070,8 @@ const actionKeys = (items) => [
   iconKey("more", "More actions", (event) => itemMenu(event.currentTarget, items)),
 ];
 
+const details = (items) => openDetails(items, go, { fixed: inTrash(items[0].path) }).catch((problem) => toast(problem.message, undefined, "error"));
+
 /** Everything that can be done with one item or several. */
 function itemMenu(anchor, items) {
   const [item] = items;
@@ -1086,6 +1085,7 @@ function itemMenu(anchor, items) {
     one && ["Open in split screen", () => (shell || panes).split(urlOf(item.path))],
     one && fixed && ["Change servers", () => goPage("servers", "/servers")],
     !fixed && ["Download", () => download(items), isMac ? "⌘⇧D" : "Ctrl Shift D"],
+    !fixed && [one ? "Details and permissions…" : "Permissions…", () => details(items)],
     one && !item.dir && kindOf(item.path) === "archive" && ["Extract here", () => extract(item)],
     change && ["Color, flag and tags…", () => labelPanel(anchor, items, () => here.redraw?.())],
     one && change && !onServer(item.path) && ["Share link…", () => share(item)],
@@ -1113,7 +1113,12 @@ const selectAll = () => (setSelecting(true), here.selection?.pick(shelf.map((ite
 
 addEventListener("contextmenu", (event) => {
   const row = event.target.closest?.(".rows tr[data-path]");
-  if (!row) return;
+  if (!row) {
+    // The empty space stands for the folder itself.
+    const empty = here.folderMenu && event.target.closest?.(".sheet") && !event.target.closest("a, button, input, textarea, .chosen");
+    if (empty) event.preventDefault(), here.folderMenu({ x: event.clientX, y: event.clientY });
+    return;
+  }
   event.preventDefault();
   const { left, bottom } = row.getBoundingClientRect();
   // The menu key on a keyboard has no place of its own.

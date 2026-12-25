@@ -25,6 +25,8 @@ use crate::{
     problem::{explain, problem, refuse},
 };
 
+pub mod rights;
+
 const TRASH: &str = ".trash";
 const MAX_RESULTS: usize = 200;
 const MAX_VISITED: usize = 100_000;
@@ -327,6 +329,7 @@ impl Storage {
         let folder = self.root.open_dir(&staged.path)?;
         let mut sink = archive::Sink::new(folder, file.metadata()?.len(), progress.clone());
         archive::extract(file, name, password, &mut sink)?;
+        sink.finish()?;
         let items = self.names(&staged.path)?;
         match items.as_slice() {
             [] => Err(refuse("This archive is empty.")),
@@ -377,12 +380,12 @@ impl Storage {
         pack: &Pack,
         packer: &mut archive::Packer,
     ) -> io::Result<()> {
-        let kind = self.root.symlink_metadata(or_root(path))?.file_type();
-        if kind.is_dir() {
+        let meta = self.root.symlink_metadata(or_root(path))?;
+        if meta.is_dir() {
             if path == TRASH || !(top || pack.subfolders) {
                 return Ok(());
             }
-            packer.add_folder(name)?;
+            packer.add_folder(name, rights::mode_of(&meta))?;
             for inner in self.names(or_root(path))? {
                 let path = join(path, &inner);
                 let shown = |folder: &String| !inner.starts_with('.') && self.leads_into(folder, &path);
