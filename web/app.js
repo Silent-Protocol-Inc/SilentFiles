@@ -1258,7 +1258,10 @@ const isAudio = (path) => kindOf(path) === "audio";
 function listen(path) {
   const around = shelf.filter((item) => !item.dir && isAudio(item.path)).map((item) => item.path);
   const at = around.indexOf(path);
-  (shell || window.silentfiles).playAudio(at < 0 ? [path] : around, Math.max(at, 0));
+  (shell || window.silentfiles).playAudio(at < 0 ? [path] : around, Math.max(at, 0), (song) => [
+    rowOf(song)?.querySelector("a"),
+    app.querySelector(`.tape[data-path="${CSS.escape(song)}"]`),
+  ]);
 }
 
 const isVideo = (item) => item && !item.dir && kindOf(item.path) === "video";

@@ -37,9 +37,9 @@ export const swap = (button, picture, label) => {
 
 /**
  * The keys, the sliders and the list behind an `<audio>` or `<video>`. `onload(path, start)` runs when another file goes
- * in and starts it when it is ready to be seen; `ontime(part)` runs when the position changes.
+ * in and starts it when it is ready to be seen; `ontime(part)` runs when the position changes, and `onover()` after the last file.
  */
-export function transport(media, { onload, ontime = () => {} }) {
+export function transport(media, { onload, ontime = () => {}, onover = () => {} }) {
   let paths = [];
   let at = 0;
   let speed = 0;
@@ -144,7 +144,7 @@ export function transport(media, { onload, ontime = () => {} }) {
     if (toggle.title !== (media.paused ? "Play" : "Pause")) swap(toggle, media.paused ? "play" : "pause", media.paused ? "Play" : "Pause");
   };
   for (const type of ["play", "pause"]) media.addEventListener(type, show);
-  media.addEventListener("ended", () => (at === paths.length - 1 ? play("autostop") : load(at + 1)));
+  media.addEventListener("ended", () => (at === paths.length - 1 ? (play("autostop"), onover()) : load(at + 1)));
   for (const type of ["timeupdate", "durationchange", "seeked", "progress"]) media.addEventListener(type, draw);
   media.addEventListener("volumechange", () => {
     volume.value = media.muted ? 0 : media.volume;
@@ -220,10 +220,12 @@ export function transport(media, { onload, ontime = () => {} }) {
 
 let player;
 
-/** Plays the file at `at`; `paths` are the audio files around it, for the keys to the previous and the next one. */
-export function playAudio(paths, at) {
+/** Plays the file at `at`; `paths` are the audio files around it, for the keys to the previous and the next one.
+ * After the last song the cassette goes back to its file: `home(path)` lists the links of a file on the page.
+ */
+export function playAudio(paths, at, home = () => []) {
   player ??= createPlayer();
-  player.play(paths, at);
+  player.play(paths, at, home);
 }
 export const stopAudio = () => player?.close();
 export const pauseAudio = () => player?.pause();
@@ -243,6 +245,7 @@ function createPlayer() {
       walkman.insert(node, { first, write: () => (walkman.write(path), keychain.write(path)), playKey: controls.toggle.firstChild, started: start });
     },
     ontime: (part) => (walkman.wind(part), keychain.wind(part)),
+    onover: over,
   });
   const small = iconButton("minus", "Put the player aside", () => setSmall(true), { "data-sound": "none" }); // Its press is part of the sound of putting aside.
   const keychain = createKeychain({
@@ -267,6 +270,44 @@ function createPlayer() {
   );
   let slide;
   let handled = () => {};
+  let home;
+  const pictureOf = (link) => link.querySelector("svg, img") ?? link;
+  /** Where the picture of a file is in this window, when it can be seen. The file may be in a pane of a split window. */
+  function spotOf(link) {
+    const { left, top, width, height } = pictureOf(link).getBoundingClientRect();
+    const [x, y] = [left + width / 2, top + height / 2];
+    const home = link.ownerDocument;
+    // Its list may be scrolled, and something may lie over it.
+    if (!width || !(link.closest("tr") ?? link).contains(home.elementFromPoint(x, y))) return;
+    const pane = home.defaultView?.frameElement;
+    const { left: right = 0, top: down = 0 } = pane?.getBoundingClientRect() ?? {};
+    const above = pane ? document.elementFromPoint(right + x, down + y) : undefined;
+    return above === undefined || above === pane ? { left: left + right, top: top + down, width, height } : undefined;
+  }
+  /** The last song is over. The cassette goes home, the player leaves, and the files are in front again. */
+  function over() {
+    const places = home(controls.path()).filter((link) => link?.isConnected);
+    const target = places.find(spotOf);
+    const leave = () => {
+      const held = node.contains(document.activeElement) || keychain.node.contains(document.activeElement);
+      if (node.hasAttribute("data-small") && !isCalm()) play("stow");
+      close();
+      if (held) places[0]?.focus({ preventScroll: places[0] === target });
+    };
+    // On its keychain the player does not come back only to leave.
+    if (isCalm() || document.hidden || node.hasAttribute("data-small")) return leave();
+    const spot = target && spotOf(target);
+    walkman.eject(node, {
+      spot,
+      landed() {
+        if (!spot) return;
+        play("rackSeat");
+        // The file takes it, and gives a little.
+        pictureOf(target).animate({ transform: ["scale(1)", "scale(.88)", "scale(1.04)", "scale(1)"] }, { duration: 260, easing: "ease-out" });
+      },
+      done: () => (play("stow"), leave()),
+    });
+  }
   /** The player goes out at the side and leaves its keychain there; a pull on it brings the player back. */
   function setSmall(on) {
     if (on) hurry();
@@ -290,11 +331,12 @@ function createPlayer() {
   /** Ends the scene at once; the music starts now. */
   function hurry() {
     if (!walkman.isBusy()) return;
+    const leaving = walkman.isLeaving();
     walkman.end();
-    controls.start();
+    if (!leaving) controls.start();
   }
   // Behind another tab the clock of the page nearly stands still, and the music must not wait for it.
-  const hidden = () => document.hidden && hurry();
+  const hidden = () => document.hidden && (walkman.isLeaving() ? close() : hurry());
   document.addEventListener("visibilitychange", hidden);
   function close() {
     document.removeEventListener("visibilitychange", hidden);
@@ -311,11 +353,21 @@ function createPlayer() {
     walkman.run(plays);
     keychain.run(plays);
     // Whoever presses Play during the scene does not want to wait for it. A file that can't be played has none.
-    if (plays || audio.error) walkman.end();
+    if (plays && walkman.isLeaving()) walkman.back();
+    else if (plays || audio.error) walkman.end();
   };
+  // A hand on the player keeps it here.
+  for (const type of ["pointerdown", "keydown"]) node.addEventListener(type, () => walkman.back(), true);
   for (const type of ["play", "pause", "error"]) audio.addEventListener(type, turn);
   // The arrows belong to the sliders here, not to the folder behind.
   node.addEventListener("keydown", (event) => event.key.startsWith("Arrow") && event.stopPropagation());
 
-  return { close, pause: () => (walkman.end(), audio.pause()), play: controls.play };
+  return {
+    close,
+    pause: () => (walkman.isLeaving() ? close() : (walkman.end(), audio.pause())),
+    play(paths, at, link) {
+      home = link;
+      controls.play(paths, at);
+    },
+  };
 }

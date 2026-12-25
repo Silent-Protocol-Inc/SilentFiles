@@ -39,6 +39,29 @@ export function arrival(cassette, top, at) {
   ];
 }
 
+/**
+ * How a cassette goes home after its last song. It springs up a little when the lid is open, is lifted out, and flies to
+ * `spot` in the page, where it gets as small as the picture of its file.
+ */
+function homeward(cassette, top, spot) {
+  const seat = cassette.getBoundingClientRect();
+  const above = -Math.round(Math.max(Math.min(seat.bottom - top + 20, seat.top - 12), 24));
+  const lifted = [
+    { offset: 0, transform: "translate(0, 0) rotate(0deg) scale(1)", easing: OUT },
+    { offset: 0.1, transform: "translate(0, -9px) rotate(0deg) scale(1)", easing: "cubic-bezier(.4, 0, .2, 1)" },
+    { offset: 0.42, transform: `translate(0, ${above}px) rotate(2deg) scale(1.07)`, easing: "ease-in-out" },
+    { offset: 0.5, transform: `translate(0, ${above - 5}px) rotate(1deg) scale(1.07)`, easing: "cubic-bezier(.55, 0, .25, 1)", opacity: 1 },
+  ];
+  if (!spot) return [...lifted, { offset: 1, transform: `translate(-6rem, ${above - 120}px) rotate(-11deg) scale(1)`, opacity: 0 }];
+  const small = (spot.height * 1.05) / seat.height;
+  const [x, y] = [spot.left + spot.width / 2 - seat.left - seat.width / 2, spot.top + spot.height / 2 - seat.top - seat.height / 2];
+  return [
+    ...lifted,
+    { offset: 0.93, transform: `translate(${x}px, ${y}px) rotate(0deg) scale(${small})`, opacity: 1 },
+    { offset: 1, transform: `translate(${x}px, ${y}px) rotate(0deg) scale(${small})`, opacity: 0 },
+  ];
+}
+
 /** How a cassette leaves: up and away to the left. */
 export const departure = (from = "translate(0, 0)") => [
   { transform: from, opacity: 1, easing: OUT },
@@ -95,6 +118,7 @@ export function createWalkman() {
   const bay = h("div", { class: "bay", "aria-hidden": "true" }, h("div", { class: "drives" }), cassette, door);
 
   let scene; // What moves now, and what ends it early
+  let leaving; // Whether that is the cassette on its way home
 
   /** Plays one scene. `cues` are [milliseconds, what happens]; the last one ends it. */
   function run(moves, cues, extra) {
@@ -102,11 +126,16 @@ export function createWalkman() {
     const now = {
       end() {
         if (scene !== now) return;
-        scene = undefined;
+        scene = leaving = undefined;
         for (const stop of clocks) stop();
         for (const move of moves) move.cancel();
         extra?.remove();
       },
+    };
+    now.back = () => {
+      for (const stop of clocks) stop();
+      for (const move of moves) move.updatePlaybackRate(-2.2), move.play();
+      Promise.all(moves.map((move) => move.finished)).then(now.end, () => {});
     };
     scene = now;
   }
@@ -118,6 +147,48 @@ export function createWalkman() {
     run: turn,
     isBusy: () => Boolean(scene),
     end: () => scene?.end(),
+    isLeaving: () => Boolean(leaving),
+    /** Somebody wants to go on listening: the cassette comes back the way it went. */
+    back() {
+      if (leaving !== "goes") return;
+      leaving = "returns";
+      scene.back();
+    },
+
+    /**
+     * After the last song: the machine has stopped, the lid springs open, the cassette is lifted out and flies back to
+     * its file, whose picture is at `spot`, and the lid shuts. `landed` runs when it is there, `done` at the end.
+     */
+    eject(player, { spot, landed, done }) {
+      scene?.end();
+      const moves = [];
+      const move = (node, frames, options) => moves.push(node.animate(frames, { fill: "both", ...options }));
+      const at = { latch: 620, out: 710, home: 1610, shut: 1500 }; // The silence after a song belongs to it.
+      const { top } = player.getBoundingClientRect();
+      const lid = at.shut - at.latch;
+      move(
+        door,
+        [
+          { offset: 0, transform: SHUT, easing: OUT },
+          { offset: 190 / lid, transform: OPEN },
+          { offset: 1 - 190 / lid, transform: OPEN, easing: FALL },
+          { offset: 1, transform: SHUT },
+        ],
+        { delay: at.latch, duration: lid },
+      );
+      move(cassette, homeward(cassette, top, spot), { delay: at.out, duration: at.home - at.out });
+      move(cassette, { opacity: [0, 1, 1, 0], offset: [0, 0.4, 0.55, 0.85] }, { delay: at.out, duration: at.home - at.out, pseudoElement: "::after" });
+      const give = (depth) => ({ translate: ["0 0", `0 ${depth}px`, "0 0"] });
+      move(player, give(-2), { delay: at.latch, duration: 130, easing: "ease-out", fill: "none" }); // The spring kicks.
+      move(player, give(2), { delay: at.shut, duration: 110, easing: "ease-out", fill: "none" });
+      run(moves, [
+        [at.latch, () => play("latch")],
+        [at.shut, () => play("door")],
+        [at.home - 65, landed],
+        [at.home + 40, done],
+      ]);
+      leaving = "goes";
+    },
 
     /**
      * Puts in the cassette that `write` names, and calls `started` when the play key is down. `write` runs inside, so
@@ -135,15 +206,15 @@ export function createWalkman() {
 
       // What a scene in full run looks like right now is where the next one goes on.
       const wasOpen = scene ? getComputedStyle(door).transform : SHUT;
-      let leaving;
+      let old;
       if (!first) {
-        leaving = cassette.cloneNode(true);
-        leaving.classList.add("leaving");
+        old = cassette.cloneNode(true);
+        old.classList.add("leaving");
         const from = getComputedStyle(cassette).transform;
         scene?.end();
-        bay.insertBefore(leaving, door);
+        bay.insertBefore(old, door);
         move(
-          leaving,
+          old,
           departure(from === "none" ? undefined : from),
           { delay: 90, duration: 320 },
         );
@@ -189,7 +260,7 @@ export function createWalkman() {
         [down + 60, () => scene?.end()],
       ];
       if (!first) cues.unshift([0, () => play("latch")]);
-      run(moves, cues, leaving);
+      run(moves, cues, old);
     },
   };
 }

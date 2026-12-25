@@ -325,7 +325,9 @@ async function walk(name, part) {
       for (let i = 0; i < 16000; i++) tone.writeInt16LE(Math.round(Math.sin(i / 3) * 900), 44 + i * 2);
       const at = (file) => `${server.folder}/${folder}/${file}`;
       await writeFile(at("Night drive with a very long name that has to run past.wav"), tone);
-      await writeFile(at("Second side.wav"), tone);
+      const long = Buffer.concat([tone.subarray(0, 44), ...Array(30).fill(tone.subarray(44))]);
+      long.writeUInt32LE(960036, 4), long.writeUInt32LE(960000, 40);
+      await writeFile(at("Second side.wav"), long);
       await writeFile(at("broken.mp3"), "not music");
       await page.goto(`/browse/${encodeURIComponent(folder)}`);
       const player = page.getByRole("group", { name: "Cassette player" });
@@ -436,6 +438,46 @@ async function walk(name, part) {
       await charm.click();
       await player.getByText("Second side.wav").waitFor();
       await keychain.waitFor({ state: "detached" });
+      // After the last song the cassette goes back to its file and the player leaves. Play brings it back on the way.
+      const wind = (to) => player.getByRole("slider", { name: "Position" }).fill(String(to));
+      const again = async () => {
+        if (await player.getByRole("button", { name: "Play", exact: true }).isVisible()) await player.getByRole("button", { name: "Play", exact: true }).click();
+      };
+      const lifted = () => page.waitForFunction(() => Number(/, (-?[\d.]+)\)$/.exec(getComputedStyle(document.querySelector(".player .cassette")).transform)?.[1] ?? 0) < -40);
+      await again();
+      await wind(59.6);
+      if (name !== "small") {
+        await lifted();
+        await player.getByRole("button", { name: "Play", exact: true }).click();
+        await player.getByRole("button", { name: "Pause" }).waitFor();
+        await page.waitForFunction(() => getComputedStyle(document.querySelector(".player .cassette")).transform === "none");
+        await wind(59.6);
+        await lifted();
+        const landing = name === "desktop" && page.evaluate(async (path) => {
+          const cassette = document.querySelector(".player .cassette");
+          const flight = cassette.getAnimations().find((one) => one.effect.getKeyframes().length > 4);
+          const { left, top, width, height } = await new Promise((done) => {
+            const look = () => (flight.effect.getComputedTiming().progress > 0.94 ? done(cassette.getBoundingClientRect()) : requestAnimationFrame(look));
+            look();
+          });
+          return document.elementsFromPoint(left + width / 2, top + height / 2).some((node) => node.closest(`[data-path="${path}"]`));
+        }, `${folder}/Second side.wav`);
+        for (let i = 1; i <= 6; i++) await shot(`eject-${i}`);
+        // It lands on something that shows the file: its row, or its tape in the rack.
+        if (name === "desktop") assert.ok(await landing, "the cassette lands on its file");
+      }
+      await player.waitFor({ state: "detached" });
+      assert.equal(await page.evaluate(() => document.activeElement.closest("tr")?.dataset.path), `${folder}/Second side.wav`, "the file has the focus again");
+      // On its keychain it leaves without coming back first.
+      await link("Second side.wav").click();
+      await player.getByRole("button", { name: "Pause" }).waitFor();
+      await wind(58);
+      await player.getByRole("button", { name: "Put the player aside" }).click();
+      await charm.waitFor();
+      await charm.waitFor({ state: "detached" });
+      await player.waitFor({ state: "detached" });
+      await link("Second side.wav").click();
+      await player.waitFor();
       // What can't be played says why.
       await player.getByRole("button", { name: "Close the player" }).click();
       await player.waitFor({ state: "detached" });
