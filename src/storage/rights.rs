@@ -261,6 +261,7 @@ mod unix {
     use std::os::unix::fs::{MetadataExt as _, fchown};
 
     use cap_std::fs::{MetadataExt, Permissions, PermissionsExt};
+    use rustix::fs::{AtFlags, Mode, RawMode, chmodat};
 
     use super::*;
 
@@ -313,7 +314,21 @@ mod unix {
     pub fn set_mode(storage: &Storage, path: &str, meta: &Metadata, mode: u32) -> io::Result<()> {
         // The special bits, such as the one that hands a folder's group on, stay as they are.
         let special = MetadataExt::mode(meta) & 0o7000;
-        storage.root.set_permissions(or_root(path), Permissions::from_mode(special | mode & 0o777))
+        let mode = special | mode & 0o777;
+        match storage.root.set_permissions(or_root(path), Permissions::from_mode(mode)) {
+            Err(e) if e.kind() == io::ErrorKind::Unsupported => set_locked(storage, path, mode).map_err(|_| e),
+            done => done,
+        }
+    }
+
+    /// On macOS, `set_permissions` has to open the item first, which fails for one that is locked. So the folder around
+    /// it is opened. A link that took the item's place is not followed.
+    fn set_locked(storage: &Storage, path: &str, mode: u32) -> io::Result<()> {
+        let path = Path::new(path);
+        let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        let around = path.parent().and_then(Path::to_str).unwrap_or_default();
+        let around = storage.root.open_dir(or_root(around))?;
+        Ok(chmodat(around, name, Mode::from_bits_truncate(mode as RawMode), AtFlags::SYMLINK_NOFOLLOW)?)
     }
 
     pub fn give(storage: &Storage, path: &str, meta: &Metadata, home: &Metadata) -> io::Result<()> {
