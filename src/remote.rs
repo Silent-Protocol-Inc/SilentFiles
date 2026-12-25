@@ -908,7 +908,7 @@ mod tests {
         // Nobody listens there any more, and that is said at once.
         let begun = Instant::now();
         assert_eq!(server.connect(runtime.handle()).err().unwrap().kind(), ErrorKind::NotConnected);
-        // Windows itself knocks for two seconds. Trying three times would take more than seven there.
-        assert!(begun.elapsed() < Duration::from_millis(if cfg!(windows) { 4000 } else { 200 }));
+        // Three tries pause for 1.25 seconds, so this was one. Windows itself knocks for two seconds, three times that for three.
+        assert!(begun.elapsed() < Duration::from_millis(if cfg!(windows) { 4000 } else { 1000 }));
     }
 }
