@@ -624,6 +624,7 @@ tr:is([data-tuned], [data-chosen]) :focus-visible { outline-color: var(--on-pick
 .tiles .name a { flex-direction: column; justify-content: flex-start; gap: .625rem; height: 100%; padding: 2.875rem .625rem .875rem; text-align: center; }
 .tiles .name a > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .tiles .type { width: 100%; height: var(--art); object-fit: contain; }
+.tiles .name a > :first-child { margin-block: auto; } /* The names of a row are in one line, whatever is above them. */
 /* An instant photo: 88 by 107 millimeters with a square window of 79 and the wide edge below, which held the developer */
 .snapshot { flex: none; position: relative; align-self: center; display: block; width: min(100%, var(--art) * 1.03); aspect-ratio: 88 / 107; container-type: inline-size; border-radius: 2px; background: linear-gradient(transparent 81%, rgb(90 80 60 / .13) 81.6%, transparent 83.5%), linear-gradient(172deg, #fdfbf6, #eeeae0 70%, #e2ddd0); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .7), 0 0 0 .5px rgb(60 50 35 / .45), 0 1px 1px rgb(0 0 0 / .35), 0 .375rem .625rem -.125rem rgb(0 0 0 / .5); rotate: var(--lean); }
 /* What is seen before the picture has come out: the blue-green of the developer */
