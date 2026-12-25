@@ -21,6 +21,8 @@ src/web.rs ── routes, sign-in check, headers
         │     │     └── archive.rs
         │     └── remote.rs   SFTP, FTP, FTPS
         ├── git.rs       runs the git program
+        ├── versions.rs, trash.rs   earlier texts, and when the trash goes
+        ├── updates.rs   finds, checks and installs a new version
         └── labels.rs, shares.rs, visitor.rs, github.rs, problem.rs
 ```
 
@@ -50,6 +52,9 @@ Plain JavaScript modules without a framework. `dom.js` builds elements, `server.
 views. Only the editor and the Markdown reader are bundled: `deno task build` packs CodeMirror and Lezer into `web/dist/editor.js`, which is committed, so building
 the program needs no JavaScript tools.
 
+PDF.js comes ready made from npm. `scripts/pack-pdf.sh` packs it with its fonts and decoders into `web/dist/pdf.tar`, and `web.rs` serves
+the parts one by one. Only the worker of PDF.js may run WebAssembly, by a policy of its own; the page may not.
+
 `markdown.js` builds every element itself and never passes text to the browser as HTML, so nothing in a file can run.
 
 Files are served as `/assets/<version>/<name>`, so a new version has new addresses.
@@ -67,4 +72,5 @@ repainted.
 | `deno task test:load` | Benchmark, 200 clients at once, races, broken uploads, crashes while saving |
 | `deno task test:attack` | Strangers, other websites, paths that lead out, guesses, floods |
 | `deno task test:servers` | Real SFTP, FTP and FTPS servers, from `web/tests/servers/` |
+| `deno task test:update` | A changed download that must be refused, and a real update with its restart |
 | `web/tests/motion.mjs` | Dropped frames and jumps in every movement |

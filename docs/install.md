@@ -172,7 +172,10 @@ Register-ScheduledTask SilentFiles -Action $run -Trigger (New-ScheduledTaskTrigg
 
 ## Update
 
-Run the install command again and restart SilentFiles. With Docker: `docker compose pull && docker compose up -d`. Settings and
+Open **Settings, About and updates** and press **Check for updates**. SilentFiles replaces itself if it may write to the folder that
+it is installed in. To go back, put `silentfiles.previous` in its place and restart.
+
+Or run the install command again and restart SilentFiles. With Docker: `docker compose pull && docker compose up -d`. Settings and
 sign-ins stay.
 
 ## Remove

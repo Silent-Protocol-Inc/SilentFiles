@@ -798,6 +798,11 @@ fn byte_range(range: &str, size: u64) -> Option<(u64, u64)> {
 /// How long a packed download waits to be fetched.
 const PREPARED: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
+/// PDF.js with the fonts, character maps and image decoders it asks for, packed by `scripts/pack-pdf.sh`.
+const PDF_ENGINE: &[u8] = include_bytes!("../web/dist/pdf.tar");
+/// Its worker has rules of its own: it may run WebAssembly, which unpacks scanned pages. The page itself may not.
+const WORKER_POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'";
+
 const ASSETS: &[(&str, &str, &[u8])] = &[
     ("app.js", "text/javascript", include_bytes!("../web/app.js")),
     ("pictures.js", "text/javascript", include_bytes!("../web/pictures.js")),
@@ -840,6 +845,8 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("optic.js", "text/javascript", include_bytes!("../web/optic.js")),
     ("floppy.js", "text/javascript", include_bytes!("../web/floppy.js")),
     ("about.js", "text/javascript", include_bytes!("../web/about.js")),
+    ("microfiche.js", "text/javascript", include_bytes!("../web/microfiche.js")),
+    ("pdf.tar", "application/x-tar", PDF_ENGINE),
     ("send.js", "text/javascript", include_bytes!("../web/send.js")),
     ("inbox.js", "text/javascript", include_bytes!("../web/inbox.js")),
     ("details.js", "text/javascript", include_bytes!("../web/details.js")),
@@ -883,10 +890,28 @@ async fn page() -> Html<&'static str> {
 
 async fn asset(axum::extract::Path((_, name)): axum::extract::Path<(String, String)>) -> Response {
     let Some((_, kind, bytes)) = ASSETS.iter().find(|(asset, ..)| *asset == name) else {
-        return StatusCode::NOT_FOUND.into_response();
+        return pdf_part(&name).unwrap_or_else(|| StatusCode::NOT_FOUND.into_response());
     };
     let headers = [(header::CONTENT_TYPE, *kind), (header::CACHE_CONTROL, "public, max-age=31536000, immutable")];
     (headers, *bytes).into_response()
+}
+
+fn pdf_part(name: &str) -> Option<Response> {
+    let mut engine = tar::Archive::new(io::Cursor::new(PDF_ENGINE));
+    let part = engine.entries().ok()?.flatten().find(|part| part.path().is_ok_and(|path| path.as_os_str() == name))?;
+    let start = usize::try_from(part.raw_file_position()).ok()?;
+    let bytes = PDF_ENGINE.get(start..start + usize::try_from(part.size()).ok()?)?;
+    let kind = match name.rsplit_once('.') {
+        Some((_, "js")) => "text/javascript",
+        Some((_, "wasm")) => "application/wasm",
+        _ => "application/octet-stream",
+    };
+    let headers = [
+        (header::CONTENT_TYPE, kind),
+        (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+        (header::CONTENT_SECURITY_POLICY, WORKER_POLICY),
+    ];
+    Some((headers, bytes).into_response())
 }
 
 // Shared

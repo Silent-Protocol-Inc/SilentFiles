@@ -51,6 +51,12 @@ The search looks at names first, then inside text files. A result shows the line
 **Share link** in the menu of a file or folder makes an address for people without an account. You choose how long it works, from
 one hour to one year. They can look and download, and can't change anything. Hidden files stay hidden.
 
+**Ask for files** in the menu of a folder makes a link the other way round: whoever has it can put files into that folder. They see
+the name of the folder and what they sent themselves, nothing else, and can't replace or delete anything. You choose how many files
+the link takes, how much together, and how long it works.
+
+Both kinds can ask for a password of at least 8 characters. Send it separately from the link.
+
 Settings, **Shared links** lists every link, shows how often it was opened and ends it. A link follows its item to a new name, and
 ends when the item goes to the trash. It starts with the address you use yourself, so open SilentFiles under its public address
 before you make one for others.
@@ -63,6 +69,9 @@ move, the left cassette comes out.
 
 Delete asks whether to use the trash or delete for good. Settings can turn that question off. Ctrl+Shift+Delete deletes for good
 at once. The trash lies in `.trash` inside your folder.
+
+Settings, **Empty the trash** lets things in the trash go for good by themselves after 7, 30, 90 or 365 days. It is off until you
+choose a time, and the time counts from when an item came to the trash.
 
 A move to another disk copies first and removes the original only when everything has arrived.
 
@@ -104,6 +113,13 @@ is not saved, it asks first.
 An HTML file opens with its preview and a console next to it. The preview runs apart from SilentFiles and can't reach your other
 files or your sign-in. It has no internet until you press the globe above it.
 
+### Unsaved text and earlier versions
+
+While you type, the text is also kept in this browser. After a crash or a closed tab it is offered back when you open the file.
+
+Each time you save, the text from before is kept: the latest 20 of a file, for files up to 4 MB, 500 MB together. **Earlier versions**
+in the menu of the terminal shows them. Bringing one back puts it on the display; the file changes only when you save.
+
 ## Split screen
 
 Ctrl+\\ or the key with two panes splits the screen, up to four times. Drag a pane by its title to put it elsewhere, drag the line
@@ -124,6 +140,28 @@ On a phone held upright the viewer lies on its side for a wide picture, so that 
 To have it always upright, choose **Keep upright** under **Settings, Appearance, Slide viewer**, on the phone itself.
 
 Press anywhere to skip the scene. In calm mode the viewer opens at once.
+
+## PDF files
+
+A PDF becomes a sheet of film with every page as a tiny frame, 98 on a sheet. The film flies out of its row, goes under the pane of
+a microfiche reader, and the tray moves it so that your page lies under the lens.
+
+- **←** and **→**, Page Up and Page Down, or a swipe change the page. Or write a number, press a frame, or drag the film.
+- **+**, **-** and a pinch zoom. **0** changes between the whole page and its full width.
+- **R** turns the page, **N** shows light text on dark, **F** is the full screen.
+- Text can be selected and copied. A locked PDF asks for its password.
+
+Links inside a PDF and the search in it work after **Open in its own tab**, which uses the reader of your browser.
+
+## Details and permissions
+
+**Details and permissions** in the menu of an item, or of the empty space for the folder itself, shows its size, its owner, what takes
+the most space in a folder, and who may read, change and run it. The switches work for files, for folders, also with everything
+inside, and for archives of every kind. An archive has its own permissions; what is packed in it keeps its own.
+
+Settings, **Permissions and owners**, **Check the files** looks for files that you can't open, that belong to another user, or that
+every user of the computer can change. It shows what it found and what it would do, and changes nothing before you press the key.
+Giving files to another user needs the administrator, so SilentFiles shows the command for that.
 
 ## Music and video
 
@@ -162,6 +200,13 @@ recovery codes somewhere safe. Passkeys need HTTPS and a name, or `http://localh
 
 **Access log** lists every sign-in with its address, device and time. To see countries, download the country list once. Looking up
 an address then happens on your own computer.
+
+## About and updates
+
+Settings, **About and updates** shows the version and what SilentFiles is made of. **Check for updates** asks GitHub for the newest
+version, only when you press it. **Update now** downloads it, compares its checksum, tries it, and restarts SilentFiles with it. The
+version from before stays next to it as `silentfiles.previous`. Where SilentFiles can't replace itself, on Windows and in Docker, the
+page shows the command to run.
 
 ## Sounds and motion
 

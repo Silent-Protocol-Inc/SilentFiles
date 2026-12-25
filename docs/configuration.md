@@ -8,6 +8,7 @@ SilentFiles takes one argument, the folder to open, and reads these environment 
 | `SILENTFILES_ADDR` | `127.0.0.1:8097` | The address and port to listen on. |
 | `SILENTFILES_PROXY` | not set | `yes` behind a reverse proxy on another computer or outside the container, `cloudflare` behind Cloudflare. |
 | `SILENTFILES_DATA` | see below | The folder for what SilentFiles remembers. |
+| `SILENTFILES_UPDATES` | GitHub | `no` turns the search for updates off. An address replaces the one of GitHub; it has to answer in the same form. |
 
 `SILENTFILES_PROXY` decides whom the program believes about a visitor's address. Requests from this computer may always name one
 in `X-Forwarded-For`. With `yes`, every request may, so nothing but the proxy should reach the port. The limit on password
@@ -38,6 +39,9 @@ On Linux, macOS and Termux only your user can read it. When it lies inside the f
 | `activity.jsonl` | The latest changes |
 | `access.jsonl` | The latest sign-ins and account events |
 | `labels.json` | Colors, flags and tags |
+| `shares.json` | Links for others, with hashes of their passwords |
+| `trash.json` | How long the trash keeps things, and since when each is in it |
+| `versions/` | Earlier versions of texts, as they were |
 | `github.json` | The GitHub token, if you connected an account |
 | `servers.json` | Other servers, with their passwords or keys |
 | `countries.mmdb` | The country list, if you downloaded it |
@@ -45,5 +49,14 @@ On Linux, macOS and Termux only your user can read it. When it lies inside the f
 
 The GitHub token, and the passwords of other servers, are stored as they are, because SilentFiles has to send them. Protect a
 backup of this folder like a password.
+
+### Backup and restore
+
+1. Stop SilentFiles, so that nothing is written during the copy.
+2. Copy the data folder with its permissions, for example with `cp -a` or `tar`. Your own files are not in it; back them up too.
+3. To restore, stop SilentFiles, put the folder back in its place and start it again.
+
+The data folder is named after the folder that you serve. If that has another path on the new computer, name the restored folder
+in `SILENTFILES_DATA`. It has to belong to the user who runs SilentFiles.
 
 Appearance, view and editor choices stay in the browser that you made them in.

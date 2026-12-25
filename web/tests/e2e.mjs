@@ -1386,6 +1386,107 @@ async function walk(name, part) {
       await page.getByText("Arrived through a link:").first().waitFor();
     },
 
+    async reader() {
+      await writeFile(`${server.folder}/handbook.pdf`, paper(120));
+      await writeFile(`${server.folder}/broken.pdf`, "no paper");
+      await writeFile(`${server.folder}/locked.pdf`, Buffer.from(LOCKED, "base64"));
+      await page.goto("/");
+      const lit = () => page.locator(".darkroom[data-lamp=on]:not([data-scene])").waitFor();
+      const sharp = (number) => page.waitForFunction((number) => document.querySelector(".textLayer")?.textContent.includes(`Page ${number} of the handbook`) && !document.querySelector(".matte[aria-busy]") && !document.querySelector(".passing .leaf"), number);
+      const field = dialog.getByRole("textbox", { name: "Page", exact: true });
+      await page.locator("h1:visible").click();
+      await page.waitForTimeout(400);
+      const before = await sounds();
+      await link("handbook.pdf").click();
+      await lit();
+      await sharp(1);
+      if (!options.reducedMotion) assert.ok((await sounds()) - before >= 3, "film, reader and lamp are heard");
+      await page.waitForTimeout(900); // The film is developed.
+      await fits("reader");
+      /** The frame of this page lies under the lens. */
+      const under = async (number) => {
+        const off = await page.waitForFunction((number) => {
+          const [frame, ring] = [document.querySelectorAll(".tray .fiche:last-of-type .frames i")[(number - 1) % 98], document.querySelector(".ring")].map((node) => node.getBoundingClientRect());
+          return Math.hypot(frame.x + frame.width / 2 - ring.x - ring.width / 2, frame.y + frame.height / 2 - ring.y - ring.height / 2) < 2;
+        }, number);
+        assert.ok(off);
+      };
+      await under(1);
+      await control("Next page");
+      await sharp(2);
+      await under(2);
+      await field.fill("99"); // On the second film
+      await field.press("Enter");
+      await sharp(99);
+      await under(99);
+      await page.getByText("99 to 120").waitFor();
+      await field.fill("400");
+      await field.press("Enter");
+      await sharp(120);
+      assert.equal(await field.inputValue(), "120");
+      assert.ok(await dialog.getByRole("button", { name: "Next page" }).isDisabled());
+      await fits("reader-end");
+      await page.locator(".tray").focus();
+      await page.keyboard.press("Home");
+      await sharp(1);
+
+      // The film follows the hand and stops at a frame.
+      const box = await page.locator(".tray").boundingBox();
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      await under(1);
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - 60, y, { steps: 6 });
+      await page.waitForTimeout(150);
+      await page.mouse.up();
+      await page.waitForFunction(() => Number(document.querySelector(".tray").getAttribute("aria-valuenow")) > 1);
+      const reached = Number(await page.locator(".tray").getAttribute("aria-valuenow"));
+      await sharp(reached);
+      await under(reached);
+
+      // Sizes, turning, the negative, full screen
+      const wide = () => page.locator(".matte .leaf").evaluate((node) => node.getBoundingClientRect().width);
+      const first = await wide();
+      await control("Zoom in");
+      await page.waitForFunction((first) => document.querySelector(".matte .leaf").getBoundingClientRect().width > first * 1.15, first);
+      await sharp(reached);
+      await control("Fit the width");
+      assert.ok(Math.abs((await wide()) - first) < 2);
+      await control("Turn the page");
+      await sharp(reached);
+      await page.waitForFunction(() => { const box = document.querySelector(".matte .leaf").getBoundingClientRect(); return box.width > box.height; });
+      await fits("reader-turned");
+      for (let i = 0; i < 3; i++) await control("Turn the page");
+      await control("Light text on dark");
+      await sharp(reached);
+      await control("Full screen");
+      await page.locator(".darkroom[data-full]:not([data-passing])").waitFor();
+      await sharp(reached);
+      await fits("reader-full");
+      await page.keyboard.press("Escape");
+      await page.locator(".darkroom:not([data-full], [data-passing])").waitFor();
+      await under(reached);
+      await control("Eject");
+      await page.locator(".darkroom").waitFor({ state: "detached" });
+      assert.equal(await page.locator("[data-out], .fiche").count(), 0, "nothing of the scene stays behind");
+
+      await link("locked.pdf").click();
+      await dialog.getByLabel("This PDF is locked").fill("wrong");
+      await press("Unlock", dialog);
+      await dialog.getByText("That password is wrong").waitFor();
+      await fits("reader-locked");
+      await dialog.getByLabel("This PDF is locked").fill("sesame");
+      await press("Unlock", dialog);
+      await page.waitForFunction(() => document.querySelector(".textLayer")?.textContent.includes("Secret"));
+      await control("Eject");
+      await page.locator(".darkroom").waitFor({ state: "detached" });
+      await link("broken.pdf").click();
+      await dialog.getByText("can't be shown here").waitFor();
+      await fits("reader-broken");
+      await page.keyboard.press("Escape");
+      await page.locator(".darkroom").waitFor({ state: "detached" });
+    },
+
     async rights() {
       const { chmod, stat } = await import("node:fs/promises");
       const mode = async (path) => ((await stat(`${server.folder}/${path}`)).mode & 0o777).toString(8);
@@ -2119,7 +2220,31 @@ const sizes = {
   phone: { viewport: { width: 390, height: 844 }, ...touch },
   small: { viewport: { width: 320, height: 568 }, ...touch, reducedMotion: "reduce" },
 };
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox"];
+/** A PDF with this many pages */
+function paper(pages) {
+  const parts = ["<< /Type /Catalog /Pages 2 0 R >>", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>"];
+  const kids = [];
+  for (let n = 1; n <= pages; n++) {
+    const lines = Array.from({ length: 30 }, (_, i) => `0 -19 Td (${i + 1}. Rewind the tape before you put it back into its sleeve, page ${n}.) Tj`);
+    const text = `BT /F1 28 Tf 64 760 Td (Page ${n} of the handbook) Tj ET\n0.9 0.35 0.2 rg 64 738 468 6 re f\n0 g BT /F2 13 Tf 64 720 Td ${lines.join("\n")} ET`;
+    parts.push(`<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
+    kids.push(`${parts.length + 1} 0 R`);
+    parts.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${parts.length} 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>`);
+  }
+  parts[1] = `<< /Type /Pages /Count ${pages} /Kids [${kids.join(" ")}] >>`;
+  let out = "%PDF-1.4\n";
+  const places = parts.map((part, i) => {
+    const place = out.length;
+    out += `${i + 1} 0 obj\n${part}\nendobj\n`;
+    return place;
+  });
+  const table = places.map((place) => `${String(place).padStart(10, "0")} 00000 n \n`).join("");
+  return `${out}xref\n0 ${parts.length + 1}\n0000000000 65535 f \n${table}trailer\n<< /Size ${parts.length + 1} /Root 1 0 R >>\nstartxref\n${out.length}\n%%EOF\n`;
+}
+/** One page that says "Secret", locked with the password "sesame" */
+const LOCKED = "JVBERi0xLjcKJcfsj6IKJSVJbnZvY2F0aW9uOiBncyAtcSAtZE5PUEFVU0UgLWRCQVRDSCAtc0RFVklDRT1wZGZ3cml0ZSAtZEVtYmVkQWxsRm9udHM9ZmFsc2UgLXNPd25lclBhc3N3b3JkPT8gLXNVc2VyUGFzc3dvcmQ9PyAtZEVuY3J5cHRpb25SPTMgLWRLZXlMZW5ndGg9MTI4IC1zT3V0cHV0RmlsZT0/ID8KNSAwIG9iago8PC9MZW5ndGggNiAwIFIvRmlsdGVyIC9GbGF0ZURlY29kZT4+CnN0cmVhbQowz9/Er1Vm/qr2E9pO3i4Qk0efvsLUlfvFFM/PTu1bsU0YgVzN4kQru2T7dK3yS5xMcHTZ2Czh7eGO7n6mL7ebDtvdmljriUwY15uXRHK0ZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjc5CmVuZG9iago0IDAgb2JqCjw8L1R5cGUvUGFnZS9NZWRpYUJveCBbMCAwIDU5NSA4NDJdCi9Sb3RhdGUgMC9QYXJlbnQgMyAwIFIKL1Jlc291cmNlczw8L1Byb2NTZXRbL1BERiAvVGV4dF0KL0ZvbnQgOCAwIFIKPj4KL0NvbnRlbnRzIDUgMCBSCj4+CmVuZG9iagozIDAgb2JqCjw8IC9UeXBlIC9QYWdlcyAvS2lkcyBbCjQgMCBSCl0gL0NvdW50IDEKPj4KZW5kb2JqCjEgMCBvYmoKPDwvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMyAwIFIKL01ldGFkYXRhIDkgMCBSCj4+CmVuZG9iago4IDAgb2JqCjw8L1I3CjcgMCBSPj4KZW5kb2JqCjcgMCBvYmoKPDwvQmFzZUZvbnQvSGVsdmV0aWNhL1R5cGUvRm9udAovU3VidHlwZS9UeXBlMT4+CmVuZG9iago5IDAgb2JqCjw8L1R5cGUvTWV0YWRhdGEKL1N1YnR5cGUvWE1ML0xlbmd0aCAxMTgzPj5zdHJlYW0KPD94cGFja2V0IGJlZ2luPSfvu78nIGlkPSdXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQnPz4KPD9hZG9iZS14YXAtZmlsdGVycyBlc2M9IkNSTEYiPz4KPHg6eG1wbWV0YSB4bWxuczp4PSdhZG9iZTpuczptZXRhLycgeDp4bXB0az0nWE1QIHRvb2xraXQgMi45LjEtMTMsIGZyYW1ld29yayAxLjYnPgo8cmRmOlJERiB4bWxuczpyZGY9J2h0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMnIHhtbG5zOmlYPSdodHRwOi8vbnMuYWRvYmUuY29tL2lYLzEuMC8nPgo8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIiB4bWxuczpwZGY9J2h0dHA6Ly9ucy5hZG9iZS5jb20vcGRmLzEuMy8nIHBkZjpQcm9kdWNlcj0nR1BMIEdob3N0c2NyaXB0IDEwLjAwLjAnLz4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSdodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvJz48eG1wOk1vZGlmeURhdGU+MjAyNi0xMi0yNVQxNToyNToyNSswNzowMDwveG1wOk1vZGlmeURhdGU+Cjx4bXA6Q3JlYXRlRGF0ZT4yMDI2LTEyLTI1VDE1OjI1OjI1KzA3OjAwPC94bXA6Q3JlYXRlRGF0ZT4KPHhtcDpDcmVhdG9yVG9vbD5Vbmtub3duQXBwbGljYXRpb248L3htcDpDcmVhdG9yVG9vbD48L3JkZjpEZXNjcmlwdGlvbj4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eGFwTU09J2h0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8nIHhhcE1NOkRvY3VtZW50SUQ9J3V1aWQ6NDhhOGFhMmYtMzg1OS0xMWZkLTAwMDAtYjEzMTNhOTc5OTVmJy8+CjxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOmRjPSdodHRwOi8vcHVybC5vcmcvZGMvZWxlbWVudHMvMS4xLycgZGM6Zm9ybWF0PSdhcHBsaWNhdGlvbi9wZGYnPjxkYzp0aXRsZT48cmRmOkFsdD48cmRmOmxpIHhtbDpsYW5nPSd4LWRlZmF1bHQnPlVudGl0bGVkPC9yZGY6bGk+PC9yZGY6QWx0PjwvZGM6dGl0bGU+PC9yZGY6RGVzY3JpcHRpb24+CjwvcmRmOlJERj4KPC94OnhtcG1ldGE+CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKPD94cGFja2V0IGVuZD0ndyc/PgplbmRzdHJlYW0KZW5kb2JqCjIgMCBvYmoKPDwvUHJvZHVjZXIoXDAwM2Q/XDAxM1wzMjZcMjAzXDI2M1wyMTNcMjc0XDAzNlwyNzA6XDM2M1wzNDBcMzA3XDMyMVwyNTI+VVwwMDNcMjYydlwwMjApCi9DcmVhdGlvbkRhdGUoXDAwMFwwMTZBXDAzM1wyNDNcMzM1XDM1NVwzMTJcMzcyWFwzNTJ9XDI1MFwyNDVcMjAxXDMwNFwyNjA+TFwwMjRcMjYyaFwwMDcpCi9Nb2REYXRlKFwwMDBcMDE2QVwwMzNcMjQzXDMzNVwzNTVcMzEyXDM3MlhcMzUyfVwyNTBcMjQ1XDIwMVwzMDRcMjYwPkxcMDI0XDI2MmhcMDA3KT4+ZW5kb2JqCjEwIDAgb2JqCjw8L0ZpbHRlciAvU3RhbmRhcmQgL1YgMiAvTGVuZ3RoIDEyOCAvUiAzIC9QIDQyOTQ5NjcyOTIgL08gKFxytZVMzSNlaedlkGyvZORCmkwg1umW/e+WPptQgPnggykKL1UgKEJBIKBb1KpYz3wfAs3odohcKL9OXk51ikFkAE5W//oBCCk+PgplbmRvYmoKeHJlZgowIDExCjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDU0NCAwMDAwMCBuIAowMDAwMDAxOTYwIDAwMDAwIG4gCjAwMDAwMDA0ODUgMDAwMDAgbiAKMDAwMDAwMDM0NCAwMDAwMCBuIAowMDAwMDAwMTc3IDAwMDAwIG4gCjAwMDAwMDAzMjYgMDAwMDAgbiAKMDAwMDAwMDYzNyAwMDAwMCBuIAowMDAwMDAwNjA4IDAwMDAwIG4gCjAwMDAwMDA3MDEgMDAwMDAgbiAKMDAwMDAwMjIzOSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDExIC9Sb290IDEgMCBSIC9JbmZvIDIgMCBSCi9JRCBbPDQwNTlCNzM2NTZFMUY3NTc4QzgxQzVBQTk2OTIwOEIxPjw0MDU5QjczNjU2RTFGNzU3OEM4MUM1QUE5NjkyMDhCMT5dCi9FbmNyeXB0IDEwIDAgUiA+PgpzdGFydHhyZWYKMjM5MQolJUVPRgo=";
+
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

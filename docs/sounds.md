@@ -25,6 +25,7 @@ touched and no signal changes, there is silence.
 | Tape deck (work on files) | Two bays, a motor for each kind of work | Engages, runs, ends. |
 | Rack ("Opened lately" and pinned items) | Cassettes in slots, lighter and drier than the player | A cassette is pulled by the pointer, pressed, pinned, or passes while scrolling. The history itself changes in silence. |
 | Slide viewer | Dry plastic, card and film, a spring, a relay | The slide comes loose, the viewer brakes on its rubber feet, the slide locks, the lamp clicks on. No static: it has no tube. The move to the glass and through it is silent. |
+| Microfiche reader | Thin film, cast iron, a pane of glass, a tray on rails | The film leaves its sleeve, the reader comes to rest on its feet, the pane shuts on the film. For another page the tray glides and catches. No static: it has no tube. |
 | Computing terminal | Rubber rollers, a steel frame, a floppy drive | The disk comes loose, the archive rolls away, the terminal brakes in its place, the disk drops onto its spindle, the glass lights up. The drive is heard only while a file is read or written. Going closer to the glass is silent. |
 | Files | Keycaps, light ticks | Buttons, selections, folders, drag and drop. |
 
@@ -67,6 +68,7 @@ Static is the voice of the set. It comes with a change of the picture, never wit
 | `player` | Cassette player and keychain |
 | `rack` | Cassettes and rack |
 | `slides` | Slide viewer |
+| `fiche` | Microfiche reader |
 | `pc` | Computing terminal |
 | `search` | File search |
 | `work` | Copying, moving and other work |
@@ -252,6 +254,19 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `diskEject` | The disk comes out | keycap, spring, steel catch, friction | pc | hardware | 0.32 s | 0.32 | 3 |
 | `pcOut` | The terminal leaves | cabinet, friction | pc | hardware | 0.42 s | 0.16 | 2 |
 | `pcKey` | Eject and Expand | keycap, cabinet | pc | hardware | 0.11 s | 0.24 | 5 |
+
+### Microfiche reader
+
+| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|---|
+| `ficheOut` | A PDF becomes a film | friction, hollow plastic shell | fiche | hardware | 0.36 s | 0.16 | 2 |
+| `readerIn` | The reader comes up | friction, cabinet, steel catch | fiche | hardware | 0.66 s | 0.27 | 2 |
+| `ficheIn` | The film lies in the tray | friction, hollow plastic shell, steel catch, coil | fiche | hardware | 0.34 s | 0.26 | 3 |
+| `ficheNext` | Next page |  | fiche | hardware | 0.36 s | 0.17 | 4 |
+| `fichePrevious` | Previous page |  | fiche | hardware | 0.36 s | 0.17 | 4 |
+| `ficheChange` | Another film | coil, friction, hollow plastic shell | fiche | hardware | 0.50 s | 0.24 | 3 |
+| `ficheBack` | The film leaves the tray | coil, friction | fiche | hardware | 0.36 s | 0.16 | 2 |
+| `readerOut` | The reader leaves | cabinet, friction | fiche | hardware | 0.46 s | 0.14 | 2 |
 
 ### Slide viewer
 

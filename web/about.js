@@ -12,6 +12,7 @@ const away = (label, href) => h("a", { class: "key", href, target: "_blank", rel
 const CREDITS = [
   ["Phosphor Icons", "MIT", "https://phosphoricons.com"],
   ["CodeMirror and Lezer", "MIT", "https://codemirror.net"],
+  ["PDF.js", "Apache 2.0", "https://mozilla.github.io/pdf.js/"],
   ["Archivo Black", "SIL OFL 1.1", "https://github.com/Omnibus-Type/ArchivoBlack"],
   ["Barlow Condensed", "SIL OFL 1.1", "https://github.com/jpt/barlow"],
   ["Space Grotesk", "SIL OFL 1.1", "https://github.com/floriankarsten/space-grotesk"],

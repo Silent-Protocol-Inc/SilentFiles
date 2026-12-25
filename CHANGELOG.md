@@ -12,7 +12,13 @@ The first version.
   after a broken connection. The finished cassette is put into its
   place in the list.
 - **Search** in names and inside text files, in all files or one folder.
-- **Share links** to a file or folder, with an end date.
+- **Links for others** to a file or folder, or to put files into a folder, with an end date, limits and a password.
+- **Microfiche reader** for PDF files: every page is a frame on a film that moves under a lens. Page numbers, zoom, turning, light
+  text on dark, full screen, text that can be copied, and files with a password.
+- **Unsaved text** survives a crash, and the **earlier versions** of a text can be brought back.
+- **Details and permissions** of files, folders and archives, and a key that finds and repairs wrong ones.
+- **Trash** that empties itself after a time you choose.
+- **About page** with the version, a search for updates and a key that installs them.
 - **Archives**: extract ZIP, 7Z, RAR and TAR; make ten kinds; download folders as any of them.
 - **Computing terminal** for files with text. The file becomes a floppy disk, the archive rolls aside, and the terminal takes
   its place and reads the disk. It has a mode for code, plain writing, Markdown, settings files, tables and logs, keeps several

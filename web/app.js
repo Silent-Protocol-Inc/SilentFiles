@@ -35,6 +35,7 @@ import { createLanding } from "./landing.js";
 import { ask, openMenu, popUp, route, toast } from "./ui.js";
 import { askForFiles, share, sharesSheet } from "./shares.js";
 import { fromDrop, fromPicker, isUploading, upload } from "./upload.js";
+import { openReader } from "./microfiche.js";
 import { openViewer } from "./viewer.js";
 
 const EDITABLE = 2_000_000; // bytes
@@ -229,6 +230,7 @@ pc.connect({
   /** A file from the list beside the text */
   openAny(item, link) {
     if (isPicture(item)) look(item.path, link);
+    else if (isPdf(item)) read(item.path, link);
     else if (isAudio(item.path)) listen(item.path);
     else if (isVideo(item)) watch(item.path, link);
     else go(item.path, link);
@@ -317,6 +319,7 @@ document.addEventListener("click", (event) => {
   jump = shelf.find((item) => item.path === link.dataset.path && item.hit);
   if (link.dataset.page) goPage(link.dataset.page, link.getAttribute("href"));
   else if (isPicture(shelf.find((item) => item.path === link.dataset.path)) || (link.matches(".tape") && isPicture(link.dataset))) look(link.dataset.path, link);
+  else if (isPdf(shelf.find((item) => item.path === link.dataset.path)) || (link.matches(".tape") && isPdf(link.dataset))) read(link.dataset.path, link);
   else if (isAudio(link.dataset.path) && !link.closest(".above")) listen(link.dataset.path);
   else if (isVideo(shelf.find((item) => item.path === link.dataset.path))) watch(link.dataset.path, link);
   else go(link.dataset.path, link);
@@ -1161,6 +1164,7 @@ addEventListener("keydown", (event) => {
 
 // A file
 
+const isPdf = (item) => item && !item.dir && kindOf(item.path) === "pdf";
 const isPicture = (item) => item && !item.dir && kindOf(item.path) === "image";
 
 /** Opens a picture above the folder, together with the ones around it. */
@@ -1202,6 +1206,15 @@ async function look(path, link) {
   (rowOf(last.path)?.querySelector("a") ?? app.querySelector(`.tape[data-path="${CSS.escape(last.path)}"]`))?.focus({ preventScroll: true });
 }
 
+/** Reads a PDF in the microfiche reader. */
+async function read(path, link) {
+  const shown = () => (link?.isConnected ? link : (rowOf(path)?.querySelector("a") ?? app.querySelector(`.tape[data-path="${CSS.escape(path)}"]`)));
+  await openReader({ path, label: nameOf(path) }, { download: (item) => download([item]), home: shown });
+  if (here.file) return;
+  opened(path);
+  shown()?.focus({ preventScroll: true });
+}
+
 function fileSheet(path, entry) {
   const kind = kindOf(path);
   const item = { ...entry, label: entry.name, path };
@@ -1221,7 +1234,7 @@ function fileSheet(path, entry) {
   }
   else if (kind === "audio") note("Plays in the cassette player, also while you do something else.", key("Play", () => listen(path), { class: "primary" }));
   else if (kind === "pdf")
-    note("PDF files open in their own tab.", h("a", { class: "key primary", href: fileUrl(path), target: "_blank", rel: "noopener" }, face("Open PDF")));
+    note("Opens in the microfiche reader.", key("Read", () => read(path), { class: "primary" }));
   else if (kind === "archive") note("This is an archive.", key("Extract here", () => extract(item), { class: "primary" }));
   else note("This file can't be shown here. Download it to open it.");
   return [

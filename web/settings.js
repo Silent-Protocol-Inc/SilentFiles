@@ -45,6 +45,7 @@ const OBJECTS = [
   ["player", "Cassette player and keychain"],
   ["rack", "Cassettes and rack"],
   ["slides", "Slide viewer"],
+  ["fiche", "Microfiche reader"],
   ["pc", "Computing terminal"],
   ["search", "File search"],
   ["work", "Copying, moving and other work"],

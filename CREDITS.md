@@ -13,6 +13,10 @@ comes from these projects, with thanks.
 | Space Grotesk | SIL OFL 1.1 | <https://github.com/floriankarsten/space-grotesk> |
 | IBM Plex Mono | SIL OFL 1.1 | <https://github.com/IBM/plex> |
 | CodeMirror 6 and Lezer | MIT | <https://codemirror.net> |
+| PDF.js | Apache 2.0 | <https://mozilla.github.io/pdf.js/> |
+
+`web/dist/pdf.tar` holds PDF.js with what it needs to show any file: the character maps of Adobe, the Foxit and Liberation fonts, and
+the decoders JBIG2 (PDFium), OpenJPEG and qcms. The license of each lies next to it in the same file.
 
 The editor themes follow the palettes of One Dark, Dracula, Monokai, Nord, Tokyo Night, Gruvbox, Solarized and GitHub.
 

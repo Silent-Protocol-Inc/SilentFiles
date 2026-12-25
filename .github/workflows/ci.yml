@@ -80,6 +80,10 @@ jobs:
         if: matrix.engine == 'chromium'
         run: deno task test:press
         working-directory: web
+      - name: Update, from finding it to running it
+        if: matrix.engine == 'chromium'
+        run: deno task test:update
+        working-directory: web
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

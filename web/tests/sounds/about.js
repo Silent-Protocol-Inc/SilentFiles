@@ -112,6 +112,16 @@ export const GROUPS = {
     pcOut: [undefined, "The terminal leaves", "The rollers again, faster."],
     pcKey: [undefined, "Eject and Expand", "A deep key in a steel frame."],
   },
+  "Microfiche reader": {
+    ficheOut: [undefined, "A PDF becomes a film", "A thin sheet leaves its sleeve and flexes once."],
+    readerIn: [undefined, "The reader comes up", "Slow and heavy, down onto its feet."],
+    ficheIn: [undefined, "The film lies in the tray", "Film on glass, the pane that comes down, its magnet."],
+    ficheNext: [undefined, "Next page", "The tray on its rails, and the catch of the frame."],
+    fichePrevious: [undefined, "Previous page", "The same tray running back, a little higher."],
+    ficheChange: [undefined, "Another film", "One sheet out, the next one in, the pane."],
+    ficheBack: [undefined, "The film leaves the tray", "The pane lets go, and the sheet goes back into its sleeve."],
+    readerOut: [undefined, "The reader leaves", "Its weight goes down again."],
+  },
   "Slide viewer": {
     slideOut: [undefined, "A picture becomes a slide", "Dry plastic comes loose, then card and film."],
     viewerIn: [undefined, "The viewer is pushed in", "Rubber feet that brake, and the weight of the housing."],

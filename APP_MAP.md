@@ -4,7 +4,7 @@ Where every feature of SilentFiles lives. Read this first, then the named file. 
 same change that makes it wrong. Rules and reasons are in [docs/architecture.md](docs/architecture.md) and
 [docs/decisions](docs/decisions/README.md).
 
-Scope: the whole repository, read from the source on 24 December 2026 (version 1.0.0). "Tested by" names a part of
+Scope: the whole repository, read from the source on 25 December 2026 (version 1.0.0). "Tested by" names a part of
 `web/tests/e2e.mjs` unless it names another file.
 
 ## Entry points
@@ -16,7 +16,7 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | Files of the interface | `src/web.rs#ASSETS`. A new module has to be added there |
 | Page | `web/index.html`, `web/theme.js` (before the first paint), `web/app.js` |
 | Addresses to pages | `web/app.js#PAGES`, `#visit`. A new page also needs a `get(page)` route |
-| Commands | `scripts/check.sh`; in `web/`: `deno task build`, `test:e2e`, `test:press`, `test:attack`, `test:load`, `test:servers` |
+| Commands | `scripts/check.sh`; in `web/`: `deno task build`, `test:e2e`, `test:press`, `test:attack`, `test:load`, `test:servers`, `test:update` |
 
 ## Pages
 
@@ -30,6 +30,7 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | `/access` | `web/account.js#accessSheet` | `/api/access`, `/api/places` | `account` |
 | `/servers` | `web/servers.js#serversSheet` | `/api/servers` | `servers.mjs` |
 | `/git`, `/git/…` | `web/git.js#gitSheet` | `/api/git*` | `git` |
+| `/about` | `web/about.js` | `/api/about`, `/api/update` | `update.mjs` |
 | `/shortcuts` | `web/app.js#shortcutsSheet` | none | `press.mjs` |
 
 ## Controls
@@ -45,9 +46,14 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | Archive machine: name, connection lamp, tabs, sheet, counts | `web/terminal.js` (`terminal`, `bay`, `tell`), filled by `web/app.js#setSheet` and `#table`; styles `.desk`, `.drawer`, `.nameplate`, `.counts`, `--slot` | `reached` events from `web/server.js#call`; `HEAD /shortcuts` every 30 s, without a session |
 | Search machine: display, lamp, Find, all files or this folder | `web/finder.js`; the search itself is `look` in `web/app.js#folderSheet` | `/api/search`, `/api/search/inside` |
 | Select, View, New, Upload | `web/app.js#folderSheet`, `web/settings.js#viewControls`, `web/app.js#create` | `/api/search`, `/api/folder`, `/api/file` |
-| Upload files or a folder, go on after a broken connection | `web/upload.js#upload`, `#fromPicker`, `#fromDrop`; dragged from the device: `web/app.js` (dragover, drop), `web/landing.js` | `/api/upload` |
+| Upload files or a folder, go on after a broken connection | `web/send.js` (pieces, also for guests), `web/upload.js#upload`, `#fromPicker`, `#fromDrop`; dragged from the device: `web/app.js` (dragover, drop), `web/landing.js` | `/api/upload` |
 | Search inside files | `web/app.js#folderSheet` | `/api/search/inside` |
-| Share links: make, list, end | `web/shares.js`; the page of a guest is `web/share.js` | `/api/shares`, `/s/{id}`, `/api/shared/{id}` |
+| Share links: make, list, end, password | `web/shares.js`; the page of a guest is `web/share.js`; test part `share` | `/api/shares`, `/s/{id}`, `/api/shared/{id}` |
+| Ask for files: a link that takes them | `web/shares.js#askForFiles`; the page of a guest is `web/inbox.js`; test part `inbox` | `src/shares.rs`, `src/web/shares.rs`, `src/web/uploads.rs` |
+| Details and permissions, repair | `web/details.js`; repair is on `/settings`; test part `rights` | `src/storage/rights.rs`, `src/archive.rs`, `src/remote.rs` |
+| Unsaved text, earlier versions | `web/drafts.js`, `web/versions.js`, both used by `web/pc.js`; test part `safety` | `src/versions.rs` |
+| Trash that empties itself | `web/settings.js#trashChoice`; test part `safety` | `src/trash.rs`, `/api/trash/keeping` |
+| PDF files | `web/microfiche.js#openReader` (film, tray, pages, scenes), called by `web/app.js#read`; test part `reader` | `/api/file`; PDF.js from `web/dist/pdf.tar` by `src/web.rs#pdf_part` |
 | Sort, group, filter | `web/app.js#arrange`, `#table` | none |
 | Item menu (right-click, ⋮) | `web/app.js#itemMenu` | below |
 | Download, one item or an archive | `web/app.js#download`, `#archiveChoice` | `/api/file`, `/api/download` |
@@ -103,6 +109,7 @@ Scope: the whole repository, read from the source on 24 December 2026 (version 1
 | Uploads in pieces | `src/web/uploads.rs` | one hidden file per upload, kept for 24 hours |
 | Share links | `src/shares.rs`, `src/web/shares.rs` | `shares.json`; follows moves |
 | Labels | `src/labels.rs` | `labels.json`; follows moves |
+| Updates: look, check, replace, restart | `src/updates.rs` | `SILENTFILES_UPDATES`; keeps `silentfiles.previous` |
 | Words for errors | `src/problem.rs` | |
 
 Path of a change, for example a move: `web/app.js#place` → `web/activity.js#run` → `POST /api/move` → `src/web.rs#rename` →
@@ -120,7 +127,7 @@ Path of a change, for example a move: `web/app.js#place` → `web/activity.js#ru
 
 ## Not covered by tests
 
-- Pushing to GitHub with a real token.
+- Pushing to GitHub with a real token, and an update from the real GitHub.
 - Real phones, and Safari itself. WebKit stands in for it.
 - The Termux build on a real device.
 - Games on the television are a plan only: `docs/decisions/ADR-008-games-on-the-television.md`.

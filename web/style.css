@@ -848,8 +848,8 @@ body > .darkroom { position: fixed; z-index: 60; inset: 0; pointer-events: none;
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / .8), inset 2px 2px 0 rgb(214 232 240 / .3), inset -1px -1px 0 1px rgb(214 232 240 / .1), inset 0 0 18px 2px rgb(0 0 0 / .4); }
 .stage[data-zoomed="true"] .pane-glass { opacity: .3; }
 .fascia { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .625rem 1.25rem; }
-.fascia .readout { grid-template-columns: minmax(0, 1fr); padding: .375rem .875rem .4375rem; }
-.fascia h2 { overflow: hidden; font: 700 1.375rem/1.2 var(--display); text-overflow: ellipsis; white-space: nowrap; }
+:is(.fascia, .reader-side) .readout { grid-template-columns: minmax(0, 1fr); padding: .375rem .875rem .4375rem; }
+:is(.fascia, .reader-side) h2 { overflow: hidden; font: 700 1.375rem/1.2 var(--display); text-overflow: ellipsis; white-space: nowrap; }
 .lines { display: flex; gap: 0 1.25rem; min-width: 0; min-height: 1.25rem; font: 500 .8125rem/1.5 var(--mono); }
 .lines > * { white-space: nowrap; }
 .lines > span { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
@@ -867,10 +867,109 @@ body > .darkroom { position: fixed; z-index: 60; inset: 0; pointer-events: none;
 [data-lamp="on"] .pilot, [data-lamp="waits"] .pilot { background: radial-gradient(circle at 38% 32%, #fff, #ffd98a 40%, #e79b1c); box-shadow: 0 0 0 1.5px #15171a, 0 0 .5rem 1px rgb(255 190 80 / .8); }
 [data-lamp="error"] .pilot { background: radial-gradient(circle at 38% 32%, #ffd8d0, #ff5a3c 45%, #a81e0a); }
 .fascia .keys { display: flex; align-items: center; gap: .5rem; }
-.fascia .key .face { border-color: #000; background: linear-gradient(rgb(255 255 255 / .1), transparent 45%, rgb(0 0 0 / .2)), #2b3037; color: #f5f2e9; box-shadow: inset 0 1px 0 rgb(255 255 255 / .25); }
-.fascia .key:disabled .face { color: #8a9098; box-shadow: none; }
-.fascia .eject .face { padding: 0 .75rem; }
-.fascia :focus-visible { outline-color: var(--on-case); }
+:is(.fascia, .reader-side) .key .face { border-color: #000; background: linear-gradient(rgb(255 255 255 / .1), transparent 45%, rgb(0 0 0 / .2)), #2b3037; color: #f5f2e9; box-shadow: inset 0 1px 0 rgb(255 255 255 / .25); }
+:is(.fascia, .reader-side) .key:disabled .face { color: #8a9098; box-shadow: none; }
+:is(.fascia, .reader-side) .eject .face { padding: 0 .75rem; }
+:is(.fascia, .reader-side) :focus-visible { outline-color: var(--on-case); }
+
+/* The microfiche reader: a tall hood over ground glass, and beside it the tray with the film */
+.reader { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 19.5rem; gap: 1rem; width: min(100%, 100cqh * 1.7); min-height: 0; margin: 0; padding: 1rem; }
+.reader .window { padding: 2.125rem 1.375rem 1.75rem; background: linear-gradient(168deg, rgb(255 255 255 / .16), transparent 26%), repeating-radial-gradient(circle at 30% 20%, rgb(255 255 255 / .018) 0 2px, transparent 2px 5px), linear-gradient(#43544c, #2a3731); }
+/* The hood keeps the light of the room off the glass. It throws its own shade on it. */
+.hood { position: absolute; z-index: 2; inset: .625rem 1.125rem auto; height: 1.625rem; border-radius: 6px 6px 2px 2px; background: linear-gradient(rgb(255 255 255 / .34), transparent 12% 80%, rgb(0 0 0 / .5)), linear-gradient(#4f6359, #2e3d36); box-shadow: 0 0 0 2px #000, 0 12px 14px -4px rgb(0 0 0 / .7); clip-path: polygon(1.5rem -4px, calc(100% - 1.5rem) -4px, calc(100% + 4px) 100%, calc(100% + 4px) 220%, -4px 220%, -4px 100%); pointer-events: none; }
+.ground { position: relative; height: 100%; overflow: hidden; border-radius: 4px; background: #0b0e0d; box-shadow: 0 0 0 2px #000, 0 0 0 5px #17201c, 0 5px 0 1px rgb(255 255 255 / .13); }
+.matte { display: flex; width: 100%; height: 100%; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; scrollbar-color: #6d7a73 transparent; scrollbar-width: thin; }
+.matte:focus-visible { outline: 3px solid #87dde9; outline-offset: -3px; }
+.passing { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.leaf { position: relative; flex: none; margin: auto; overflow: hidden; border: 12px solid transparent; box-sizing: content-box; background: #fff content-box; }
+.leaf canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+[data-negative] .leaf { background-color: #000; }
+[data-negative] .leaf canvas { filter: invert(1); }
+/* The text of the page, unseen above its picture: it can be marked, copied and read aloud. */
+.textLayer { --scale-round-x: 1px; --scale-round-y: 1px; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); position: absolute; inset: 0; overflow: clip; line-height: 1; letter-spacing: normal; text-align: initial; text-size-adjust: none; -webkit-text-size-adjust: none; transform-origin: 0 0; }
+.textLayer :is(span, br) { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0 0; user-select: text; -webkit-user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { font-size: calc(var(--text-scale-factor) * var(--font-height, 0)); transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(var(--min-font-size-inv)); }
+.textLayer .markedContent { display: contents; }
+.textLayer ::selection { background: rgb(0 90 200 / .3); }
+.textLayer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.textLayer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.textLayer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+.reader .shade { z-index: 1; }
+.blank { display: grid; gap: .75rem; width: min(22rem, 100% - 2rem); margin: auto; color: #f5f2e9; }
+.blank p { margin: 0; }
+.reader-side { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: .875rem; min-width: 0; min-height: 0; }
+.reader-side .lines { align-items: center; min-height: 2rem; }
+.reader-side .lines label { display: flex; align-items: center; gap: .5rem; }
+.reader-side .lines input { min-width: 3.25rem; height: 2rem; min-height: 0; padding: 0 .375rem; border: 1px solid #4c6b53; border-radius: 4px; background: #050a07; color: inherit; font: 600 1rem var(--mono); text-align: center; }
+.reader-side .lines .pages { order: 0; flex: none; min-height: 0; margin-left: -.75rem; }
+.reader-side .lines { flex-wrap: nowrap; }
+.reader-side .keys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; }
+.reader-side .keys .key { width: 100%; min-width: 0; }
+.reader-side .keys .key:not(.eject) .face { padding: 0; }
+.reader-side .key[aria-pressed="true"] .face { background: var(--control); color: var(--on-control); }
+.reader-side .eject { grid-column: span 5; }
+/* The tray is a light box. The film lies on it, a pane keeps it flat, and the ring of the lens stands above. */
+.tray { position: relative; overflow: hidden; min-height: 4.75rem; border-radius: 8px; background: #1b201d; box-shadow: inset 0 0 0 2px #000, inset 0 4px 8px 2px #000, 0 2px 0 rgb(255 255 255 / .35); perspective: 40rem; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.tray[data-held] { cursor: grabbing; }
+.tray::before { content: ""; position: absolute; inset: 2px; border-radius: 6px; background: radial-gradient(circle at 50% 50%, #fffbe8, #f1ddaa 34%, #a99a72 78%, #7d7258); opacity: 0; transition: opacity 160ms; }
+[data-lamp="on"] .tray::before { opacity: 1; }
+.tray:focus-visible { outline: 3px solid #87dde9; outline-offset: 2px; }
+.fiche { --w: 3.25rem; position: absolute; top: 0; left: 0; width: max-content; padding: .3125rem .4375rem .4375rem; border-radius: 4px; background: linear-gradient(118deg, rgb(160 190 255 / .2), transparent 30% 62%, rgb(160 190 255 / .1)), rgb(17 24 40 / .84); box-shadow: 0 0 0 1px rgb(150 180 240 / .5), 0 3px 8px rgb(0 0 0 / .6); clip-path: polygon(0 0, calc(100% - 1rem) 0, 100% 1rem, 100% 100%, 0 100%); }
+.film-title { display: flex; justify-content: space-between; gap: 1rem; margin: 0 1.25rem .3125rem 0; padding: 0 .5rem; width: calc(var(--w) * 11); border-radius: 2px; background: linear-gradient(#fdf8e6, #e9e0c4); color: #1c1a14; font: 700 .9375rem/1.5 var(--display); }
+.film-title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.film-title span { flex: none; font: 600 .8125rem/1.8 var(--mono); }
+.frames { display: grid; grid-template-columns: repeat(14, var(--w)); gap: .25rem; }
+.frames i { display: grid; place-items: center; height: calc(var(--w) * 1.35); border-radius: 1px; background: rgb(4 7 14 / .75); }
+.frames [data-used="true"] { background: rgb(60 78 116 / .5); }
+.frames canvas { display: block; max-width: 100%; max-height: 100%; background: #000; }
+.ring { --r: 5.875rem; position: absolute; top: 50%; left: 50%; width: var(--r); height: var(--r); margin: calc(var(--r) / -2); border-radius: 50%; box-shadow: 0 0 0 1px #000, 0 0 0 .3125rem #c3c8cc, 0 0 0 .375rem #55595e, 0 0 0 .4375rem #000, 0 5px 9px .4375rem rgb(0 0 0 / .55), 0 0 0 100vmax rgb(6 9 8 / .3), inset 0 3px 6px rgb(0 0 0 / .4); pointer-events: none; }
+.ring::before { content: ""; position: absolute; inset: -.3125rem; border-radius: 50%; background: conic-gradient(from 40deg, rgb(255 255 255 / .8), transparent 18% 42%, rgb(0 0 0 / .45) 55%, transparent 74%, rgb(255 255 255 / .8)); mask: radial-gradient(closest-side, #0000 calc(100% - .34rem), #000 calc(100% - .3rem)); }
+.lid { position: absolute; inset: 2px; border-radius: 6px; background: linear-gradient(120deg, rgb(255 255 255 / .3), rgb(255 255 255 / .06) 18%, transparent 18.4% 26%, rgb(255 255 255 / .09) 26.4% 31%, transparent 31.4%); box-shadow: inset 0 0 0 1px rgb(220 240 235 / .35), inset 0 -3px 0 rgb(200 230 220 / .3); transform-origin: 50% 0; pointer-events: none; }
+[data-scene] .tray:not([data-loaded]) .fiche { visibility: hidden; }
+/* The film on its way: the same sheet from further off */
+.darkroom > .fiche { z-index: 2; width: min(11.5rem, 42vw); height: auto; aspect-ratio: 1.41; padding: .5rem; box-shadow: 0 0 0 1px rgb(150 180 240 / .6), 0 14px 22px -4px rgb(0 0 0 / .6); }
+.loose .film-title { width: auto; margin: 0 1.25rem .375rem 0; padding: 0 .375rem; font-size: .6875rem; }
+.loose .frames { display: block; height: 80%; background: repeating-linear-gradient(90deg, #0000 0 calc(100% / 14 - 2px), #111828 calc(100% / 14 - 2px) calc(100% / 14)), repeating-linear-gradient(#0000 0 calc(100% / 7 - 2px), #111828 calc(100% / 7 - 2px) calc(100% / 7)), #5a6f9b; }
+.vh { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Without pages, locked or damaged, there is nothing to count. */
+.reader .lines:has(.pages:empty) { display: none; }
+.reader-side .readout { min-height: 2.875rem; align-content: center; }
+/* The keys lie over the glass, so the page ends above them. */
+.darkroom[data-full] .matte { padding-bottom: 4.25rem; }
+.darkroom[data-full] .reader { position: static; }
+.darkroom[data-full] .ground { position: fixed; z-index: 1; inset: 0; height: auto; border-radius: 0; background: #0b0e0d; box-shadow: none; }
+.darkroom[data-full] :is(.hood, .tray) { display: none; }
+.darkroom[data-full] .reader-side { position: fixed; z-index: 2; left: 0; right: 0; bottom: 0; grid-template: auto / minmax(0, 1fr) auto; align-items: center; padding: .625rem 1rem max(.75rem, env(safe-area-inset-bottom)); background: rgb(12 13 15 / .9); --on-case: #87dde9; }
+.darkroom[data-full] .reader-side .keys { grid-template-columns: repeat(11, 2.875rem); }
+.darkroom[data-full] .reader-side .eject { grid-column: auto; }
+.darkroom[data-full] .reader-side .eject span span { display: none; }
+.darkroom[data-full] .reader-side .eject .face { padding: 0; }
+.darkroom[data-resting] .reader-side:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .reader-side { transition: opacity 220ms; } }
+@container view (max-width: 52rem) {
+  .darkroom:not([data-full]) .reader { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: .625rem; width: 100%; padding: .75rem .625rem; }
+  .reader .window { padding: 1.75rem .875rem 1.5rem; }
+  .hood { inset: .5rem .75rem auto; height: 1.3125rem; }
+  .fiche { --w: 2.25rem; }
+  .ring { --r: 3.9375rem; }
+  .darkroom:not([data-full]) .reader-side { grid-template-rows: auto 4.875rem auto; gap: .5rem; }
+  .reader-side .readout { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: .1875rem .75rem; }
+  .reader-side h2 { font-size: 1.125rem; }
+  .reader-side .lines { column-gap: 1rem; }
+  .darkroom:not([data-full]) .reader-side .keys { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .375rem; }
+  .darkroom:not([data-full]) .reader-side .eject { grid-column: span 2; }
+  .darkroom[data-full] .reader-side { grid-template: auto auto / minmax(0, 1fr); gap: .5rem; padding-inline: .5rem; }
+  .darkroom[data-full] .reader-side .keys { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .375rem; }
+  .darkroom[data-full] .matte { padding-bottom: 9.75rem; }
+  .darkroom[data-full] .reader-side .eject { grid-column: span 2; }
+  .darkroom[data-full] .reader-side .eject span span { display: inline; }
+}
+@container view (max-height: 31rem) and (min-width: 34rem) {
+  .darkroom:not([data-full]) .reader { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 14.5rem; gap: .5rem; width: 100%; padding: .5rem; }
+  .darkroom:not([data-full]) .reader-side { grid-template-rows: auto minmax(4rem, 1fr) auto; }
+  .darkroom:not([data-full]) .reader-side .keys { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
+  .darkroom:not([data-full]) .reader-side .eject { grid-column: span 2; }
+}
 
 /* A slide: two halves of cream plastic with the film between them. The window takes the shape of its picture. */
 .slide { --s: 1; position: relative; aspect-ratio: 1; container-type: inline-size; border-radius: 4.5%; background: linear-gradient(155deg, #fffdf4, #efe8d4 45%, #d9d0b8); box-shadow: 0 0 0 1px rgb(60 50 30 / .55), inset 0 0 0 1px rgb(255 255 255 / .7), inset 0 -3px 0 rgb(120 105 70 / .35); }
@@ -1171,7 +1270,7 @@ dialog code { overflow-wrap: anywhere; }
   position: relative; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); height: 100%; overflow: hidden; border-radius: 6px; background: var(--bg); color: var(--text); box-shadow: 0 0 0 2px #000, 0 0 0 5px #15171a, 0 5px 0 1px rgb(255 255 255 / .13);
 }
 .vdu > .pane-glass { z-index: 2; background: linear-gradient(112deg, rgb(255 255 255 / .05), rgb(255 255 255 / .02) 16%, transparent 16.2%); box-shadow: inset 0 0 0 1px rgb(0 0 0 / .8), inset 2px 2px 0 rgb(214 232 240 / .2), inset -1px -1px 0 1px rgb(214 232 240 / .07), inset 0 0 14px 1px rgb(0 0 0 / .45); }
-.shade { position: absolute; z-index: 3; inset: 0; background: #07090a; opacity: 0; pointer-events: none; }
+.pc .shade { position: absolute; z-index: 3; inset: 0; background: #07090a; opacity: 0; pointer-events: none; }
 .menubar, .pc .row, .docs { display: flex; align-items: center; min-width: 0; border-bottom: 1px solid var(--line); }
 .menubar { gap: .125rem; padding: 0 .375rem; }
 .menubar > i { flex: 1; }

@@ -52,14 +52,16 @@ another device, put it [behind a reverse proxy with HTTPS](docs/install.md#open-
 |---|---|
 | **Files** | Upload files and whole folders, which goes on after a broken connection. Download, copy, move, rename, duplicate, trash with undo. List, compact and two icon views, sorting, grouping and filters. Tabs, colors, flags and tags. |
 | **Search** | All files or one folder: names, and the text inside files. A result opens at its line. |
-| **Share links** | A file or folder for someone without an account, until the date you choose. |
+| **Links for others** | A file or folder for someone without an account, or a folder that they can put files into. Each link has an end date and, if you want one, a password. |
 | **Archives** | Makes ZIP, 7Z, RAR and TAR (GZ, BZ2, XZ, ZST, LZ4) and opens them. Folders download as any of ten kinds. |
-| **Code** | A computing terminal with an editor in ten themes, for code, writing, Markdown, settings files, tables and logs. Several files stay open. HTML files open with a live preview and a console beside them. |
+| **Code** | A computing terminal with an editor in ten themes, for code, writing, Markdown, settings files, tables and logs. Several files stay open. Unsaved text survives a crash, and earlier versions can be brought back. HTML files open with a live preview and a console beside them. |
 | **Git** | Changes, differences, commits, branches, pull, push and clone, with a GitHub account if you connect one. |
 | **Split screen** | Up to four panes that you drag, resize and drop files between. |
-| **Pictures, music, video** | A slide viewer with zoom and full screen, a cassette player that goes on while you browse, and a video player. |
+| **Pictures, PDF, music, video** | A slide viewer, a microfiche reader for PDF files, a cassette player that goes on while you browse, and a video player. |
+| **Permissions** | For files, folders with everything in them, and archives. One key looks for wrong permissions and owners, and repairs what it can. |
 | **Other servers** | SFTP, FTP and FTPS servers appear as folders. Copy between them and here. |
 | **Security** | Two-step sign-in, passkeys, signed-in devices, a log of every sign-in and every change. |
+| **Updates** | Looked for when you ask, checked, and installed from the About page. |
 
 <table>
   <tr>
@@ -104,7 +106,7 @@ Every button also has to answer within 500 ms, on a phone and on a desktop scree
 
 ## Not included
 
-SilentFiles has one owner. It has no user accounts, no public share links and no sync client, and it does not edit office
+SilentFiles has one owner. It has no accounts for other people and no sync client, and it does not edit office
 documents.
 
 ## License

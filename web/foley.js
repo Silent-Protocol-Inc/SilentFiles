@@ -476,6 +476,39 @@ const SOUNDS = {
     },
   },
   viewerOut: { length: 0.42, peak: 0.13, takes: 2, make: (t) => (t.strike(0, "case", 0.2, { size: 0.9, hard: 0.5 }), t.rub(0.01, 0.38, { from: 230, to: 540, level: 0.3, grip: 34, peak: 0.6, width: 0.8 })) },
+  ficheOut: { length: 0.36, peak: 0.16, takes: 2, make: (t) => (t.rub(0, 0.11, { from: 900, to: 1500, level: 0.16, grip: 160, peak: 0.35, width: 2.2 }), t.strike(0.12, "shell", 0.22, { size: 0.7, hard: 0.6 }), t.rub(0.17, 0.17, { from: 1300, to: 850, level: 0.09, grip: 90, peak: 0.4, width: 2 })) }, // A thin sheet leaves its paper sleeve and flexes once.
+  readerIn: {
+    length: 0.66, peak: 0.27, takes: 2,
+    make(t) {
+      t.rub(0, 0.42, { from: 170, to: 380, level: 0.24, grip: 22, peak: 0.6, width: 0.8 });
+      t.strike(0.44, "case", 0.6, { size: 0.9, hard: 0.7 }); // Cast iron on four feet
+      t.strike(0.452, "steel", 0.3, { size: 2, hard: 0.6 });
+      t.strike(0.54, "case", 0.2, { size: 0.8, hard: 0.5 });
+    },
+  },
+  ficheIn: {
+    length: 0.34, peak: 0.26, takes: 3,
+    make(t) {
+      t.rub(0, 0.12, { from: 2100, to: 1400, level: 0.14, grip: 200, peak: 0.5 }); // Film on glass
+      t.strike(0.155, "shell", 0.35, { size: 0.42, hard: 1.4 }); // The pane comes down
+      t.strike(0.158, "steel", 0.2, { size: 0.8, hard: 0.8 });
+      t.strike(0.19, "magnet", 0.4, { size: 0.8 });
+    },
+  },
+  ficheNext: { length: 0.36, peak: 0.17, takes: 4, make: (t) => tray(t, 1) },
+  fichePrevious: { length: 0.36, peak: 0.17, takes: 4, make: (t) => tray(t, 1.14) },
+  ficheChange: {
+    length: 0.5, peak: 0.24, takes: 3,
+    make(t) {
+      t.strike(0, "magnet", 0.35, { size: 0.7 });
+      t.rub(0.02, 0.17, { from: 1300, to: 2250, level: 0.17, grip: 210, peak: 0.5 });
+      t.rub(0.21, 0.16, { from: 2150, to: 1350, level: 0.17, grip: 210, peak: 0.5 });
+      t.strike(0.4, "shell", 0.3, { size: 0.42, hard: 1.4 });
+      t.strike(0.412, "magnet", 0.4, { size: 0.8 });
+    },
+  },
+  ficheBack: { length: 0.36, peak: 0.16, takes: 2, make: (t) => (t.strike(0, "magnet", 0.3, { size: 0.7 }), t.rub(0.02, 0.13, { from: 1350, to: 2150, level: 0.15, grip: 220, peak: 0.4 }), t.rub(0.2, 0.14, { from: 1900, to: 1200, level: 0.1, grip: 260, peak: 0.6 })) },
+  readerOut: { length: 0.46, peak: 0.14, takes: 2, make: (t) => (t.strike(0, "case", 0.26, { size: 1.2, hard: 0.5 }), t.rub(0.02, 0.4, { from: 360, to: 150, level: 0.26, grip: 22, peak: 0.5, width: 0.8 })) },
   vhsOut: { length: 0.27, peak: 0.24, takes: 2, make: (t) => (t.strike(0, "cartridge", 0.3, { hard: 0.7 }), t.rub(0.005, 0.19, { from: 420, to: 1050, level: 0.36, grip: 48, peak: 0.55, width: 0.8 }), t.strike(0.185, "cartridge", 0.4, { size: 0.9, hard: 0.7 })) },
   vhsBack: {
     length: 0.42, peak: 0.28, takes: 2,
@@ -713,6 +746,14 @@ function clunk(t, at, weight) {
   t.strike(at + 0.013, "steel", 0.17 * weight, { size: 1.5, hard: 0.8 });
 }
 
+/** The tray of the microfiche reader: steel balls in two rails, and a catch at every frame. */
+function tray(t, pitch) {
+  t.strike(0, "steel", 0.14, { size: 1.5 / pitch, hard: 0.6 });
+  t.rub(0.004, 0.28, { from: 620 * pitch, to: 480 * pitch, level: 0.2, grip: 64, peak: 0.35, width: 0.9 });
+  t.strike(0.29, "relay", 0.3, { size: 1.5 / pitch });
+  t.strike(0.294, "case", 0.32, { size: 0.7, hard: 0.6 });
+}
+
 /** The carriage of the slide viewer: the lever, one slide out, the next one in, and the catch. `size` is the side it runs to. */
 function carriage(t, size) {
   t.strike(0, "cap", 0.6, { size: 1.3 * size });
@@ -750,7 +791,7 @@ function reel({ speed, second, teeth, level, rough = 1, tone = 1, hiss = 0, flap
 /** Sounds that step back equally far under music. sound.js knows how far. */
 const FAMILIES = {
   controls: "over key confirm back on off tick detent turn pick open menu shut grab panel tune awake letter wipe",
-  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread slideOut viewerIn slideIn lampOn lampOff slideNext slidePrevious slideEject viewerOut diskOut archiveAway archiveBack pcIn diskIn screenOn diskRead diskWrite diskSaved diskFailed diskEject pcOut pcKey setAway setDown lookup scan found missing",
+  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread slideOut viewerIn slideIn lampOn lampOff slideNext slidePrevious slideEject viewerOut ficheOut readerIn ficheIn ficheNext fichePrevious ficheChange ficheBack readerOut diskOut archiveAway archiveBack pcIn diskIn screenOn diskRead diskWrite diskSaved diskFailed diskEject pcOut pcKey setAway setDown lookup scan found missing",
   transport: "walkey pause resume stop wind rewind change mute unmute spot",
   accessory: "charmIn charmSwing charm",
   work: "glide seat copyStart copyRun copyEnd moveStart moveRun moveEnd uploadStart uploadRun uploadEnd downloadStart downloadRun downloadEnd compressStart compressRun compressEnd extractStart extractRun extractEnd cancel",
@@ -767,6 +808,7 @@ const OBJECTS = {
   recorder: "vhsOut vhsBack vhsIn vhsEject thread change",
   rack: "pull push slot take rackSeat",
   slides: "slideOut viewerIn slideIn lampOn lampOff slideNext slidePrevious slideEject viewerOut",
+  fiche: "ficheOut readerIn ficheIn ficheNext fichePrevious ficheChange ficheBack readerOut",
   pc: "diskOut archiveAway archiveBack pcIn diskIn screenOn diskRead diskWrite diskSaved diskFailed diskEject pcOut pcKey",
   search: "lookup awake letter wipe scan found missing",
 };
