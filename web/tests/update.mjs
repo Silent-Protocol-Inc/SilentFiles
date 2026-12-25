@@ -75,9 +75,17 @@ try {
     assert.equal(createHash("sha256").update(await readFile(program)).digest("hex"), before, "a changed download was installed");
     if (size === "desktop") {
       honest = true;
+      // The worst moment: the restart cuts off the request that asks how it goes.
+      await page.route("**/api/activity?id=*", async (route) => {
+        await new Promise((later) => setTimeout(later, 6000));
+        await route.abort().catch(() => {});
+      });
       const { pid } = server;
       await install();
-      await page.locator(".rating").getByText(next, { exact: true }).waitFor({ timeout: 25_000 });
+      await page.locator(".rating").getByText(next, { exact: true }).waitFor({ timeout: 25_000 }).catch(async (problem) => {
+        const answer = await fetch(`${server.url}/`).then((one) => one.status, (cause) => String(cause.cause ?? cause));
+        throw new Error(`The page says "${await page.locator(".news").innerText()}", SilentFiles answers ${answer}. ${problem.message}`);
+      });
       await shot("updated");
       assert.equal(server.pid, pid);
       assert.equal(execFileSync(program, ["--version"], { encoding: "utf8" }).trim(), `silentfiles ${next}`);

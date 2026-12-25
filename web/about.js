@@ -19,12 +19,13 @@ const CREDITS = [
   ["IBM Plex Mono", "SIL OFL 1.1", "https://github.com/IBM/plex"],
 ];
 
+const running = () => call("GET", "/api/about").then((answer) => answer.json()).catch(() => undefined);
+
 /** The new program needs a moment to start. Then the page has to be the new one too. */
 async function untilRunning(version) {
   for (let i = 0; i < 60; i++) {
     await new Promise((done) => setTimeout(done, 500));
-    const now = await call("GET", "/api/about").then((answer) => answer.json()).catch(() => undefined);
-    if (now?.version === version) return location.reload();
+    if ((await running())?.version === version) return location.reload();
   }
   throw new Error("SilentFiles is installed, but did not come back. Restart it on its computer.");
 }
@@ -55,7 +56,11 @@ export async function aboutSheet() {
       }).then(async (yes) => {
         if (!yes) return;
         try {
-          await follow("/api/update", {});
+          await follow("/api/update", {}).catch(async (problem) => {
+            // The restart can cut off the very request that asks how it goes.
+            const now = await running();
+            if (now && now.version !== found.version) throw problem;
+          });
           toast("Installed. SilentFiles restarts.");
           await untilRunning(found.version);
         } catch (problem) {
