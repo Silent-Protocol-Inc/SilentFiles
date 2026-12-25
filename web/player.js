@@ -340,10 +340,13 @@ function createPlayer() {
   document.addEventListener("visibilitychange", hidden);
   function close() {
     document.removeEventListener("visibilitychange", hidden);
+    // After the last song the player leaves empty, and its display says what it said.
+    const empty = walkman.isLeaving();
+    walkman.bay.toggleAttribute("data-empty", empty);
     walkman.end();
     walkman.run(false);
     keychain.takeDown();
-    controls.stop();
+    empty ? setTimeout(controls.stop, 260) : controls.stop();
     gone(node, { transform: ["none", "translateY(calc(100% + 3rem))"] }, 240);
     player = undefined;
   }

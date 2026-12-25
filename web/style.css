@@ -383,6 +383,7 @@ label { font-weight: 600; }
 .door-pane span { position: absolute; bottom: -1.25rem; left: .375rem; color: #c9cdd2; font: 700 .875rem/1 var(--display); letter-spacing: .04em; }
 /* The grip to open it */
 .door-pane::after { content: ""; position: absolute; right: .25rem; bottom: -1.125rem; width: 3.5rem; height: .75rem; border-radius: 3px; background: repeating-linear-gradient(90deg, #4a5058 0 3px, #0b0c0e 3px 6px); }
+.bay[data-empty] .cassette { visibility: hidden; }
 .cassette { position: relative; width: var(--tape); margin: auto; aspect-ratio: 400 / 254; color: #101114; font-size: calc(var(--tape) / 17.5); }
 /* Its shadow while it is in the air. Only the opacity of it ever changes. */
 .cassette::after { content: ""; position: absolute; z-index: -1; inset: 4%; box-shadow: 0 1.5rem 1.75rem rgb(0 0 0 / .6); opacity: 0; }

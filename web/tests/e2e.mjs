@@ -462,7 +462,13 @@ async function walk(name, part) {
           });
           return document.elementsFromPoint(left + width / 2, top + height / 2).some((node) => node.closest(`[data-path="${path}"]`));
         }, `${folder}/Second side.wav`);
+        const empty = page.evaluate(async () => {
+          const player = document.querySelector(".player");
+          await new Promise((done) => new MutationObserver((_, watch) => player.inert && (watch.disconnect(), done())).observe(player, { attributes: true }));
+          return [getComputedStyle(player.querySelector(".cassette")).visibility, player.querySelector("output").textContent];
+        });
         for (let i = 1; i <= 6; i++) await shot(`eject-${i}`);
+        assert.deepEqual(await empty, ["hidden", "1:00 / 1:00"], "the player leaves empty");
         // It lands on something that shows the file: its row, or its tape in the rack.
         if (name === "desktop") assert.ok(await landing, "the cassette lands on its file");
       }
