@@ -353,8 +353,38 @@ impl russh::client::Handler for Doorman {
     }
 }
 
+/// A connection over SSH that did not come about. `ConnectionReset` when the server hung up.
+fn no_ssh(server: &Server, e: russh::Error) -> io::Error {
+    use russh::Error as Ssh;
+    let hung_up = match &e {
+        Ssh::IO(e) => {
+            matches!(e.kind(), ErrorKind::ConnectionReset | ErrorKind::BrokenPipe | ErrorKind::UnexpectedEof)
+        }
+        Ssh::Disconnect | Ssh::HUP | Ssh::SendError | Ssh::RecvError => true,
+        _ => false,
+    };
+    if hung_up { problem(ErrorKind::ConnectionReset, format!("{e}")) } else { unreachable(server, e) }
+}
+
 impl Sftp {
+    /// OpenSSH hangs up on some at random while ten others are signing in, and password guessers do that all day. So being
+    /// hung up on is tried again, and nothing else is.
     async fn connect(server: &Server, runtime: &Handle) -> io::Result<Self> {
+        for pause in [250, 1000] {
+            match Self::connect_once(server, runtime).await {
+                Err(e) if e.kind() == ErrorKind::ConnectionReset => {
+                    tokio::time::sleep(Duration::from_millis(pause)).await;
+                }
+                done => return done,
+            }
+        }
+        Self::connect_once(server, runtime).await.map_err(|e| match e.kind() {
+            ErrorKind::ConnectionReset => unreachable(server, format!("the server hung up three times ({e}).")),
+            _ => e,
+        })
+    }
+
+    async fn connect_once(server: &Server, runtime: &Handle) -> io::Result<Self> {
         let mut config = russh::client::Config::default();
         config.keepalive_interval = Some(Duration::from_secs(20));
         config.nodelay = true;
@@ -365,7 +395,7 @@ impl Sftp {
         let mut connection =
             timeout(PATIENCE, opening).await.map_err(slow)?.map_err(|e| match (&e, seen.lock().unwrap().take()) {
                 (russh::Error::UnknownKey, Some(fingerprint)) => stranger(fingerprint, server.trusted.as_ref()),
-                _ => unreachable(server, e),
+                _ => no_ssh(server, e),
             })?;
         timeout(PATIENCE * 2, Self::sign_in(&mut connection, server)).await.map_err(slow)??;
         let opening = async {
@@ -373,7 +403,7 @@ impl Sftp {
             channel.request_subsystem(true, "sftp").await?;
             Ok::<_, russh::Error>(channel)
         };
-        let channel = timeout(PATIENCE, opening).await.map_err(slow)?.map_err(|e| unreachable(server, e))?;
+        let channel = timeout(PATIENCE, opening).await.map_err(slow)?.map_err(|e| no_ssh(server, e))?;
         let session = SftpSession::new(channel.into_stream()).await.map_err(|e| {
             unreachable(server, format!("signed in, but the server offers no file transfer over SSH ({e})."))
         })?;
@@ -383,7 +413,7 @@ impl Sftp {
 
     async fn sign_in(connection: &mut russh::client::Handle<Doorman>, server: &Server) -> io::Result<()> {
         use russh::client::KeyboardInteractiveAuthResponse as Answer;
-        let failed = |e: russh::Error| unreachable(server, e);
+        let failed = |e: russh::Error| no_ssh(server, e);
         if !server.key.is_empty() {
             let phrase = Some(server.password.as_str()).filter(|phrase| !phrase.is_empty());
             let key = decode_secret_key(&server.key, phrase).map_err(|e| {
@@ -840,5 +870,37 @@ impl Link for Ftp {
 
     fn is_alive(&mut self) -> bool {
         self.stream.noop().is_ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn a_server_that_hangs_up_is_asked_three_times() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = Server {
+            name: "Busy".into(),
+            kind: Kind::Sftp,
+            host: "127.0.0.1".into(),
+            port: listener.local_addr().unwrap().port(),
+            user: "tester".into(),
+            folder: String::new(),
+            password: "secret".into(),
+            key: String::new(),
+            trusted: None,
+        };
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let door = std::thread::spawn(move || (0..3).filter(|_| listener.accept().is_ok()).count());
+        let e = server.connect(runtime.handle()).err().unwrap();
+        assert_eq!(e.kind(), ErrorKind::NotConnected);
+        assert!(e.to_string().contains("hung up three times"), "{e}");
+        assert_eq!(door.join().unwrap(), 3);
+        // Nobody listens there any more, and that is said at once.
+        let begun = Instant::now();
+        assert_eq!(server.connect(runtime.handle()).err().unwrap().kind(), ErrorKind::NotConnected);
+        assert!(begun.elapsed() < Duration::from_millis(200));
     }
 }
