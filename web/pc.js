@@ -296,12 +296,13 @@ const format = () => prose.replaceChildren(kit.formatted(kit.textOf(active.state
 
 function drawViews() {
   const { mode, view, path } = active;
+  const asked = active;
   const choices = (MODES[mode].views ?? []).filter(([name]) => name !== "beside" || !tight);
   const buttons = choices.map(([name, label]) => plain(label, () => setView(name), { "aria-pressed": String(name === view), "data-sound": "detent" }));
   if (/\.x?html?$/i.test(path)) buttons.push(plain("Preview", preview, { hidden: Boolean(live) }));
   if (mode === "log" && active.state) {
     buttons.push(
-      h("input", { type: "search", "aria-label": "Show only lines with", placeholder: "Only lines with", autocomplete: "off", autocapitalize: "off", spellcheck: "false", value: active.filter ?? "", oninput: (event) => soon("filter", 120, () => filterLines(event.target.value)) }),
+      h("input", { type: "search", "aria-label": "Show only lines with", placeholder: "Only lines with", autocomplete: "off", autocapitalize: "off", spellcheck: "false", value: active.filter ?? "", oninput: (event) => soon("filter", 120, () => asked === active && filterLines(event.target.value)) }),
       plain(active.locked ? "Allow changes" : "Only read", () => setLocked(!active.locked), { "data-sound": "detent" }),
     );
   }

@@ -2694,8 +2694,20 @@ async function walk(name, part) {
       await press("Allow changes", pc);
       await says("Ready");
 
+      // A filter typed just before another file is opened stays with its own file.
+      if (!(await pc.locator(".tree").isVisible())) await press("List of files");
+      await pc.locator(".tree").getByRole("link", { name: "a.js", exact: true }).evaluate((other) => {
+        const box = document.querySelector(".pc input[type=search]");
+        box.value = "error";
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+        other.click();
+      });
+      await stands("a.js");
+      await page.waitForTimeout(250);
+      await editor.getByText("// mine!").waitFor({ timeout: 2000 });
+      assert.equal(await pc.getByText(/lines? found/).count(), 0);
+
       // Larger, and only the text: the same editor with the same place in it.
-      await turn("a.js");
       await editor.click();
       await page.keyboard.press("ControlOrMeta+End");
       const width = () => page.locator(".vdu").evaluate((node) => node.offsetWidth);
