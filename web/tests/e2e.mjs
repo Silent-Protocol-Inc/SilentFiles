@@ -646,9 +646,9 @@ async function walk(name, part) {
       };
       /** The whole picture is on the glass, in its own shape. */
       const whole = async (shape) => {
-        await page.waitForFunction(() => document.querySelectorAll(".plate").length === 1);
+        await page.waitForFunction(() => document.querySelectorAll(".plate").length === 1 && document.querySelector(".stage").getAnimations({ subtree: true }).every((one) => one.playState !== "running"));
         const [inner, outer] = [await dialog.locator(".plate img").boundingBox(), await dialog.locator(".stage").boundingBox()];
-        assert.ok(inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1, "the picture is cut off");
+        assert.ok(inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1, `the picture is cut off: ${JSON.stringify([inner, outer])}, ${new Error().stack.split("\n")[2].trim()}`);
         assert.ok(Math.abs(inner.width / inner.height / shape - 1) < 0.02, `the picture is ${Math.round(inner.width)} by ${Math.round(inner.height)} and not ${shape.toFixed(2)}, ${await page.locator(".darkroom").evaluate((room) => room.outerHTML.slice(0, 160))}, ${new Error().stack.split("\n")[2].trim().slice(-12)}`);
       };
 

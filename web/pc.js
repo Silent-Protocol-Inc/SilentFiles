@@ -572,6 +572,7 @@ const saveCopy = (doc, body) =>
       listings.clear();
       doc.clean = doc.state.doc;
       docs = docs.filter((one) => one !== doc);
+      await dropDraft(doc.path); // The text has a file of its own now.
       if (active === doc) active = undefined;
       hooks.go(copy);
     },
