@@ -1,6 +1,6 @@
 <p align="center"><img src="web/mark.svg" width="72" alt=""></p>
 <h1 align="center">SilentFiles</h1>
-<p align="center">Your files, in a browser, on your own computer.<br>One program, one owner, one folder. No database and no account with anyone.</p>
+<p align="center">Your files, in a browser, on your own computer.<br>One program of 31 MB, one owner, one folder. No database and no account with anyone.</p>
 
 <p align="center">
   <a href="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml"><img src="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
