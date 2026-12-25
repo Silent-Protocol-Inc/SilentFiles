@@ -56,9 +56,9 @@ function chapters() {
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
   };
-  // Called once the page is in place.
+  // Called before the page is in place when it slides in, once it is, and when it has gone.
   new ResizeObserver((_, observer) => {
-    if (!nav.isConnected) return observer.disconnect();
+    if (!nav.isConnected) return sheet && observer.disconnect();
     if (sheet) return look();
     sheet = nav.closest(".sheet");
     for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) sheet.addEventListener(type, () => (aimed = false), { passive: true, capture: true });

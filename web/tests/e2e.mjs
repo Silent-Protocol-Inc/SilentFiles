@@ -1768,7 +1768,8 @@ async function walk(name, part) {
       } else assert.ok((await heard(() => on("All sounds").click())).count > 0, "back with a sample");
     },
     async chapters() {
-      await page.goto("/settings");
+      // From the menu: the page slides in, unlike one opened by its address, which the reload below covers.
+      await page.getByRole("link", { name: "Settings", exact: true }).first().click();
       const keys = page.getByRole("navigation", { name: "Settings" });
       await keys.waitFor();
       await page.evaluate(() => (document.querySelector(".settings").dataset.same = "yes"));
