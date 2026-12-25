@@ -28,7 +28,9 @@ async function walk(name, part) {
     // The preview may ask for an item in the moment it is deleted or renamed.
     const gone = /status of 404/.test(message.text()) && /\/api\/(list|file)\?path=.+\.(sh|png|log|zip|txt)$/.test(message.location().url);
     const expected = gone || /status of (400|401|409|415)/.test(message.text());
-    if (message.type() === "error" && !expected) problems.push(`${message.text()} ${message.location().url}`);
+    // WebKit's words for the editor that was still on its way, for later, when the page was left. The next page asks again.
+    const left = /WebKit encountered an internal error/.test(message.text()) && message.location().url.endsWith("/editor.js");
+    if (message.type() === "error" && !expected && !left) problems.push(`${message.text()} ${message.location().url}`);
   });
   const folder = `Trip photos & notes ${name}`;
   const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
