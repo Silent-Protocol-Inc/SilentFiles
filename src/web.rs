@@ -1645,7 +1645,9 @@ mod tests {
     #[tokio::test]
     async fn deleting_for_good_skips_the_trash_and_never_follows_links() {
         let browser = Browser::new().await;
-        for path in ["docs", "up", "leak.txt"] {
+        // The links of these tests are only made on Unix.
+        let items: &[&str] = if cfg!(unix) { &["docs", "up", "leak.txt"] } else { &["docs"] };
+        for path in items {
             assert_eq!(browser.send("DELETE", &format!("/api/item?path={path}"), &[], "").await.status, 204, "{path}");
             assert!(browser.path(path).symlink_metadata().is_err(), "{path} is still there");
         }

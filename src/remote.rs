@@ -358,7 +358,14 @@ fn no_ssh(server: &Server, e: russh::Error) -> io::Error {
     use russh::Error as Ssh;
     let hung_up = match &e {
         Ssh::IO(e) => {
-            matches!(e.kind(), ErrorKind::ConnectionReset | ErrorKind::BrokenPipe | ErrorKind::UnexpectedEof)
+            matches!(
+                e.kind(),
+                // Windows says "aborted" where others say "reset".
+                ErrorKind::ConnectionReset
+                    | ErrorKind::ConnectionAborted
+                    | ErrorKind::BrokenPipe
+                    | ErrorKind::UnexpectedEof
+            )
         }
         Ssh::Disconnect | Ssh::HUP | Ssh::SendError | Ssh::RecvError => true,
         _ => false,
@@ -901,6 +908,7 @@ mod tests {
         // Nobody listens there any more, and that is said at once.
         let begun = Instant::now();
         assert_eq!(server.connect(runtime.handle()).err().unwrap().kind(), ErrorKind::NotConnected);
-        assert!(begun.elapsed() < Duration::from_millis(200));
+        // Windows itself knocks for two seconds. Trying three times would take more than seven there.
+        assert!(begun.elapsed() < Duration::from_millis(if cfg!(windows) { 4000 } else { 200 }));
     }
 }

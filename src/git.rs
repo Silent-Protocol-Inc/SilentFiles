@@ -131,17 +131,32 @@ impl Action {
     }
 }
 
+/// Where a path really leads, in a form that git understands.
+fn real(path: &Path) -> io::Result<PathBuf> {
+    let real = path.canonicalize()?;
+    let Some(short) = real.to_str().and_then(without_prefix) else { return Ok(real) };
+    let short = PathBuf::from(short);
+    // Windows drops dots and spaces at the end of the short form, which could name another folder.
+    if short.canonicalize()? == real { Ok(short) } else { Err(refuse("Git can't work with the name of this folder.")) }
+}
+
+/// Windows gives real paths as `\\?\C:\folder` and `\\?\UNC\server\share`, and git can't read files there.
+fn without_prefix(path: &str) -> Option<String> {
+    let path = path.strip_prefix(r"\\?\")?;
+    Some(path.strip_prefix(r"UNC\").map_or_else(|| path.into(), |share| format!(r"\\{share}")))
+}
+
 impl Git {
     pub fn new(root: &Path, data: &Path) -> io::Result<Self> {
         let no_hooks = data.join("no-hooks");
         fs::create_dir_all(&no_hooks)?;
-        Ok(Self { root: root.canonicalize()?, no_hooks, ways: "https:http:ssh" })
+        Ok(Self { root: real(root)?, no_hooks, ways: "https:http:ssh" })
     }
 
     /// The real place of a folder, if it lies inside the served one.
     fn folder(&self, path: &str) -> io::Result<PathBuf> {
-        let folder = self.root.join(path.trim_matches('/')).canonicalize()?;
-        let own = self.no_hooks.parent().and_then(|data| data.canonicalize().ok());
+        let folder = real(&self.root.join(path.trim_matches('/')))?;
+        let own = self.no_hooks.parent().map(real).transpose()?;
         let secret = own.is_some_and(|data| folder.starts_with(data));
         if secret || !folder.starts_with(&self.root) || !folder.is_dir() {
             return Err(refuse("This is not a folder in SilentFiles."));
@@ -296,7 +311,7 @@ impl Repository<'_> {
                 let text = fs::read_to_string(&settings)?;
                 settings = inner.join(text.trim_end().strip_prefix("gitdir: ").unwrap_or_default());
             }
-            let settings = settings.canonicalize()?;
+            let settings = real(&settings)?;
             if depth > 8 || !settings.starts_with(&self.folder) {
                 return Err(refuse(format!(
                     "The submodule “{path}” keeps its settings somewhere else, so SilentFiles leaves this repository alone."
@@ -622,6 +637,13 @@ mod tests {
         let mut git = Git::new(&tmp.path().join("root"), &tmp.path().join("data")).unwrap();
         git.ways = "file"; // The other server of these tests is a folder.
         Setup { tmp, git }
+    }
+
+    #[test]
+    fn windows_paths_lose_the_form_that_git_cannot_read() {
+        assert_eq!(without_prefix(r"\\?\C:\Users\me").unwrap(), r"C:\Users\me");
+        assert_eq!(without_prefix(r"\\?\UNC\nas\films").unwrap(), r"\\nas\films");
+        assert_eq!(without_prefix("/home/me"), None);
     }
 
     impl Setup {
