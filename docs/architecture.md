@@ -59,8 +59,8 @@ the parts one by one. Only the worker of PDF.js may run WebAssembly, by a policy
 
 Files are served as `/assets/<version>/<name>`, so a new version has new addresses.
 
-Movement uses only transforms and `opacity`. CSS filters are not used: Safari's engine stopped for more than a second when one was
-repainted.
+Movement uses only transforms and `opacity`. CSS filters are not used on anything that moves or changes: Safari's engine
+stopped for more than a second when one was repainted. The one exception is a still page of a PDF, shown as light text on dark.
 
 ## Tests
 
