@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="A self-hosted file manager">
+<meta name="theme-color" content="#101114">
+<title>SilentFiles</title>
+<link rel="icon" href="/assets/{version}/mark.svg">
+<link rel="apple-touch-icon" href="/assets/{version}/icon-apple.png">
+<link rel="manifest" href="/assets/{version}/app.webmanifest" crossorigin="use-credentials">
+<meta name="apple-mobile-web-app-title" content="SilentFiles">
+<script src="/assets/{version}/theme.js"></script>
+<link rel="stylesheet" href="/assets/{version}/style.css">
+<link rel="preload" href="/assets/{version}/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<script type="module" src="/assets/{version}/app.js"></script>
+</head>
+<body>
+<div id="app" data-version="{release}"></div>
+<div id="uploads"></div>
+<div id="toast" role="status"></div>
+<noscript>SilentFiles needs JavaScript. Turn it on, then reload this page.</noscript>
+</body>
+</html>
