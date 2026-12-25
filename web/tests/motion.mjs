@@ -106,6 +106,18 @@ async function pass() {
         await link("shop").waitFor();
         await switched();
       },
+      "opening the search": async () => {
+        const [first, ...rest] = await page.evaluate(async () => {
+          const top = () => document.querySelector(".sheet .rows").getBoundingClientRect().top;
+          const tops = [top()];
+          document.querySelector("[role=searchbox], input[type=search]").focus();
+          for (const end = performance.now() + 400; performance.now() < end; ) await new Promise(requestAnimationFrame), tops.push(top());
+          return tops;
+        });
+        const way = rest.at(-1) - first;
+        const widest = Math.max(...rest.map((top, i) => Math.abs(top - (rest[i - 1] ?? first))));
+        assert.ok(way > 20 && widest < way / 2, `the list glides down: ${way} px, at most ${widest} px in one picture`);
+      },
       "searching": async () => {
         await page.getByRole("searchbox").pressSequentially("aa", { delay: 90 });
         await page.locator(".finder[data-state=found]").waitFor();
@@ -196,9 +208,10 @@ async function pass() {
       assert.ok(blocked < 80 || own + copied > 50, "the trace misses what the page noticed");
       const slow = props.filter((prop) => !FREE.test(prop.split(" ").at(-1)) && !KNOWN.some((known) => known.test(prop)));
       const worst = Math.max(...frames.slice(1));
-      const problems = [own > limitOf(step) && `blocked for ${Math.round(own)} ms`, copied > COPIED && `waited ${Math.round(copied)} ms for the television`, // Changing the television moves the files on purpose, and a view transition carries them there. The way through the
+      const problems = [own > limitOf(step) && `blocked for ${Math.round(own)} ms`, copied > COPIED && `waited ${Math.round(copied)} ms for the television`, // Changing the television moves the files on purpose, and a view transition carries them there. Opening the
+        // search moves them too, which its step follows picture by picture. The way through the
         // glass ends in another layout with the picture in the same place, which the part `slides` of e2e.mjs measures.
-        jump > JUMP && !/television$|^through the glass|^back to the viewer/.test(step) && `jumped by ${jump.toFixed(3)} (${from})`, slow.length && `paints ${slow.join(", ")}`].filter(Boolean);
+        jump > JUMP && !/television$|^opening the search|^through the glass|^back to the viewer/.test(step) && `jumped by ${jump.toFixed(3)} (${from})`, slow.length && `paints ${slow.join(", ")}`].filter(Boolean);
       if (problems.length) failed.add(`${name} ${step}`);
       console.log(`${name.padEnd(8)}${step.padEnd(20)}${String(frames.length).padStart(4)} frames, slowest ${String(Math.round(worst)).padStart(3)} ms  ${problems.join("; ") || "ok"}`);
     }

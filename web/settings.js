@@ -49,7 +49,7 @@ function chapters() {
     if (!section) return;
     aimed = true;
     mark(id);
-    const top = sheet.scrollTop + section.getBoundingClientRect().top - sheet.getBoundingClientRect().top - nav.offsetHeight;
+    const top = sheet.scrollTop + section.getBoundingClientRect().top - sheet.getBoundingClientRect().top - nav.offsetHeight - parseFloat(getComputedStyle(nav).top);
     sheet.scrollTo({ top, behavior: glide ? "smooth" : "auto" });
     // The keyboard goes on from here.
     const heading = section.querySelector("h2");
@@ -388,7 +388,6 @@ export function settingsSheet({ version, signOut }) {
       choices("remove", "When deleting", [["ask", "Ask me"], ["trash", "Move to trash without asking"]]),
       trashChoice(),
       checkUp(),
-      h("div", { class: "actions" }, h("a", { class: "key", href: "/servers", "data-page": "servers" }, face("Other servers")), h("a", { class: "key", href: "/shares", "data-page": "shares" }, face("Shared links")), h("a", { class: "key", href: "/shortcuts", "data-page": "shortcuts" }, face("Keyboard shortcuts"))),
     ),
     h(
       "section",
@@ -415,7 +414,6 @@ export function settingsSheet({ version, signOut }) {
         h("dt", {}, "Address"),
         h("dd", {}, "Set by ", h("code", {}, "SILENTFILES_ADDR"), " when the server starts"),
       ),
-      h("div", { class: "actions" }, h("a", { class: "key", href: "/about", "data-page": "about" }, face("About and updates")), h("a", { class: "key", href: "/roadmap", "data-page": "roadmap" }, face("Roadmap"))),
     ),
   );
 }

@@ -1,5 +1,5 @@
 // Menus, dialogs and messages.
-import { SINK, face, gone, h, iconButton, isCalm, key, plain } from "./dom.js";
+import { SINK, face, gone, h, icon, iconButton, isCalm, key, plain } from "./dom.js";
 import { play } from "./sound.js";
 
 const toastArea = document.getElementById("toast");
@@ -32,10 +32,13 @@ export function popUp(anchor, name, ...content) {
     return pop;
   }
   pop.classList.add("at-point");
-  whenReleased(() => {
-    pop.showPopover();
+  pop.fit = () => {
     pop.style.left = `${Math.max(8, Math.min(anchor.x, innerWidth - pop.offsetWidth - 8))}px`;
     pop.style.top = `${Math.max(8, Math.min(anchor.y, innerHeight - pop.offsetHeight - 8))}px`;
+  };
+  whenReleased(() => {
+    pop.showPopover();
+    pop.fit();
     focus();
   });
   return pop;
@@ -69,8 +72,19 @@ export function route() {
   return node;
 }
 
-export function openMenu(anchor, items) {
-  const menu = popUp(anchor, "menu", items.filter(Boolean).map(([label, run, keys]) => plain([h("span", {}, label), keys && h("kbd", {}, keys)], () => (menu.hidePopover(), run()))));
+/** Each item is [label, run, keys]. `rest` is what is needed less often: it takes the place of the others when More is pressed. */
+export function openMenu(anchor, items, rest = []) {
+  const button = ([label, run, keys]) => plain([h("span", {}, label), keys && h("kbd", {}, keys)], () => (menu.hidePopover(), run()));
+  const others = rest.filter(Boolean).map(button);
+  const further = plain([h("span", {}, "More"), icon("more")], () => {
+    menu.replaceChildren(...others);
+    menu.fit?.();
+    others[0].focus();
+    play("menu");
+    if (isCalm()) return;
+    others.forEach((one, i) => one.animate({ opacity: [0, 1], transform: ["translateX(.75rem)", "none"] }, { duration: 140, delay: i * 14, easing: "cubic-bezier(.2, .8, .2, 1)", fill: "backwards" }));
+  }, { class: "further", "aria-expanded": "false" });
+  const menu = popUp(anchor, "menu", items.filter(Boolean).map(button), others.length > 1 ? further : others);
   menu.addEventListener("keydown", (event) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
     if (!step) return;
@@ -81,46 +95,46 @@ export function openMenu(anchor, items) {
 }
 
 /**
- * Opens a dialog. `before` comes above the field and `content` below it; `only` leaves out Cancel. `other` is a second, more serious choice: [label, run]. It stays open and explains why when `run` fails. Resolves to whether it was
+ * Opens a dialog. `before` comes above the field and `content` below it; `only` leaves out Cancel. `ready` gets a function that says whether the answer can be given now. `other` is a second, more serious choice: [label, run]. It stays open and explains why when `run` fails. Resolves to whether it was
  * confirmed.
  */
-export function ask({ title, text, before, field, content, action, danger, run, other, only }) {
+export function ask({ title, text, before, field, content, action, danger, run, other, only, ready }) {
   return new Promise((resolve) => {
     let confirmed = false;
     const input = field && h("input", { type: field.type ?? "text", value: field.value ?? "", inputmode: field.mode, list: field.list, placeholder: field.placeholder, required: true, autocomplete: field.autocomplete ?? "off", spellcheck: "false" });
     const error = h("p", { class: "error", role: "alert" });
     const confirm = h("button", { class: `key ${danger ? "danger" : "primary"}` }, face(action));
-    const second = other && h("button", { class: "key danger" }, face(other[0]));
+    // No submit button: Enter would press the first one of a form, and this one can't be undone.
+    const second = other && key(other[0], () => answer(second), { class: "danger" });
+    async function answer(pressed) {
+      pressed.setAttribute("aria-busy", "true");
+      error.textContent = "";
+      try {
+        await (pressed === second ? other[1] : run)?.(field?.type === "password" ? input.value : input?.value.trim());
+        confirmed = true;
+        dialog.close();
+      } catch (problem) {
+        error.textContent = problem.message;
+        play("error");
+        input?.focus();
+      } finally {
+        pressed.removeAttribute("aria-busy");
+      }
+    }
     const form = h(
       "form",
-      {
-        async onsubmit(event) {
-          event.preventDefault();
-          const pressed = event.submitter ?? confirm;
-          pressed.setAttribute("aria-busy", "true");
-          error.textContent = "";
-          try {
-            await (pressed === second ? other[1] : run)?.(field?.type === "password" ? input.value : input?.value.trim());
-            confirmed = true;
-            dialog.close();
-          } catch (problem) {
-            error.textContent = problem.message;
-            play("error");
-            input?.focus();
-          } finally {
-            pressed.removeAttribute("aria-busy");
-          }
-        },
-      },
+      { onsubmit: (event) => (event.preventDefault(), answer(confirm)) },
       h("h2", { id: "ask" }, title),
       text && h("p", {}, text),
       before,
       input && h("label", {}, field.label, input),
       content,
       error,
-      h("div", { class: "buttons" }, !only && key("Cancel", () => dialog.close()), second, confirm),
+      // What can't be undone stands apart from the way out and from the safe choice.
+      h("div", { class: `buttons ${other ? "apart" : ""}` }, second, !only && key("Cancel", () => dialog.close()), confirm),
     );
     const dialog = h("dialog", { "aria-labelledby": "ask", onclose: () => (play("shut"), gone(dialog, undefined, 180), resolve(confirmed)) }, form);
+    ready?.((can) => (confirm.disabled = !can));
     document.body.append(dialog);
     dialog.showModal();
     play("menu");

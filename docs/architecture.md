@@ -21,7 +21,7 @@ src/web.rs ── routes, sign-in check, headers
         │     │     └── archive.rs
         │     └── remote.rs   SFTP, FTP, FTPS
         ├── git.rs       runs the git program
-        ├── versions.rs, trash.rs   earlier texts, and when the trash goes
+        ├── versions.rs, trash.rs   earlier texts; where trash came from and when it goes
         ├── stills.rs    small copies of pictures, in the data folder
         ├── updates.rs   finds, checks and installs a new version
         └── labels.rs, shares.rs, visitor.rs, github.rs, problem.rs
@@ -41,6 +41,9 @@ another one by now.
 
 **An upload in pieces is one hidden file.** `uploads.rs` knows how much has arrived and takes a piece only at that place, so a repeated
 or lost piece can't damage the file. It gets its name when it is complete.
+
+**An unknown address is a page only for people.** A browser gets the page with status 404, and the page says what is missing. Programs
+and everything below `/api/` get an empty 404.
 
 **Every private route is behind one layer.** `web/tests/attack.mjs` reads the routes from the source and tries each of them
 without a session.

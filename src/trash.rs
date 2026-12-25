@@ -1,4 +1,4 @@
-//! Since when each item is in the trash, and after how many days it goes for good. Off until the owner chooses a time.
+//! Since when each item is in the trash, where it came from, and after how many days it goes for good. Off until the owner chooses a time.
 
 use std::{
     collections::BTreeMap,
@@ -23,6 +23,9 @@ struct State {
     days: u64,
     /// By name in the trash, in seconds since 1970.
     since: BTreeMap<String, u64>,
+    /// By name in the trash, the path it had before.
+    #[serde(default)]
+    from: BTreeMap<String, String>,
 }
 
 pub struct Keeping {
@@ -67,11 +70,17 @@ impl Keeping {
         self.update(|state| state.days = days)
     }
 
-    /// An item was put there now, perhaps under the name of one that is gone.
-    pub fn arrived(&self, name: &str) -> io::Result<()> {
+    /// The item at `from` was put there now, perhaps under the name of one that is gone.
+    pub fn arrived(&self, name: &str, from: &str) -> io::Result<()> {
         self.update(|state| {
             state.since.insert(name.into(), now());
+            state.from.insert(name.into(), from.into());
         })
+    }
+
+    /// Where things in the trash came from, as far as it is known.
+    pub fn origins(&self) -> BTreeMap<String, String> {
+        self.lock().from.clone()
     }
 
     /// Of the `names` in the trash, those whose time is over. The time of an unknown one begins now, so that switching
@@ -80,6 +89,7 @@ impl Keeping {
         let time = now();
         self.update(|state| {
             state.since.retain(|name, _| names.contains(name));
+            state.from.retain(|name, _| names.contains(name));
             for name in names {
                 state.since.entry(name.clone()).or_insert(time);
             }
@@ -110,9 +120,10 @@ mod tests {
         let again = Keeping::open(tmp.path()).unwrap();
         assert_eq!((again.days(), again.due(&names).unwrap()), (7, vec!["old".to_owned()]));
         // Another item takes the name of one that waited long.
-        again.arrived("old").unwrap();
+        again.arrived("old", "docs/old").unwrap();
+        assert_eq!(again.origins()["old"], "docs/old");
         assert!(again.due(&names).unwrap().is_empty());
         assert!(again.due(&[]).unwrap().is_empty());
-        assert!(again.lock().since.is_empty());
+        assert!(again.lock().since.is_empty() && again.origins().is_empty());
     }
 }

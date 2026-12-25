@@ -50,7 +50,7 @@ another device, put it [behind a reverse proxy with HTTPS](docs/install.md#open-
 
 | | |
 |---|---|
-| **Files** | Upload files and whole folders, which goes on after a broken connection. Download, copy, move, rename, duplicate, trash with undo. List, compact and two icon views with photo previews, folder sizes, sorting, grouping and filters. Tabs, colors, flags and tags. |
+| **Files** | Upload files and whole folders, which goes on after a broken connection. Download, copy, move, rename, duplicate, and a trash that puts things back where they were. List, compact and two icon views with photo previews, folder sizes, sorting, grouping and filters. Tabs, colors, flags and tags. |
 | **Search** | All files or one folder: names, and the text inside files. Filters for type, size and time. A result opens at its line. |
 | **Links for others** | A file or folder for someone without an account, or a folder that they can put files into. Each link has an end date and, if you want one, a password. |
 | **Archives** | Makes ZIP, 7Z, RAR and TAR (GZ, BZ2, XZ, ZST, LZ4) and opens them. Folders download as any of ten kinds. |

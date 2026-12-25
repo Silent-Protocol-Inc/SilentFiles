@@ -14,7 +14,7 @@ const state = join(server.outside, "session.json");
 await writeFile(state, JSON.stringify({ cookies: [session], origins: [] }));
 const config = join(server.outside, "press.json");
 // Paths as arguments press only those pages, so that several runs can share the work.
-const all = ["/", "/browse/Documents", "/browse/Documents/note%201.md", "/browse/.trash", "/browse/missing", "/settings", "/activity", "/shortcuts", "/access", "/servers", "/shares", "/git", "/roadmap", "/about"];
+const all = ["/", "/browse/Documents", "/browse/Documents/note%201.md", "/browse/.trash", "/browse/missing", "/settings", "/more", "/activity", "/shortcuts", "/access", "/servers", "/shares", "/git", "/roadmap", "/about"];
 const pages = process.argv.length > 2 ? process.argv.slice(2) : all;
 const runs = [...(pages.includes("/") ? [{ pages: ["/"] }] : []), { pages, storageState: state }];
 await writeFile(config, JSON.stringify({ baseUrl: server.url, runs, report: join(server.outside, "report.json"), skipText: "sign out|^upload$" }));

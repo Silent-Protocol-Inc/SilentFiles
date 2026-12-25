@@ -18,7 +18,9 @@ The first version.
   text on dark, full screen, text that can be copied, and files with a password.
 - **Unsaved text** survives a crash, and the **earlier versions** of a text can be brought back.
 - **Details and permissions** of files, folders and archives, and a key that finds and repairs wrong ones.
-- **Trash** that empties itself after a time you choose.
+- **Trash** that remembers where things were and puts them back, and empties itself after a time you choose.
+- **Easy to find the way**: every page says where its back key leads, the keys on a phone have names, and pages needed less often
+  are behind More. Menus start with what is needed most.
 - **About page** with the version, a search for updates and a key that installs them.
 - **Archives**: extract ZIP, 7Z, RAR and TAR; make ten kinds; download folders as any of them.
 - **Computing terminal** for files with text. The file becomes a floppy disk, the archive rolls aside, and the terminal takes

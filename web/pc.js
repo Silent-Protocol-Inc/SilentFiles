@@ -138,7 +138,7 @@ onSettings(() => {
 
 /** The text of a file, or null when it is none. */
 export async function read(path) {
-  import("./editor.js"); // Both are needed, so neither waits for the other.
+  import("./editor.js").catch(() => {}); // Both are needed, so neither waits for the other.
   const response = await call("GET", fileUrl(path));
   try {
     const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(await response.arrayBuffer());

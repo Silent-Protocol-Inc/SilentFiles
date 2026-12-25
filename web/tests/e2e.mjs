@@ -44,11 +44,35 @@ async function walk(name, part) {
   };
   const menu = async (item, action) => {
     await clear();
-    const choice = page.locator(".menu").getByRole("button", { name: action }).first();
     await press(`Actions for ${item}`);
     // The list may be drawn again between pressing and releasing, and then the press has no target.
-    await choice.waitFor({ timeout: 1500 }).catch(() => press(`Actions for ${item}`));
+    const opened = page.locator(".menu button").first();
+    await opened.waitFor({ timeout: 1500 }).catch(() => press(`Actions for ${item}`));
+    await opened.waitFor();
+    await pick(action);
+  };
+  /** Presses an entry of the open menu, also one that is behind More. */
+  const pick = async (action) => {
+    const open = page.locator(".menu").last();
+    const choice = open.getByRole("button", { name: action, exact: action === "Open" }).first();
+    await open.locator("button").first().waitFor();
+    if (!(await choice.count())) await open.locator(".further").click();
     await choice.click();
+  };
+  /** Presses a key for what is selected. Phones keep some of them behind More. */
+  const act = async (label) => {
+    const key = page.locator(".chosen").getByRole("button", { name: label, exact: true });
+    if (await key.isVisible()) return key.click();
+    await press("More actions", page.locator(".chosen"));
+    await pick(label);
+  };
+  /** Goes to a page as its owner would: phones have a page for them, wide screens keys above the settings. */
+  const visitPage = async (title) => {
+    const small = name === "phone" || name === "small";
+    const key = page.locator(".deck").getByRole("link", { name: small ? "More" : "Settings", exact: true });
+    // Pressing the key of the open page would lead back.
+    if (!(await key.getAttribute("aria-current")) || !(await page.locator(".places-more, .elsewhere").count())) await key.click();
+    await page.locator(".places-more, .elsewhere").getByRole("link", { name: title, exact: true }).click();
   };
   const trash = async (item) => {
     await menu(item, "Delete");
@@ -690,6 +714,10 @@ async function walk(name, part) {
       for (const theme of ["Daylight", "Rental night", "Night bus", "Amber"]) {
         await page.getByRole("radio", { name: theme }).check();
         await fits(`theme-${theme}`);
+        if (name === "phone" || name === "small") {
+          const [ink, ground] = await page.evaluate(() => [".tabs .add", ".drawer"].map((one, i) => getComputedStyle(document.querySelector(one))[i ? "backgroundColor" : "color"].match(/\d+/g).slice(0, 3).reduce((sum, part, at) => sum + (part / 255) ** 2.2 * [0.2126, 0.7152, 0.0722][at], 0)));
+          assert.ok((Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05) >= 4.5, `the plus beside the tabs can be seen in ${theme}`);
+        }
       }
       await page.getByRole("radio", { name: "Dracula" }).check();
       await page.getByRole("switch", { name: "Wrap long lines" }).check();
@@ -726,7 +754,10 @@ async function walk(name, part) {
       const settled = () => page.waitForFunction(() => document.querySelector(".darkroom") && !document.querySelector(".darkroom[data-scene]"));
       const lit = (label) => page.waitForFunction((label) => document.querySelector(".darkroom[data-lamp=on] h2")?.textContent === label && Number(getComputedStyle(document.querySelector(".shade")).opacity) === 0, label);
       const gone = async () => {
-        await dialog.waitFor({ state: "detached" });
+        await dialog.waitFor({ state: "detached" }).catch(async (error) => {
+          const state = await page.evaluate(() => JSON.stringify([{ ...document.querySelector(".darkroom")?.dataset }, document.querySelector(".darkroom h2")?.textContent, Boolean(document.fullscreenElement), document.activeElement?.className]));
+          throw new Error(`The viewer stays: ${state} ${error.message}`);
+        });
         await page.locator(".darkroom").waitFor({ state: "detached" });
         assert.equal(await page.locator("[data-out], .slide").count(), 0, "nothing of the scene stays behind");
       };
@@ -930,6 +961,14 @@ async function walk(name, part) {
         await page.keyboard.press("Escape");
         await gone();
       }
+      // On a phone it waits a moment for the shape of the picture. Escape counts then too.
+      const slow = /\/api\/file\?path=.*wide\.png/;
+      await page.route(slow, async (route) => (await new Promise((done) => setTimeout(done, 700)), route.continue().catch(() => {})));
+      await link("a wide.png").click();
+      await dialog.waitFor();
+      await page.keyboard.press("Escape");
+      await gone();
+      await page.unroute(slow);
       // A press ends the scene.
       await link("d small.png").click();
       await page.keyboard.press("0");
@@ -957,7 +996,7 @@ async function walk(name, part) {
       await page.locator(".chosen").getByText("2 selected").waitFor();
       assert.equal(await page.locator(".tally .picked").textContent(), "2 selected", "The machine does not count the selection");
       await fits("selecting");
-      await press("Copy", page.locator(".chosen"));
+      await act("Copy");
       await press("Copy here", dialog);
       await link("photo (3).png").waitFor();
       await link("backup (3).sh").waitFor();
@@ -966,7 +1005,7 @@ async function walk(name, part) {
       await clear();
       await row("backup (3).sh").click({ button: "right" });
       await fits("menu");
-      await press("Compress…", page.locator(".menu"));
+      await pick("Compress…");
       await dialog.getByLabel("Name").fill("packed");
       await press("Compress", dialog);
       await link("packed.zip").waitFor();
@@ -993,7 +1032,8 @@ async function walk(name, part) {
         return file.suggestedFilename();
       };
       assert.equal(await saved(() => menu("backup.sh", "Download")), "backup.sh");
-      await press("Download this folder");
+      if (await page.getByRole("button", { name: "Download this folder", exact: true }).isVisible()) await press("Download this folder");
+      else await press("Actions for this folder"), await pick("Download this folder");
       await dialog.getByRole("combobox", { name: "Archive" }).selectOption("7Z, very small");
       await dialog.getByRole("switch", { name: "Include subfolders" }).uncheck();
       await fits("download");
@@ -1033,7 +1073,7 @@ async function walk(name, part) {
       }
       assert.equal(await pulled("backup.sh"), 0);
       await fits("selected");
-      await press("Move", page.locator(".chosen"));
+      await act("Move");
       await press("Files", dialog);
       await dialog.getByRole("button", { name: folder }).waitFor();
       await press("Move here", dialog);
@@ -1052,12 +1092,12 @@ async function walk(name, part) {
       await page.getByRole("searchbox").fill("");
       await press("Select");
       await press("Select everything");
-      await press("Delete", page.locator(".chosen"));
+      await act("Delete");
       await fits("delete");
       await press("Move to trash", dialog);
       await page.getByText("Nothing here yet").waitFor();
       await page.getByRole("link", { name: "Trash" }).click();
-      await link("old.log").waitFor();
+      await page.locator(".rows").getByRole("link", { name: /^old\.log/ }).waitFor();
       await fits("trash");
       await press("Empty trash");
       await press("Delete for good", dialog);
@@ -1427,7 +1467,7 @@ async function walk(name, part) {
 
       // The owner sees that it was opened, and ends it
       await page.goto("/settings");
-      await page.getByRole("link", { name: "Shared links" }).click();
+      await visitPage("Shared links");
       await page.getByText("Opened once").waitFor();
       await fits("shares");
       await press("End link");
@@ -1606,7 +1646,7 @@ async function walk(name, part) {
 
       // One file, from the right-click menu
       await link("alone.txt").click({ button: "right" });
-      await page.locator(".menu").getByRole("button", { name: "Details and permissions…" }).click();
+      await pick("Details and permissions…");
       const number = dialog.getByRole("status", { name: "Permissions as a number" });
       assert.equal(await number.innerText(), "644");
       await dialog.getByRole("switch", { name: "Group: change" }).check();
@@ -1635,7 +1675,7 @@ async function walk(name, part) {
       await page.goto("/browse/kit");
       await link("run.sh").waitFor();
       await page.getByRole("heading", { name: "kit", exact: true }).click({ button: "right" });
-      await page.locator(".menu").getByRole("button", { name: "Details and permissions…" }).click();
+      await pick("Details and permissions…");
       await dialog.getByRole("heading", { name: "kit" }).waitFor();
       await control("Cancel");
 
@@ -1852,8 +1892,7 @@ async function walk(name, part) {
       assert.deepEqual(plan.icons, [true, true, true]);
       assert.doesNotMatch(await (await page.request.get("/s/nothing")).text(), /manifest/);
 
-      await page.getByRole("link", { name: "Settings", exact: true }).first().click();
-      await page.getByRole("link", { name: "About and updates" }).click();
+      await visitPage("About and updates");
       await page.getByRole("heading", { name: "On this device" }).waitFor();
       // The browser makes its offer; the key passes it on once.
       await page.evaluate(() => {
@@ -1867,7 +1906,7 @@ async function walk(name, part) {
       await fits("about");
 
       // The roadmap says what the file in the repository says.
-      await page.getByRole("link", { name: "Roadmap", exact: true }).click();
+      await visitPage("Roadmap");
       await page.getByRole("heading", { name: "Roadmap", exact: true }).waitFor();
       const file = await page.evaluate(async () => (await fetch(new URL("roadmap.md", document.querySelector("script[type=module]").src))).text());
       const rows = file.split("\n").filter((line) => line.startsWith("| ") && !line.startsWith("| Feature")).map((line) => line.split("|")[1].trim());
@@ -1895,6 +1934,7 @@ async function walk(name, part) {
         }, names).catch(async () => assert.deepEqual(await page.locator(".hits tr[data-path]").evaluateAll((rows) => rows.map((row) => row.dataset.path)), names));
       };
       const only = async (title, choice) => {
+        await page.getByRole("searchbox").focus(); // The search opens when it is used
         await page.getByRole("button", { name: /^Filter the search/ }).click();
         await page.locator(".panel").getByRole("combobox", { name: title, exact: true }).selectOption({ label: choice });
         await page.keyboard.press("Escape");
@@ -1991,6 +2031,7 @@ async function walk(name, part) {
       await page.getByRole("button", { name: "Size", exact: true }).click();
       assert.deepEqual((await order()).filter((name) => /Light|Middle|Heavy/.test(name)), ["Light", "Middle", "Heavy"]);
       await fits("sizes");
+      await page.getByRole("searchbox").focus();
       const apart = await page.evaluate(() => {
         const [scope, narrow] = [".finder .scope", ".finder .narrow"].map((name) => document.querySelector(name).getBoundingClientRect());
         return [...document.querySelectorAll(".finder .scope span")].every((span) => span.getBoundingClientRect().right <= narrow.left + 0.5) && scope.right <= narrow.left + 0.5;
@@ -2053,6 +2094,125 @@ async function walk(name, part) {
       await fits("stills");
     },
 
+    async ways() {
+      const small = name === "phone" || name === "small";
+      await mkdir(`${server.folder}/Desk/Old papers`, { recursive: true });
+      for (const file of ["bill.txt", "plan.txt", "letter.txt"]) await writeFile(`${server.folder}/Desk/${file}`, `${file}\n`);
+
+      // At rest the search is one line; it opens when it is used and closes at the next press elsewhere.
+      await page.goto("/browse/Desk");
+      await link("bill.txt").waitFor();
+      const height = () => page.locator(".finder").evaluate((node) => node.offsetHeight);
+      const slim = await height();
+      await fits("ways-folder");
+      await page.getByRole("searchbox").focus();
+      assert.ok((await height()) > slim, "the search did not open");
+      await fits("ways-search");
+      await page.locator(".sheet h1").click();
+      await page.waitForFunction((slim) => document.querySelector(".finder").offsetHeight === slim, slim);
+
+      // The menu starts with what is needed most. The rest is behind More.
+      await press("Actions for bill.txt");
+      const entries = page.locator(".menu button");
+      assert.ok((await entries.count()) <= 8, `${await entries.count()} entries`);
+      await fits("ways-menu");
+      await page.locator(".menu .further").click();
+      await page.locator(".menu").getByRole("button", { name: "Duplicate" }).waitFor();
+      assert.ok(await page.evaluate(() => document.activeElement.closest(".menu")), "the keyboard lost its place");
+      await fits("ways-menu-more");
+      await page.keyboard.press("Escape");
+
+      // Moving to where it already is can't be asked for. Moving elsewhere can be undone.
+      await menu("bill.txt", "Move to…");
+      const here = dialog.getByRole("button", { name: "Move here" });
+      await dialog.getByText("It is in this folder now.").waitFor();
+      assert.ok(await here.isDisabled());
+      await fits("ways-move");
+      await dialog.getByRole("button", { name: "Old papers" }).click();
+      await here.click();
+      await link("bill.txt").waitFor({ state: "detached" });
+      await press("Undo", page.locator("#toast"));
+      await link("bill.txt").waitFor();
+      assert.equal(await readFile(`${server.folder}/Desk/bill.txt`, "utf8"), "bill.txt\n");
+
+      // Deleting for good is no neighbour of the way out, and Enter takes the safe choice.
+      await menu("bill.txt", "Delete");
+      const [safe, out, final] = await Promise.all(["Move to trash", "Cancel", "Delete for good"].map((label) => dialog.getByRole("button", { name: label }).boundingBox()));
+      if (small) assert.ok(safe.y < out.y && out.y + out.height + 8 < final.y, "the safe choice is not on top");
+      else assert.ok(final.x + final.width + 24 < out.x && out.x < safe.x, "what is final stands beside Cancel");
+      await fits("ways-delete");
+      await page.keyboard.press("Enter");
+      await link("bill.txt").waitFor({ state: "detached" });
+      await trash("plan.txt");
+      await rm(`${server.folder}/Desk`, { recursive: true });
+
+      // The trash says where things were and puts them back, with the folder if that is gone.
+      await page.goto("/browse/.trash");
+      await page.getByText("From Desk").first().waitFor();
+      await fits("ways-trash");
+      await press("Select");
+      await press("Select everything");
+      await fits("ways-chosen");
+      if (small) {
+        const [bar, deck] = [await page.locator(".chosen").boundingBox(), await page.locator(".station").boundingBox()];
+        assert.ok(bar.height <= deck.height + 24, `the keys of the selection are ${bar.height} high, the machine ${deck.height}`);
+      }
+      await press("Done");
+      assert.equal(await page.locator(".chosen").isVisible(), false);
+      await menu("bill.txt", "Restore");
+      await page.getByText("bill.txt is back in Desk.").waitFor();
+      assert.equal(await readFile(`${server.folder}/Desk/bill.txt`, "utf8"), "bill.txt\n");
+      await link("bill.txt").waitFor({ state: "detached" });
+
+      // What is hidden is not counted either.
+      await page.goto("/");
+      await page.locator(".rows tr[data-path]").first().waitFor();
+      const shown = await page.locator(".rows tr[data-path]").count();
+      await page.waitForFunction((shown) => document.querySelector(".readout").textContent.includes(`${shown} item`), shown);
+
+      // Every page has a way back that stays in sight, and the key of the open page leads back too.
+      const back = page.locator(".wayback a");
+      const heading = (title) => page.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
+      await page.goto("/browse/Desk");
+      await link("bill.txt").waitFor();
+      const settings = page.locator(".deck").getByRole("link", { name: "Settings", exact: true });
+      await settings.click();
+      await heading("Settings");
+      assert.equal(await settings.getAttribute("aria-current"), "page");
+      await fits("ways-settings");
+      await page.evaluate(() => (document.querySelector(".sheet").scrollTop = 3000));
+      await fits("ways-settings-down");
+      assert.equal((await back.innerText()).trim(), "Back to Desk");
+      await back.click();
+      await link("bill.txt").waitFor();
+      assert.equal(await settings.getAttribute("aria-current"), null);
+      await settings.click();
+      await heading("Settings");
+      await settings.click();
+      await link("bill.txt").waitFor();
+      for (const title of ["Shared links", "Access log"]) {
+        await visitPage(title);
+        await heading(title);
+        await back.click();
+        await link("bill.txt").waitFor();
+      }
+      if (small) {
+        await page.getByRole("link", { name: "More", exact: true }).click();
+        await heading("More");
+        await fits("ways-more");
+        const names = await page.locator(".deck .key:visible .under").evaluateAll((all) => all.map((one) => [one.textContent, one.scrollWidth <= one.parentNode.clientWidth]));
+        assert.deepEqual(names, ["Files", "Trash", "Activity", "Settings", "More"].map((one) => [one, true]));
+        await page.goBack();
+        await link("bill.txt").waitFor();
+      }
+
+      // An address that does not exist says so and offers a way on.
+      await page.goto("/nothing-here");
+      await page.getByRole("link", { name: "Go to Files" }).waitFor();
+      await fits("ways-nowhere");
+      await page.getByRole("link", { name: "Go to Files" }).click();
+      await link("Desk").waitFor();
+    },
     async chapters() {
       // From the menu: the page slides in, unlike one opened by its address, which the reload below covers.
       await page.getByRole("link", { name: "Settings", exact: true }).first().click();
@@ -2079,11 +2239,18 @@ async function walk(name, part) {
       }
       assert.equal(await page.locator(".settings").getAttribute("data-same"), "yes", "the page was drawn again");
       // The keys follow whoever scrolls.
-      await page.evaluate(() => {
-        const sheet = document.querySelector(".sheet");
-        sheet.dispatchEvent(new Event("wheel"));
-        sheet.scrollTop = sheet.scrollHeight;
-      });
+      if (name === "desktop") {
+        await page.locator(".sheet h1").hover();
+        await page.mouse.wheel(0, 20000);
+      } else {
+        // Touch has no wheel here. The glide must be over, because it would win over a script.
+        await page.evaluate(async () => {
+          const sheet = document.querySelector(".sheet");
+          for (let last, still = 0; still < 6; last = sheet.scrollTop) await new Promise(requestAnimationFrame), (still = sheet.scrollTop === last ? still + 1 : 0);
+          sheet.dispatchEvent(new Event("wheel"));
+          sheet.scrollTop = sheet.scrollHeight;
+        });
+      }
       await pressed("Server");
       // The address leads back to the same section.
       await keys.getByRole("link", { name: "Files", exact: true }).click();
@@ -2240,6 +2407,10 @@ async function walk(name, part) {
           const box = (query) => document.querySelector(query).getBoundingClientRect();
           const edge = box(".case").right + 1;
           const out = [...document.querySelectorAll(".case *")].filter((node) => node.getBoundingClientRect().right > edge).map((node) => node.className);
+          const [glass, name] = [box(".case .glass"), box(".deck .brand span")];
+          if (Math.abs(glass.width / glass.height - 4 / 3) > 0.02) out.push(`a tube of ${glass.width} by ${glass.height}`);
+          if (box(".case .glass canvas").bottom > glass.bottom - 4) out.push("the picture over the edge of the tube");
+          if (name.height && name.right > glass.left && name.left < glass.right && name.top < glass.bottom && name.bottom > glass.top) out.push("the name below the tube");
           return { out, storage: box(".space").height > 20 && box(".space").bottom <= innerHeight + 1 };
         });
       const steady = () => page.waitForFunction(() => !document.documentElement.hasAttribute("data-swap"));
@@ -2349,14 +2520,13 @@ async function walk(name, part) {
       await fits("sign-in-code");
       await page.getByLabel("Code from your app").fill(recovery[0]);
       await press("Continue");
-      await page.getByRole("link", { name: "Settings", exact: true }).first().click();
+      // Signing in leads back to the settings, where it was signed out.
       await page.getByText("On. 9 recovery codes left.").waitFor();
       if (engine === "chromium") {
         await press("Sign out", page.locator("#account"));
         await press("Use a passkey");
       }
-      await page.getByRole("link", { name: "Settings", exact: true }).first().click();
-      await page.getByRole("link", { name: "Access log" }).click();
+      await page.locator("#security").getByRole("link", { name: "Access log" }).click();
       await page.getByText(engine === "chromium" ? "Signed in with passkey" : "Signed in with code").waitFor();
       await page.getByText("Tried to sign in with a wrong code").waitFor();
       await page.getByText("This computer").first().waitFor();
@@ -2553,7 +2723,7 @@ async function walk(name, part) {
 
       // Renamed while it is open, then removed: the archive comes back without it.
       await choose("File", "More for this file");
-      await page.locator(".menu").last().getByRole("button", { name: "Rename" }).click();
+      await pick("Rename");
       await dialog.getByLabel("New name").fill("z.js");
       await press("Rename", dialog);
       await stands("z.js");
@@ -2576,7 +2746,7 @@ async function walk(name, part) {
     }
     await parts[part]();
     // The previewed page and the uploads are broken on purpose.
-    const expected = part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "machine" ? /403 .*\/shortcuts/ : /^$/;
+    const expected = part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "ways" ? /404 .*(nothing-here|Desk)/ : part === "machine" ? /403 .*\/shortcuts/ : /^$/;
     assert.deepEqual(problems.filter((text) => !expected.test(text)), []);
   }
 
@@ -2643,7 +2813,7 @@ function paper(pages) {
 /** One page that says "Secret", locked with the password "sesame" */
 const LOCKED = "JVBERi0xLjcKJcfsj6IKJSVJbnZvY2F0aW9uOiBncyAtcSAtZE5PUEFVU0UgLWRCQVRDSCAtc0RFVklDRT1wZGZ3cml0ZSAtZEVtYmVkQWxsRm9udHM9ZmFsc2UgLXNPd25lclBhc3N3b3JkPT8gLXNVc2VyUGFzc3dvcmQ9PyAtZEVuY3J5cHRpb25SPTMgLWRLZXlMZW5ndGg9MTI4IC1zT3V0cHV0RmlsZT0/ID8KNSAwIG9iago8PC9MZW5ndGggNiAwIFIvRmlsdGVyIC9GbGF0ZURlY29kZT4+CnN0cmVhbQowz9/Er1Vm/qr2E9pO3i4Qk0efvsLUlfvFFM/PTu1bsU0YgVzN4kQru2T7dK3yS5xMcHTZ2Czh7eGO7n6mL7ebDtvdmljriUwY15uXRHK0ZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjc5CmVuZG9iago0IDAgb2JqCjw8L1R5cGUvUGFnZS9NZWRpYUJveCBbMCAwIDU5NSA4NDJdCi9Sb3RhdGUgMC9QYXJlbnQgMyAwIFIKL1Jlc291cmNlczw8L1Byb2NTZXRbL1BERiAvVGV4dF0KL0ZvbnQgOCAwIFIKPj4KL0NvbnRlbnRzIDUgMCBSCj4+CmVuZG9iagozIDAgb2JqCjw8IC9UeXBlIC9QYWdlcyAvS2lkcyBbCjQgMCBSCl0gL0NvdW50IDEKPj4KZW5kb2JqCjEgMCBvYmoKPDwvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMyAwIFIKL01ldGFkYXRhIDkgMCBSCj4+CmVuZG9iago4IDAgb2JqCjw8L1I3CjcgMCBSPj4KZW5kb2JqCjcgMCBvYmoKPDwvQmFzZUZvbnQvSGVsdmV0aWNhL1R5cGUvRm9udAovU3VidHlwZS9UeXBlMT4+CmVuZG9iago5IDAgb2JqCjw8L1R5cGUvTWV0YWRhdGEKL1N1YnR5cGUvWE1ML0xlbmd0aCAxMTgzPj5zdHJlYW0KPD94cGFja2V0IGJlZ2luPSfvu78nIGlkPSdXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQnPz4KPD9hZG9iZS14YXAtZmlsdGVycyBlc2M9IkNSTEYiPz4KPHg6eG1wbWV0YSB4bWxuczp4PSdhZG9iZTpuczptZXRhLycgeDp4bXB0az0nWE1QIHRvb2xraXQgMi45LjEtMTMsIGZyYW1ld29yayAxLjYnPgo8cmRmOlJERiB4bWxuczpyZGY9J2h0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMnIHhtbG5zOmlYPSdodHRwOi8vbnMuYWRvYmUuY29tL2lYLzEuMC8nPgo8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIiB4bWxuczpwZGY9J2h0dHA6Ly9ucy5hZG9iZS5jb20vcGRmLzEuMy8nIHBkZjpQcm9kdWNlcj0nR1BMIEdob3N0c2NyaXB0IDEwLjAwLjAnLz4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSdodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvJz48eG1wOk1vZGlmeURhdGU+MjAyNi0xMi0yNVQxNToyNToyNSswNzowMDwveG1wOk1vZGlmeURhdGU+Cjx4bXA6Q3JlYXRlRGF0ZT4yMDI2LTEyLTI1VDE1OjI1OjI1KzA3OjAwPC94bXA6Q3JlYXRlRGF0ZT4KPHhtcDpDcmVhdG9yVG9vbD5Vbmtub3duQXBwbGljYXRpb248L3htcDpDcmVhdG9yVG9vbD48L3JkZjpEZXNjcmlwdGlvbj4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eGFwTU09J2h0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8nIHhhcE1NOkRvY3VtZW50SUQ9J3V1aWQ6NDhhOGFhMmYtMzg1OS0xMWZkLTAwMDAtYjEzMTNhOTc5OTVmJy8+CjxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOmRjPSdodHRwOi8vcHVybC5vcmcvZGMvZWxlbWVudHMvMS4xLycgZGM6Zm9ybWF0PSdhcHBsaWNhdGlvbi9wZGYnPjxkYzp0aXRsZT48cmRmOkFsdD48cmRmOmxpIHhtbDpsYW5nPSd4LWRlZmF1bHQnPlVudGl0bGVkPC9yZGY6bGk+PC9yZGY6QWx0PjwvZGM6dGl0bGU+PC9yZGY6RGVzY3JpcHRpb24+CjwvcmRmOlJERj4KPC94OnhtcG1ldGE+CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKPD94cGFja2V0IGVuZD0ndyc/PgplbmRzdHJlYW0KZW5kb2JqCjIgMCBvYmoKPDwvUHJvZHVjZXIoXDAwM2Q/XDAxM1wzMjZcMjAzXDI2M1wyMTNcMjc0XDAzNlwyNzA6XDM2M1wzNDBcMzA3XDMyMVwyNTI+VVwwMDNcMjYydlwwMjApCi9DcmVhdGlvbkRhdGUoXDAwMFwwMTZBXDAzM1wyNDNcMzM1XDM1NVwzMTJcMzcyWFwzNTJ9XDI1MFwyNDVcMjAxXDMwNFwyNjA+TFwwMjRcMjYyaFwwMDcpCi9Nb2REYXRlKFwwMDBcMDE2QVwwMzNcMjQzXDMzNVwzNTVcMzEyXDM3MlhcMzUyfVwyNTBcMjQ1XDIwMVwzMDRcMjYwPkxcMDI0XDI2MmhcMDA3KT4+ZW5kb2JqCjEwIDAgb2JqCjw8L0ZpbHRlciAvU3RhbmRhcmQgL1YgMiAvTGVuZ3RoIDEyOCAvUiAzIC9QIDQyOTQ5NjcyOTIgL08gKFxytZVMzSNlaedlkGyvZORCmkwg1umW/e+WPptQgPnggykKL1UgKEJBIKBb1KpYz3wfAs3odohcKL9OXk51ikFkAE5W//oBCCk+PgplbmRvYmoKeHJlZgowIDExCjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDU0NCAwMDAwMCBuIAowMDAwMDAxOTYwIDAwMDAwIG4gCjAwMDAwMDA0ODUgMDAwMDAgbiAKMDAwMDAwMDM0NCAwMDAwMCBuIAowMDAwMDAwMTc3IDAwMDAwIG4gCjAwMDAwMDAzMjYgMDAwMDAgbiAKMDAwMDAwMDYzNyAwMDAwMCBuIAowMDAwMDAwNjA4IDAwMDAwIG4gCjAwMDAwMDA3MDEgMDAwMDAgbiAKMDAwMDAwMjIzOSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDExIC9Sb290IDEgMCBSIC9JbmZvIDIgMCBSCi9JRCBbPDQwNTlCNzM2NTZFMUY3NTc4QzgxQzVBQTk2OTIwOEIxPjw0MDU5QjczNjU2RTFGNzU3OEM4MUM1QUE5NjkyMDhCMT5dCi9FbmNyeXB0IDEwIDAgUiA+PgpzdGFydHhyZWYKMjM5MQolJUVPRgo=";
 
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "chapters", "next", "narrow", "sizes", "subs", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "ways", "chapters", "next", "narrow", "sizes", "subs", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

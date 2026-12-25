@@ -17,16 +17,23 @@ pick, the screen decides again. Under a big or large set without room for the ra
 See-through. Both choices are kept in this browser.
 
 - **Select** lets you pull several items out of the shelf, like tapes: press the ones you want, and press again to put one back.
-  On a desktop, Ctrl or Shift and a click do the same.
+  On a desktop, Ctrl or Shift and a click do the same. **Done** ends it. On a phone the keys for the selection take the place of
+  the machine, so they cover no file.
 - **View** changes the layout, the order, groups and filters, and shows hidden files. **Count folder sizes** can be turned off
   there when the disk is slow.
 - In the two icon views a picture is an instant photo that shows a small copy of it.
-- **A right-click** on an item, or its ⋮, opens everything you can do with it.
+- **A right-click** on an item, or its ⋮, opens what you need most. **More** shows the rest: open in a new tab or in a split
+  screen, colors and tags, pin, duplicate, compress.
 - **`?`** shows every shortcut.
 
 The files lie in a machine with the shell of the television. The lamp at the top says whether the server can be reached.
 The display at the bottom counts the records, how many of them are selected, and the size of the files. On a phone the
 machine makes room for the files, and the display of the television counts them.
+
+Shared links, other servers, the access log, the shortcuts, updates and the roadmap have links at the top of the settings. On a
+phone they are behind **More** in the bar at the bottom, together with **Sign out**. Every page has a key at the top that says where
+it leads back to, such as "Back to Files". The back gesture of the phone does the same, and so does another press on the key of
+the page that is open.
 
 ## Upload
 
@@ -42,7 +49,8 @@ When an upload is done, its cassette leaves the deck and slides into its place i
 
 ## Search
 
-The machine above the list searches **All files**, or only **This folder** and the folders in it. Press `/` to type, and Enter or
+The machine above the list opens when you use it. It searches **All files**, or only **This folder** and the folders in it.
+Press `/` to type, and Enter or
 **Find** to search at once. Its lamp says what it does and how many it found.
 
 **Filter** narrows it by type, size and time of the last change. The chips below the machine show what is chosen; press one to
@@ -62,7 +70,7 @@ the link takes, how much together, and how long it works.
 
 Both kinds can ask for a password of at least 8 characters. Send it separately from the link.
 
-Settings, **Shared links** lists every link, shows how often it was opened and ends it. A link follows its item to a new name, and
+**Shared links** lists every link, shows how often it was opened and ends it. A link follows its item to a new name, and
 ends when the item goes to the trash. It starts with the address you use yourself, so open SilentFiles under its public address
 before you make one for others.
 
@@ -74,6 +82,9 @@ move, the left cassette comes out.
 
 Delete asks whether to use the trash or delete for good. Settings can turn that question off. Ctrl+Shift+Delete deletes for good
 at once. The trash lies in `.trash` inside your folder.
+
+In the trash, each item says which folder it came from. **Restore** puts it back there. A folder that is gone is made again, and a
+name that is taken gets a number. Things that came to the trash with an older version go to the top folder.
 
 Settings, **Empty the trash** lets things in the trash go for good by themselves after 7, 30, 90 or 365 days. It is off until you
 choose a time, and the time counts from when an item came to the trash.
@@ -213,7 +224,7 @@ an address then happens on your own computer.
 
 ## About and updates
 
-Settings, **About and updates** shows the version and what SilentFiles is made of. **Check for updates** asks GitHub for the newest
+**About and updates** shows the version and what SilentFiles is made of. **Check for updates** asks GitHub for the newest
 version, only when you press it. **Update now** downloads it, compares its checksum, tries it, and restarts SilentFiles with it. The
 version from before stays next to it as `silentfiles.previous`. Where SilentFiles can't replace itself, on Windows and in Docker, the
 page shows the command to run.

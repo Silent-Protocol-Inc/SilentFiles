@@ -38,7 +38,7 @@ use crate::{
     shares::Shares,
     stills::{Still, Stills},
     storage::{
-        Inside, Listing, Pack, Space, Wanted, Weights, clean,
+        Inside, Listing, Pack, Space, Wanted, Weights, clean, numbered,
         rights::{Checkup, Details, Repair},
     },
     trash::Keeping,
@@ -139,7 +139,8 @@ pub fn router(
         .route("/api/extract", post(extract))
         .route("/api/compress", post(compress))
         .route("/api/download", get(prepared).post(prepare))
-        .route("/api/trash", post(trash))
+        .route("/api/trash", get(list_origins).post(trash))
+        .route("/api/trash/restore", post(restore))
         .route("/api/trash/keeping", get(keeping).put(keep_for))
         .route("/api/about", get(about))
         .route("/api/update", get(look_for_update).post(update))
@@ -175,6 +176,7 @@ pub fn router(
         .route("/settings", get(page))
         .route("/about", get(page))
         .route("/roadmap", get(page))
+        .route("/more", get(page))
         .route("/activity", get(page))
         .route("/shortcuts", get(page))
         .route("/access", get(page))
@@ -187,6 +189,7 @@ pub fn router(
         .route("/browse", get(page))
         .route("/browse/{*path}", get(page))
         .route("/assets/{version}/{name}", get(asset))
+        .fallback(elsewhere)
         .layer(CompressionLayer::new())
         .route("/api/login", get(account::ways_in).post(account::sign_in))
         .route("/api/login/code", post(account::sign_in_code))
@@ -431,12 +434,51 @@ async fn trash(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Tras
     let path = at.path.clone();
     let path = app.record("trash", &path, None, move |app| {
         let place = app.storage.trash(&at.path)?;
-        app.keeping.arrived(place.rsplit('/').next().unwrap_or_default())?;
+        app.keeping.arrived(place.rsplit('/').next().unwrap_or_default(), &at.path)?;
         app.labels.follow(&at.path, Some(&place))?;
         app.versions.follow(&at.path, Some(&place))?;
         app.stills.forget(&at.path);
         app.shares.follow(&at.path, None)?; // Nobody expects a link to show what is in the trash.
         Ok(place)
+    });
+    let path = path.await?;
+    Ok(Json(Trashed { path }))
+}
+
+/// By name in the trash, where each thing came from.
+async fn list_origins(State(app): State<App>) -> Json<BTreeMap<String, String>> {
+    Json(app.keeping.origins())
+}
+
+/// Puts something from the trash back where it came from. Folders that are gone meanwhile are made again, and a taken name
+/// gets a number. Without a known place it goes to the top folder.
+async fn restore(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Trashed>, Error> {
+    let path = at.path.clone();
+    let path = app.record("restore", &path, None, move |app| {
+        let inner = at.path.strip_prefix(".trash/").unwrap_or_default();
+        let (name, rest) = inner.split_once('/').map_or((inner, ""), |(name, _)| (name, &inner[name.len()..]));
+        if name.is_empty() {
+            return Err(refuse("Only things in the trash can be restored."));
+        }
+        let wanted = app.keeping.origins().remove(name).unwrap_or_else(|| name.into()) + rest;
+        for (end, _) in wanted.match_indices('/') {
+            match app.storage.create_folder(&wanted[..end]) {
+                Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e),
+                _ => {}
+            }
+        }
+        let mut target = wanted.clone();
+        for number in 2.. {
+            match app.storage.rename(&at.path, &target) {
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => target = numbered(&wanted, number),
+                done => {
+                    done?;
+                    break;
+                }
+            }
+        }
+        app.follow(&at.path, Some(&target))?;
+        Ok(target)
     });
     let path = path.await?;
     Ok(Json(Trashed { path }))
@@ -926,6 +968,7 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("icon-apple.png", "image/png", include_bytes!("../web/icon-apple.png")),
     ("install.js", "text/javascript", include_bytes!("../web/install.js")),
     ("roadmap.js", "text/javascript", include_bytes!("../web/roadmap.js")),
+    ("more.js", "text/javascript", include_bytes!("../web/more.js")),
     ("roadmap.md", "text/markdown; charset=utf-8", include_bytes!("../ROADMAP.md")),
     ("files.js", "text/javascript", include_bytes!("../web/files.js")),
     ("optic.js", "text/javascript", include_bytes!("../web/optic.js")),
@@ -1010,6 +1053,18 @@ static MANAGER: LazyLock<[String; 2]> = LazyLock::new(|| {
 async fn page(State(app): State<App>, headers: HeaderMap) -> Html<&'static str> {
     let [signed_in, signed_out] = &*MANAGER;
     Html(if app.auth.is_signed_in(account::session(&headers)) { signed_in } else { signed_out })
+}
+
+/// An address that does not exist. Somebody who typed it gets the file manager, which says so; a program gets nothing.
+async fn elsewhere(app: State<App>, uri: axum::http::Uri, headers: HeaderMap) -> Response {
+    let person = headers
+        .get(header::ACCEPT)
+        .and_then(|kinds| kinds.to_str().ok())
+        .is_some_and(|kinds| kinds.contains("text/html"));
+    if !person || uri.path().starts_with("/api/") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    (StatusCode::NOT_FOUND, page(app, headers).await).into_response()
 }
 
 async fn asset(axum::extract::Path((_, name)): axum::extract::Path<(String, String)>) -> Response {
@@ -1532,6 +1587,39 @@ mod tests {
         assert_eq!(browser.send("PUT", uri, &[("if-match", version)], "again").await.status, 201);
         assert_eq!(browser.get(uri).await.body, "again");
         assert_eq!(fs::read_dir(browser.path("docs")).unwrap().count(), 2, "a temporary file was left behind");
+    }
+
+    #[tokio::test]
+    async fn things_go_back_from_the_trash_to_where_they_were() {
+        let browser = Browser::new().await;
+        fs::write(browser.path("docs/a.txt"), "a").unwrap();
+        assert_eq!(browser.send("POST", "/api/trash?path=docs/a.txt", &[], "").await.status, 200);
+        assert_eq!(browser.get("/api/trash").await.json(), json!({ "a.txt": "docs/a.txt" }));
+        assert_eq!(browser.send("POST", "/api/trash?path=docs", &[], "").await.status, 200);
+        // Its folder is in the trash too, so it is made again.
+        let back = browser.send("POST", "/api/trash/restore?path=.trash/a.txt", &[], "").await;
+        assert_eq!(back.json()["path"], "docs/a.txt");
+        assert!(browser.path("docs/a.txt").exists());
+        // The name of the folder is taken now, and nothing is mixed or overwritten.
+        let back = browser.send("POST", "/api/trash/restore?path=.trash/docs", &[], "").await;
+        assert_eq!(back.json()["path"], "docs (2)");
+        for path in ["", ".trash", ".trash/", "docs", ".trash/../docs", ".trash/nothing"] {
+            let answer = browser.send("POST", &format!("/api/trash/restore?path={path}"), &[], "").await;
+            assert!((400..500).contains(&answer.status), "{path}: {}", answer.status);
+        }
+        assert!(browser.path("docs/a.txt").exists() && browser.path("docs (2)").exists());
+    }
+
+    #[tokio::test]
+    async fn an_unknown_address_shows_the_page_to_people_only() {
+        let browser = Browser::new().await;
+        let person = browser.send("GET", "/nothing-here", &[("accept", "text/html")], "").await;
+        assert_eq!(person.status, 404);
+        assert!(person.body.contains("id=\"app\""));
+        for (address, kind) in [("/nothing-here", "*/*"), ("/api/nothing", "text/html")] {
+            let answer = browser.send("GET", address, &[("accept", kind)], "").await;
+            assert_eq!((answer.status, answer.body.len()), (404, 0), "{address}");
+        }
     }
 
     #[tokio::test]

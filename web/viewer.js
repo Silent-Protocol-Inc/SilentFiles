@@ -43,6 +43,7 @@ export function openViewer(items, at, { download, home }) {
     let lying = false; // Whether the whole viewer lies on its side
     let flipping = false;
     let begun = false; // Whether the scene has started
+    let unwanted = false; // Whether it was closed before that
     const entered = Promise.withResolvers(); // Until the eye is in front of the glass
 
     /** On a phone held upright a wide picture has the viewer on its side: it fills the screen, also with the turning of the phone locked. The settings can keep it upright. */
@@ -386,7 +387,7 @@ export function openViewer(items, at, { download, home }) {
 
     async function leave() {
       if (leaving) return scene.hurry();
-      if (!begun) return;
+      if (!begun) return void (unwanted = true);
       if (full) {
         if (document.fullscreenElement === room) await document.exitFullscreen().catch(() => {});
         await through(false, 260);
@@ -467,7 +468,9 @@ export function openViewer(items, at, { download, home }) {
           if (!image.naturalWidth) reshape(true, true); // Most pictures are wide.
         } else reshape(wants(), true);
         begun = true;
-        await scene.enter(items[at], home(items[at].path), lock);
+        const entering = scene.enter(items[at], home(items[at].path), lock);
+        if (unwanted) leave();
+        await entering;
         if (!leaving) room.removeAttribute("data-scene");
       }
       entered.done = true;

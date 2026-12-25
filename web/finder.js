@@ -101,7 +101,7 @@ export function createFinder(look, { choice, place, hint, filters }) {
 
   const node = h(
     "div",
-    { class: "finder", role: "search", "data-state": "ready" },
+    { class: "finder", role: "search", "data-state": "ready", onfocusin: () => unfold(true) },
     choice ? h("fieldset", { class: "scope" }, h("legend", { class: "hidden" }, "Where to search"), scope(true, "All files"), scope(false, "This folder")) : h("span", { class: "scope" }, "File search"),
     narrow,
     h("span", { class: "lamps", "aria-hidden": "true" }, Array.from({ length: LAMPS }, (_, at) => h("i", { style: `--at: ${at}` }))),
@@ -109,6 +109,29 @@ export function createFinder(look, { choice, place, hint, filters }) {
     iconKey("find", "Find", go, { class: "primary", "data-sound": "lookup" }),
   );
   queueMicrotask(() => requestAnimationFrame(follow));
+
+  /** At rest it is one line. It opens when it is used, and closes at the next press elsewhere if nothing is asked. */
+  function unfold(on) {
+    if (node.hasAttribute("data-open") === on) return;
+    const others = [...node.querySelectorAll(".lookup, .key"), ...document.querySelectorAll(".sheet .tools, .sheet .rows")];
+    const before = others.map((one) => one.getBoundingClientRect());
+    node.toggleAttribute("data-open", on);
+    for (const type of ["pointerdown", "focusin"]) (on ? addEventListener : removeEventListener)(type, away, true);
+    follow();
+    if (isCalm()) return;
+    others.forEach((one, i) => {
+      const now = one.getBoundingClientRect();
+      const [x, y] = [before[i].left - now.left, before[i].top - now.top];
+      if (x || y) one.animate({ transform: [`translate(${x}px, ${y}px)`, "none"] }, { duration: 180, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    });
+    if (on) for (const one of node.querySelectorAll(".scope, .narrow, .lamps")) one.animate({ opacity: [0, 1], transform: ["translateY(-.5rem)", "none"] }, { duration: 180, easing: "cubic-bezier(.2, .8, .2, 1)" });
+  }
+  function away({ target }) {
+    if (!node.isConnected) return [ "pointerdown", "focusin" ].forEach((type) => removeEventListener(type, away, true));
+    if (node.contains(target) || target.closest?.(".pop") || input.value || active().length || node.dataset.state !== "ready") return;
+    // A press lands where it was aimed at: the list moves only once it is over.
+    setTimeout(() => node.contains(document.activeElement) || unfold(false), 180);
+  }
   return {
     node,
     input,
@@ -121,6 +144,7 @@ export function createFinder(look, { choice, place, hint, filters }) {
     /** `state`: ready, busy, found or none */
     show(state, text) {
       node.dataset.state = state;
+      if (state !== "ready") unfold(true);
       if (status.textContent !== text) status.textContent = text;
     },
   };

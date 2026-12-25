@@ -32,6 +32,8 @@ Scope: the whole repository, read from the source on 25 December 2026 (version 1
 | `/git`, `/git/…` | `web/git.js#gitSheet` | `/api/git*` | `git` |
 | `/about` | `web/about.js`; `web/install.js#installPart` (home screen) with `web/app.webmanifest` and the icons | `/api/about`, `/api/update` | `update.mjs`, `next` |
 | `/roadmap` | `web/roadmap.js`, reads `ROADMAP.md` | asset `roadmap.md` | `next` |
+| `/more` (phones), links above the settings | `web/more.js#moreSheet`, `#moreKeys` | none | `ways` |
+| Any other address | `web/app.js#problemSheet` | `src/web.rs#elsewhere`, status 404 | `ways` |
 | `/shortcuts` | `web/app.js#shortcutsSheet` | none | `press.mjs` |
 
 ## Controls
@@ -59,6 +61,10 @@ Scope: the whole repository, read from the source on 25 December 2026 (version 1
 | Ask for files: a link that takes them | `web/shares.js#askForFiles`; the page of a guest is `web/inbox.js`; test part `inbox` | `src/shares.rs`, `src/web/shares.rs`, `src/web/uploads.rs` |
 | Details and permissions, repair | `web/details.js`; repair is on `/settings`; test part `rights` | `src/storage/rights.rs`, `src/archive.rs`, `src/remote.rs` |
 | Unsaved text, earlier versions | `web/drafts.js`, `web/versions.js`, both used by `web/pc.js`; test part `safety` | `src/versions.rs` |
+| Restore from the trash, "From …" in its list | `web/app.js#restore`, origins in `#folderSheet`; test part `ways` | `src/trash.rs#Keeping` (`from`), `/api/trash`, `/api/trash/restore` |
+| Way back from a page, key of the open page | `web/app.js#wayBack`, `#markPlace`; test part `ways` | none |
+| Menus with More, names under icons | `web/ui.js#openMenu` (`rest`), `web/app.js#itemMenu`, `#under` | none |
+| Search that opens when used | `web/finder.js#unfold` | none |
 | Trash that empties itself | `web/settings.js#trashChoice`; test part `safety` | `src/trash.rs`, `/api/trash/keeping` |
 | PDF files | `web/microfiche.js#openReader` (film, tray, pages, scenes), called by `web/app.js#read`; test part `reader` | `/api/file`; PDF.js from `web/dist/pdf.tar` by `src/web.rs#pdf_part` |
 | Sort, group, filter | `web/app.js#arrange`, `#table` | none |

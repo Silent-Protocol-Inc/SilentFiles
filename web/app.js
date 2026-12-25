@@ -19,6 +19,7 @@ import { pauseAudio, playAudio, stopAudio } from "./player.js";
 import * as programs from "./programs.js";
 import { setKey } from "./set.js";
 import { choose, editorSettings, onSettings, picker, setting, settingsSheet, viewControls } from "./settings.js";
+import { moreKeys, moreSheet } from "./more.js";
 import { gauge, isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
 import { bay, tell, terminal } from "./terminal.js";
 import {
@@ -81,6 +82,7 @@ function furnished(on) {
 
 function named(title) {
   document.title = `${title} · SilentFiles`;
+  (shell || window.silentfiles).place(here.page && here.page !== "git" ? here.page : inTrash(here.path) ? TRASH : "");
   tabs.here(title);
   if (shell) shell.named(window, title);
   else panes.named(title);
@@ -110,7 +112,7 @@ async function go(path, from) {
   if (!(await mayOpen(path))) return;
   history.pushState(null, "", urlOf(path));
   const depth = (path) => (path ? path.split("/").length : 0);
-  return show(path, depth(path) < depth(here.path) ? "out" : "in", from);
+  return show(path, here.page || depth(path) < depth(here.path) ? "out" : "in", from);
 }
 
 async function show(path, direction, from) {
@@ -144,7 +146,9 @@ async function show(path, direction, from) {
     if (seen && listing.dir) await freshen(now, listing);
   } catch (problem) {
     if (!(problem instanceof Problem)) throw problem;
-    if (here === now && problem.status !== 401) setSheet(path, problemSheet(path, problem));
+    if (here !== now || problem.status === 401) return;
+    setSheet(path, problemSheet(path, problem));
+    if (!shell) tuned = undefined, readout(titleOf(path), "Not here", "");
   } finally {
     clearTimeout(slow);
   }
@@ -274,7 +278,7 @@ async function setSheet(path, children, direction, back) {
   }
   const draw = () => {
     const old = app.querySelector(".sheet");
-    const sheet = h("main", { class: "sheet", "data-of": here.page ? "page" : path }, crumbs(path), children);
+    const sheet = h("main", { class: "sheet", "data-of": here.page ? "page" : path }, here.page && here.page !== "git" ? wayBack() : crumbs(path), children);
     const place = () => {
       bay.replaceChildren(tabs.tabStrip({ go: visit, add: addMenu }), sheet);
       here.list = listings.get(path);
@@ -321,6 +325,8 @@ document.addEventListener("click", (event) => {
   if (!link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   jump = shelf.find((item) => item.path === link.dataset.path && item.hit);
+  // The key of the open place leads back to where one was. More is lit for the pages behind it too, and opens its list from there.
+  if (link.closest(".deck") && link.matches("[aria-current]") && (link.dataset.page !== "more" || here.page === "more") && !panes.isSplit?.()) return link.matches(".home") ? go("") : go(here.page ? here.path : "");
   if (link.dataset.page) goPage(link.dataset.page, link.getAttribute("href"));
   else if (isPicture(shelf.find((item) => item.path === link.dataset.path)) || (link.matches(".tape") && isPicture(link.dataset))) look(link.dataset.path, link);
   else if (isPdf(shelf.find((item) => item.path === link.dataset.path)) || (link.matches(".tape") && isPdf(link.dataset))) read(link.dataset.path, link);
@@ -338,8 +344,9 @@ for (const type of ["pointerover", "pointerdown", "focusin"]) {
 const PAGES = {
   settings: {
     title: "Settings",
-    draw: () => [h("header", {}, h("h1", { tabindex: "-1" }, "Settings")), settingsSheet({ version: app.dataset.version, signOut })],
+    draw: () => [h("header", {}, h("h1", { tabindex: "-1" }, "Settings"), moreKeys()), settingsSheet({ version: app.dataset.version, signOut })],
   },
+  more: { title: "More", draw: () => moreSheet({ signOut }) },
   git: { title: "Git", draw: gitSheet },
   access: { title: "Access log", draw: accessSheet },
   servers: { title: "Servers", draw: () => serversSheet({ go, refresh }) },
@@ -489,6 +496,16 @@ function addMenu(anchor) {
   ]);
 }
 
+/** Keeps the key of the open place down. A page without a key of its own belongs to More. */
+function markPlace(place) {
+  const keys = [...cabinet.querySelectorAll(".deck a:not(.brand)")];
+  const at = keys.find((key) => (key.dataset.page ?? key.dataset.path) === place) ?? keys.find((key) => key.dataset.page === "more");
+  for (const key of keys) key === at ? key.setAttribute("aria-current", "page") : key.removeAttribute("aria-current");
+}
+
+/** The way back from a page to the folder one came from. It stays in sight. */
+const wayBack = () => h("nav", { class: "wayback", "aria-label": "Back" }, placeLink(here.path, { class: "key" }, face(icon("back"), h("span", { class: "short" }, `Back to ${titleOf(here.path)}`))));
+
 /** The way back: every folder that the open sheet lies in. */
 function crumbs(path) {
   const parts = path ? path.split("/") : [];
@@ -561,8 +578,8 @@ const cabinet = h("section", { class: "station", "aria-label": "Preview" });
 
 function station() {
   const turns = () => [
-    iconKey("prev", "Previous item", () => panes.step(-1) || step(-1), { class: "turn" }),
-    iconKey("next", "Next item", () => panes.step(1) || step(1), { class: "turn" }),
+    withName(iconKey("prev", "Previous item", () => panes.step(-1) || step(-1), { class: "turn" }), "Previous"),
+    withName(iconKey("next", "Next item", () => panes.step(1) || step(1), { class: "turn" }), "Next"),
   ];
   const [back, next] = turns();
   const keys = h(
@@ -570,12 +587,13 @@ function station() {
     { class: "deck" },
     placeLink("", { class: "brand", "aria-label": "SilentFiles" }, icon("mark"), h("span", {}, "SilentFiles")),
     turns(), // For the slim set, which has no recorder
-    h("a", { class: "key square home", href: "/", "data-path": "", "aria-label": "Files", title: "Files" }, face(icon("folder"))),
+    h("a", { class: "key square home", href: "/", "data-path": "", "aria-label": "Files", title: "Files" }, face(icon("folder"), under("Files"))),
     panes.splitKey(() => (here.page ? "/" : urlOf(here.path))),
     setKey,
     linkKey("trash", "Trash", { "data-path": TRASH, href: urlOf(TRASH) }),
     linkKey("clock", "Activity", { href: "/activity", "data-page": "activity" }),
     linkKey("gear", "Settings", { href: "/settings", "data-page": "settings" }),
+    linkKey("others", "More", { href: "/more", "data-page": "more", class: "key square others" }),
     iconKey("leave", "Sign out", signOut, { class: "leave" }),
   );
   // The recorder: without a tape inside only the outer keys and the one that starts the shown film do something.
@@ -592,7 +610,10 @@ function station() {
 }
 
 const linkTo = (page, title) => h("a", { class: "key", href: `/${page}`, "data-page": page }, face(title));
-const linkKey = (name, title, props) => h("a", { class: "key square", "aria-label": title, title, ...props }, face(icon(name)));
+/** What the icon means, written below it where there is no pointer that could ask. The key has its full name already. */
+const under = (name) => h("span", { class: "under", "aria-hidden": "true" }, name);
+const withName = (key, name) => (key.firstChild.append(under(name)), key);
+const linkKey = (name, title, props) => h("a", { class: "key square", "aria-label": title, title, ...props }, face(icon(name), under(title)));
 
 function readout(name, about, position) {
   label.textContent = name;
@@ -614,8 +635,10 @@ async function tune(item, how = "preview") {
 let onScreen = {}; // Path and kind of the picture on the glass
 let settle = () => {}; // Ends the search for the picture asked for last
 async function display(item, position, how) {
-  displayed = item;
   settle();
+  // Counted is what the list shows.
+  if (item.entries) item = { ...item, entries: item.entries.filter(({ name }) => (item.path || name !== TRASH) && (setting("hidden") || !name.startsWith("."))) };
+  displayed = item;
   readout(titleOf(item.path), item.dir ? (item.entries ? count(item.entries.length) : "Folder") : size(item.size), position);
   glass.href = urlOf(item.path);
   starter.disabled = item.dir || kindOf(item.path) !== "video";
@@ -712,7 +735,7 @@ const waiting = (path) => [
 
 const problemSheet = (path, problem) => [
   h("header", {}, heading(path)),
-  h("div", { class: "note" }, h("p", {}, problem.message), key("Try again", refresh), placeLink("", {}, "Go to Files")),
+  h("div", { class: "note" }, h("p", {}, problem.message), h("div", { class: "actions" }, placeLink("", { class: "key primary" }, face("Go to Files")), key("Try again", refresh))),
 ];
 
 // A folder
@@ -810,6 +833,13 @@ function folderSheet(path, entries, back) {
   /** Whether the search still reads files, and what it left out, in words. */
   let reading = false;
   let more = "";
+
+  if (path === TRASH && items.length) {
+    call("GET", "/api/trash").then((answer) => answer.json()).then((origins) => {
+      for (const item of items) if (item.name in origins) item.origin = parentOf(origins[item.name]);
+      if (!found && here.redraw === list) list();
+    }).catch(() => {}); // Without it, the list only says less.
+  }
 
   const list = () => {
     const all = found ?? items;
@@ -958,7 +988,7 @@ function folderSheet(path, entries, back) {
         gitKey(path),
         select,
         view,
-        iconKey("download", "Download this folder", () => download([folder])),
+        iconKey("download", "Download this folder", () => download([folder]), { class: "wide-only" }),
         key([icon("plus"), "New"], (event) =>
           openMenu(event.currentTarget, [
             ["Folder", () => create(path, "folder")],
@@ -970,7 +1000,8 @@ function folderSheet(path, entries, back) {
         ),
         key([icon("upload"), "Upload"], (event) => openMenu(event.currentTarget, uploads), { class: "primary" }),
       ];
-  return [h("header", {}, heading(path), h("div", { class: "actions" }, finder.node, h("div", { class: "tools" }, actions))), body];
+  const about = here.folderMenu && iconKey("more", "Actions for this folder", (event) => here.folderMenu(event.currentTarget), { class: "phone-only" });
+  return [h("header", {}, about ? h("div", { class: "titled" }, heading(path), about) : heading(path), h("div", { class: "actions" }, finder.node, h("div", { class: "tools" }, actions))), body];
 }
 
 function table(sorted, back) {
@@ -1015,9 +1046,8 @@ function table(sorted, back) {
     rows.forEach((row) => row.toggleAttribute("data-chosen", box(row).checked));
     const rest = items.length < sorted.length;
     bar.replaceChildren(
-      h("strong", {}, items.length ? `${items.length} selected` : "Nothing selected"),
-      ...(items.length ? actionKeys(items).filter(Boolean) : []),
-      ...(rest ? [items.length ? iconKey("check", "Select everything", everything) : key("Select everything", everything)] : []),
+      h("div", { class: "picked" }, h("strong", { role: "status" }, items.length ? `${items.length} selected` : "Nothing selected"), rest && plain("Select everything", everything), plain("Done", () => setSelecting(false))),
+      ...(items.length ? [h("div", { class: "acts" }, actionKeys(items).filter(Boolean))] : []),
     );
   }
 
@@ -1143,7 +1173,7 @@ function row(item, onpick) {
     "tr",
     { role: "row", "data-path": item.path, "data-dir": Boolean(item.dir), "data-tuned": item.path === tuned?.path, "data-awaited": arriving.has(item.path) },
     h("td", { role: "cell", class: "pick" }, h("input", { type: "checkbox", "aria-label": `Select ${item.label}`, onchange: onpick })),
-    h("td", { role: "cell", class: "name" }, placeLink(item.path, {}, picture(item), h("span", { title: item.label }, item.label, item.hit && h("small", {}, h("b", {}, `Line ${item.hit.line}`), item.hit.text)), marks(item.path))),
+    h("td", { role: "cell", class: "name" }, placeLink(item.path, {}, picture(item), h("span", { title: item.label }, item.label, item.origin !== undefined && h("small", { class: "origin" }, `From ${titleOf(item.origin)}`), item.hit && h("small", {}, h("b", {}, `Line ${item.hit.line}`), item.hit.text)), marks(item.path))),
     h("td", { role: "cell", class: "modified" }, dates.format(item.modified)),
     h("td", { role: "cell", class: "size" }, item.dir ? weightOf(item.path) : size(item.size)),
     h("td", { role: "cell", class: "more" }, iconButton("more", `Actions for ${item.label}`, (event) => itemMenu(event.currentTarget, [item]))),
@@ -1151,14 +1181,19 @@ function row(item, onpick) {
 }
 
 /** The most used actions as large keys, for an open file or a selection. */
-const actionKeys = (items) => [
-  iconKey("download", "Download", () => download(items)),
-  !inTrash(items[0].path) && iconKey("copy", "Copy", () => place(items, "copy")),
-  iconKey("move", "Move", () => place(items, "move")),
-  items.length === 1 && !inTrash(items[0].path) && iconKey("rename", "Rename", () => rename(items[0])),
-  iconKey("trash", "Delete", () => remove(items), { class: "danger" }),
-  iconKey("more", "More actions", (event) => itemMenu(event.currentTarget, items)),
-];
+const actionKeys = (items) => {
+  const trashed = inTrash(items[0].path);
+  const act = (name, title, word, run, props) => withName(iconKey(name, title, run, props), word);
+  return [
+    trashed && act("restore", "Restore", "Restore", () => restore(items)),
+    act("download", "Download", "Download", () => download(items)),
+    !trashed && act("copy", "Copy", "Copy", () => place(items, "copy"), { class: "wide-only" }),
+    act("move", "Move", "Move", () => place(items, "move")),
+    items.length === 1 && !trashed && act("rename", "Rename", "Rename", () => rename(items[0]), { class: "wide-only" }),
+    act("trash", "Delete", "Delete", () => remove(items), { class: "danger" }),
+    act("more", "More actions", "More", (event) => itemMenu(event.currentTarget, items)),
+  ];
+};
 
 const details = (items) => openDetails(items, go, { fixed: inTrash(items[0].path) }).catch((problem) => toast(problem.message, undefined, "error"));
 
@@ -1169,26 +1204,34 @@ function itemMenu(anchor, items) {
   const trashed = inTrash(item.path);
   const fixed = items.some(({ path }) => isFixed(path));
   const change = !trashed && !fixed;
-  openMenu(anchor, [
-    one && here.path !== item.path && ["Open", () => go(item.path), "Enter"],
-    one && ["Open in new tab", () => tabs.newTab(urlOf(item.path))],
-    one && ["Open in split screen", () => (shell || panes).split(urlOf(item.path))],
-    one && fixed && ["Change servers", () => goPage("servers", "/servers")],
-    !fixed && ["Download", () => download(items), isMac ? "⌘⇧D" : "Ctrl Shift D"],
-    !fixed && [one ? "Details and permissions…" : "Permissions…", () => details(items)],
-    one && !item.dir && kindOf(item.path) === "archive" && ["Extract here", () => extract(item)],
-    change && ["Color, flag and tags…", () => labelPanel(anchor, items, () => here.redraw?.())],
-    one && change && !onServer(item.path) && ["Share link…", () => share(item)],
-    one && change && item.dir && !onServer(item.path) && ["Ask for files…", () => askForFiles(item)],
-    one && !trashed && [isPinned(item.path) ? "Unpin from the rack" : "Pin to the rack", () => pin(item)],
-    one && change && ["Rename", () => rename(item), "F2"],
-    !fixed && ["Move to…", () => place(items, "move")],
-    change && ["Copy to…", () => place(items, "copy")],
-    change && ["Duplicate", () => copyAll(items, (item) => item.path)],
-    change && ["Compress…", () => compress(items)],
-    change && !onServer(item.path) && ["Delete", () => remove(items), "Del"],
-    !fixed && [trashed || onServer(item.path) ? "Delete for good" : "Delete without trash", () => deleteForGood(items), isMac ? "⌘⇧⌫" : "Ctrl Shift Del"],
-  ]);
+  const remote = onServer(item.path);
+  openMenu(
+    anchor,
+    [
+      trashed && ["Restore", () => restore(items)],
+      one && fixed && ["Change servers", () => goPage("servers", "/servers")],
+      one && !item.dir && kindOf(item.path) === "archive" && ["Extract here", () => extract(item)],
+      !fixed && ["Download", () => download(items), isMac ? "⌘⇧D" : "Ctrl Shift D"],
+      one && change && !remote && ["Share link…", () => share(item)],
+      one && change && ["Rename", () => rename(item), "F2"],
+      !fixed && ["Move to…", () => place(items, "move")],
+      change && ["Copy to…", () => place(items, "copy")],
+      !fixed && [one ? "Details and permissions…" : "Permissions…", () => details(items)],
+      change && !remote && ["Delete", () => remove(items), "Del"],
+      !fixed && (trashed || remote) && ["Delete for good", () => deleteForGood(items), isMac ? "⌘⇧⌫" : "Ctrl Shift Del"],
+    ],
+    [
+      one && here.path !== item.path && ["Open", () => go(item.path), "Enter"],
+      one && ["Open in new tab", () => tabs.newTab(urlOf(item.path))],
+      one && ["Open in split screen", () => (shell || panes).split(urlOf(item.path))],
+      change && ["Color, flag and tags…", () => labelPanel(anchor, items, () => here.redraw?.())],
+      one && change && item.dir && !remote && ["Ask for files…", () => askForFiles(item)],
+      one && !trashed && [isPinned(item.path) ? "Unpin from the rack" : "Pin to the rack", () => pin(item)],
+      change && ["Duplicate", () => copyAll(items, (item) => item.path)],
+      change && ["Compress…", () => compress(items)],
+      change && !remote && ["Delete without trash", () => deleteForGood(items), isMac ? "⌘⇧⌫" : "Ctrl Shift Del"],
+    ],
+  );
 }
 
 /** The selection when the row is part of it, otherwise only the row. */
@@ -1485,6 +1528,7 @@ const rename = (item) =>
 /** Stays with an open file that moved; otherwise shows the folder again. */
 function afterMove(from, to) {
   moved(from, to);
+  if (selecting) setSelecting(false);
   listings.clear();
   if (here.path !== from) return pc.has(from) ? pc.renamed(from, to) : refresh();
   history.replaceState(null, "", urlOf(to));
@@ -1501,13 +1545,20 @@ function place(items, how) {
   const copy = how === "copy";
   const one = items.length === 1 && nameOf(items[0].path);
   const way = route();
-  const taken = h("p", { class: "hint", hidden: true }, "That name is taken here, so the copy gets a number.");
+  const note = h("p", { class: "hint", role: "status", hidden: true });
+  const target = (item) => join(at, nameOf(item.path));
+  const going = () => items.filter((item) => target(item) !== item.path);
+  let allow;
   async function draw() {
+    const here = !copy && !going().length;
+    allow(!here);
+    note.hidden = !here;
+    if (here) note.textContent = one ? "It is in this folder now. Choose another one." : "They are in this folder now. Choose another one.";
     way.write(placeOf(one ? items[0].path : parentOf(items[0].path)), placeOf(one ? join(at, one) : at));
     const name = h("strong", {}, titleOf(at));
     try {
       const { entries } = await load(at);
-      taken.hidden = !(copy && one && entries.some((entry) => entry.name === one));
+      if (copy) (note.textContent = "That name is taken here, so the copy gets a number."), (note.hidden = !(one && entries.some((entry) => entry.name === one)));
       const folders = entries.filter((entry) => entry.dir && entry.name !== TRASH && !moving.has(join(at, entry.name)));
       folders.sort((a, b) => collator.compare(a.name, b.name));
       const enter = (path) => () => ((at = path), draw());
@@ -1520,23 +1571,30 @@ function place(items, how) {
       places.replaceChildren(h("p", {}, problem.message));
     }
   }
-  draw();
   const what = one || `${items.length} items`;
   return ask({
     title: `${copy ? "Copy" : "Move"} ${what}`,
-    before: [way, taken],
+    before: [way, note],
     content: places,
     action: copy ? "Copy here" : "Move here",
+    ready: (say) => ((allow = say), draw()),
     async run() {
-      const target = (item) => join(at, nameOf(item.path));
       if (copy) return void copyAll(items, target);
-      const going = items.filter((item) => target(item) !== item.path);
+      const all = going();
       let instant = true;
-      for (const item of going) (instant = (await move(item.path, target(item))) && instant), moved(item.path, target(item));
-      if (instant && going.length) showMoved(going, at);
-      toast(`Moved to ${titleOf(at)}.`);
-      afterMove(items[0].path, target(items[0]));
+      for (const item of all) (instant = (await move(item.path, target(item))) && instant), moved(item.path, target(item));
+      if (instant) showMoved(all, at);
+      sayMoved(all.map((item) => [item.path, target(item)]), at);
+      afterMove(all[0].path, target(all[0]));
     },
+  });
+}
+
+/** Says what moved, as pairs of the old and the new path, and offers the way back. */
+function sayMoved(pairs, at) {
+  toast(`${pairs.length === 1 ? nameOf(pairs[0][0]) : `${pairs.length} items`} moved to ${titleOf(at)}.`, async () => {
+    for (const [from, to] of pairs) await move(to, from), moved(to, from);
+    afterMove(pairs[0][1], pairs[0][0]);
   });
 }
 
@@ -1640,6 +1698,30 @@ async function trash(items) {
   afterRemoval(items);
 }
 
+/** Puts things from the trash back where they were. */
+async function restore(items) {
+  hideRows(items);
+  const back = [];
+  for (const { path } of items) {
+    try {
+      const answer = await call("POST", `/api/trash/restore?path=${encodeURIComponent(path)}`);
+      const to = (await answer.json()).path;
+      back.push([path, to]);
+      moved(path, to);
+    } catch (problem) {
+      problemCard(`Couldn't restore ${nameOf(path)}`, problem.message);
+    }
+  }
+  if (back.length) {
+    const places = new Set(back.map(([, to]) => parentOf(to)));
+    const where = places.size === 1 ? titleOf([...places][0]) : "their folders";
+    toast(back.length === 1 ? `${nameOf(back[0][1])} is back in ${where}.` : `${back.length} items are back in ${where}.`);
+  }
+  listings.clear();
+  if (here.file && back[0]?.[0] === here.path) return go(back[0][1]);
+  refresh();
+}
+
 const deleteForGood = (items) =>
   ask({
     title: items.length === 1 ? `Delete ${nameOf(items[0].path)} for good?` : `Delete ${items.length} items for good?`,
@@ -1666,6 +1748,7 @@ async function eraseNow(items) {
 
 function hideRows(items) {
   const paths = new Set(items.map((item) => item.path));
+  if (selecting) setSelecting(false); // What was selected goes, so there is nothing more to choose.
   for (const row of app.querySelectorAll("tbody tr[data-path]")) {
     if (!paths.has(row.dataset.path)) continue;
     row.inert = true; // Its file is about to be gone: no press and no look ahead any more.
@@ -1781,12 +1864,7 @@ addEventListener("drop", async (event) => {
   } catch (problem) {
     toast(problem.message, undefined, "error");
   }
-  if (done.length) {
-    toast(`${done.length === 1 ? nameOf(done[0].path) : `${done.length} items`} moved to ${titleOf(target.path)}.`, async () => {
-      for (const item of done) await move(to(item), item.path), moved(to(item), item.path);
-      refresh();
-    });
-  }
+  if (done.length) sayMoved(done.map((item) => [item.path, to(item)]), target.path);
   refresh();
 });
 
@@ -1874,7 +1952,7 @@ addEventListener("keydown", (event) => {
   (shell || panes).split(here.page ? "/" : urlOf(here.path));
 });
 
-window.silentfiles = { ...panes.shell, playAudio, pauseAudio, stir: idle.stir, display, step, mayLeave, signedOut, isDirty: pc.isDirty };
+window.silentfiles = { ...panes.shell, place: markPlace, playAudio, pauseAudio, stir: idle.stir, display, step, mayLeave, signedOut, isDirty: pc.isDirty };
 if (shell) for (const type of ["pointerdown", "focusin"]) addEventListener(type, () => shell.activate(window));
 onChanges(renew);
 onSignedOut(signedOut);
@@ -1884,8 +1962,8 @@ function warmUp() {
   if (warm) return;
   warm = true;
   (window.requestIdleCallback ?? setTimeout)(async () => {
-    const { openEditor } = await import("./editor.js");
-    (window.requestIdleCallback ?? setTimeout)(() => openEditor({ parent: h("div"), text: "one\ntwo\n", name: "warm.txt", settings: editorSettings() }));
+    const editor = await import("./editor.js").catch(() => {}); // Leaving the page now stops it. Whoever needs it asks again.
+    if (editor) (window.requestIdleCallback ?? setTimeout)(() => editor.openEditor({ parent: h("div"), text: "one\ntwo\n", name: "warm.txt", settings: editorSettings() }));
   });
 }
 // The server knows whether somebody is signed in, so nothing is asked for in vain.
