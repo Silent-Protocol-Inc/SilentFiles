@@ -1,5 +1,5 @@
 // Carries bytes to the server, for the owner and for guests: with progress, and patient when the connection breaks.
-import { Problem } from "./server.js";
+import { isStopped, Problem } from "./server.js";
 
 export const PIECE = 8 * 1024 * 1024; // Also below what proxies such as Cloudflare let through at once.
 const SILENT = 40_000;
@@ -20,6 +20,7 @@ export function send(method, url, body, onprogress, stop) {
     request.onloadend = () => clearTimeout(watch);
     request.onload = () => {
       if (request.status < 300) return resolve(request.responseText);
+      if (isStopped(request.getResponseHeader("cf-mitigated"))) return reject(new Problem(0)); // It goes on after the check.
       const problem = new Problem(request.status, request.responseText);
       if (request.status === 409 && request.responseText.startsWith("{")) problem.at = JSON.parse(request.responseText).at;
       reject(problem);

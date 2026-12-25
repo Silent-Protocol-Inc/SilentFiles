@@ -267,7 +267,24 @@ async function walk(name, part) {
         await page.waitForFunction(() => window.carried === 2);
         await page.locator("h1:visible").click();
         await page.waitForFunction(() => !document.querySelector("tr[data-awaited], .handed"));
-        for (const file of ["Harbour.txt", "Island.txt", "Jetty.txt"]) await trash(file);
+        // The scene ends after the list was built anew and before a slow browser draws it: no slot stays empty.
+        await page.locator("input[type=file]:not([webkitdirectory])").setInputFiles({ name: "Quay.txt", mimeType: "text/plain", buffer: Buffer.from("Quay") });
+        await page.waitForFunction(() => window.carried === 3);
+        await writeFile(`${server.folder}/${folder}/Pier.txt`, "Pier");
+        const listed = page.waitForResponse((answer) => answer.url().includes("/api/list"));
+        await page.evaluate(() => {
+          const soon = window.setTimeout;
+          window.setTimeout = (run, wait, ...rest) => soon(run, wait ?? 1500, ...rest);
+          new BroadcastChannel("silentfiles").postMessage("changed");
+        });
+        await listed;
+        await page.waitForTimeout(100);
+        await page.locator("h1:visible").click();
+        await page.locator('tr[data-path$="/Pier.txt"]').waitFor();
+        assert.equal(await page.locator("tr[data-awaited]").count(), 0, "an uploaded file stays hidden");
+        await page.reload();
+        await page.locator('tr[data-path$="/Quay.txt"]').waitFor();
+        for (const file of ["Harbour.txt", "Island.txt", "Jetty.txt", "Quay.txt", "Pier.txt"]) await trash(file);
       }
       // A large copy shows the tape deck with its details
       await menu("large.bin", "Copy");
@@ -1729,6 +1746,49 @@ async function walk(name, part) {
         assert.equal(await slider("All sounds").inputValue(), "60");
       } else assert.ok((await heard(() => on("All sounds").click())).count > 0, "back with a sample");
     },
+    async chapters() {
+      await page.goto("/settings");
+      const keys = page.getByRole("navigation", { name: "Settings" });
+      await keys.waitFor();
+      await page.evaluate(() => (document.querySelector(".settings").dataset.same = "yes"));
+      const pressed = (label) => page.waitForFunction((label) => {
+        const current = [...document.querySelectorAll(".chapters [aria-current]")];
+        return current.length === 1 && current[0].textContent === label;
+      }, label);
+      for (const label of ["Code editor", "Files", "Server", "Security", "GitHub", "Account", "Appearance"]) {
+        await keys.getByRole("link", { name: label, exact: true }).click();
+        await pressed(label);
+        // The section stands right under the keys, or as high as the end of the page lets it.
+        await page.waitForFunction((id) => {
+          const sheet = document.querySelector(".sheet");
+          const gap = document.getElementById(id).getBoundingClientRect().top - document.querySelector(".chapters").getBoundingClientRect().bottom;
+          return Math.abs(gap) < 3 || (gap > 0 && sheet.scrollTop + sheet.clientHeight >= sheet.scrollHeight - 2);
+        }, label.toLowerCase().replace(" ", "-"));
+        await pressed(label);
+        const strip = await page.evaluate(() => document.querySelector(".chapters").getBoundingClientRect().top - document.querySelector(".sheet").getBoundingClientRect().top);
+        assert.ok(strip >= -1, "the keys stay in view");
+        if (label === "Files" || label === "Server") await fits(`chapters-${label.toLowerCase()}`);
+      }
+      assert.equal(await page.locator(".settings").getAttribute("data-same"), "yes", "the page was drawn again");
+      // The keys follow whoever scrolls.
+      await page.evaluate(() => {
+        const sheet = document.querySelector(".sheet");
+        sheet.dispatchEvent(new Event("wheel"));
+        sheet.scrollTop = sheet.scrollHeight;
+      });
+      await pressed("Server");
+      // The address leads back to the same section.
+      await keys.getByRole("link", { name: "Files", exact: true }).click();
+      await page.reload();
+      await pressed("Files");
+      await page.waitForFunction(() => document.querySelector(".sheet").scrollTop > 100);
+      // A place on the same page is no other page.
+      await page.goto("/");
+      await page.locator(".sheet h1").waitFor();
+      await page.evaluate(() => ((document.querySelector(".sheet").dataset.same = "yes"), (location.hash = "somewhere")));
+      await page.waitForTimeout(400);
+      assert.equal(await page.locator(".sheet").getAttribute("data-same"), "yes", "the folder was drawn again");
+    },
     async machine() {
       // The lamp tells the truth: it goes out with the connection and comes back with it.
       const lamp = page.locator(".desk .contact");
@@ -1737,6 +1797,37 @@ async function walk(name, part) {
       await page.locator('.desk .contact[data-state="off"]').waitFor({ state: "attached" });
       await page.context().setOffline(false);
       await page.locator('.desk .contact[data-state="on"]').waitFor({ state: "attached" });
+      // Cloudflare wants to check the visitor again. A page that is only looked at loads anew, one that plays or writes does not.
+      const check = { status: 403, headers: { "cf-mitigated": "challenge" }, body: "<!DOCTYPE html><title>Just a moment...</title>" };
+      const look = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await page.route("**/shortcuts", (route) => route.fulfill(check));
+      await Promise.all([page.waitForEvent("load"), look()]);
+      await page.locator('.desk .contact[data-state="on"]').waitFor({ state: "attached" });
+      // It comes back at once, so the page says so and does not load for ever.
+      await look();
+      const card = page.getByText("Cloudflare wants to check your connection again");
+      await card.waitFor();
+      await page.getByRole("link", { name: "Pass the check in a new tab" }).waitFor();
+      await fits("the check");
+      await page.locator('.desk .contact[data-state="off"]').waitFor({ state: "attached" });
+      // Passed in another tab: everything goes on.
+      await page.unroute("**/shortcuts");
+      await look();
+      await card.waitFor({ state: "detached" });
+      await page.locator('.desk .contact[data-state="on"]').waitFor({ state: "attached" });
+      // With a dialog open nothing is taken away.
+      await page.evaluate(() => sessionStorage.clear());
+      await page.getByRole("button", { name: "New", exact: true }).click();
+      await page.locator(".menu").getByRole("button", { name: /folder/i }).first().click();
+      await dialog.waitFor();
+      await page.route("**/shortcuts", (route) => route.fulfill(check));
+      await look();
+      await card.waitFor({ state: "attached" });
+      assert.ok(await dialog.isVisible(), "the dialog is still there");
+      await page.unroute("**/shortcuts");
+      await page.keyboard.press("Escape");
+      await look();
+      await card.waitFor({ state: "detached" });
       // What is counted is what is listed.
       const counted = page.locator(".tally .records");
       assert.equal(await counted.textContent(), "No records");
@@ -2177,7 +2268,7 @@ async function walk(name, part) {
     }
     await parts[part]();
     // The previewed page and the uploads are broken on purpose.
-    const expected = part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : /^$/;
+    const expected = part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "machine" ? /403 .*\/shortcuts/ : /^$/;
     assert.deepEqual(problems.filter((text) => !expected.test(text)), []);
   }
 
@@ -2244,7 +2335,7 @@ function paper(pages) {
 /** One page that says "Secret", locked with the password "sesame" */
 const LOCKED = "JVBERi0xLjcKJcfsj6IKJSVJbnZvY2F0aW9uOiBncyAtcSAtZE5PUEFVU0UgLWRCQVRDSCAtc0RFVklDRT1wZGZ3cml0ZSAtZEVtYmVkQWxsRm9udHM9ZmFsc2UgLXNPd25lclBhc3N3b3JkPT8gLXNVc2VyUGFzc3dvcmQ9PyAtZEVuY3J5cHRpb25SPTMgLWRLZXlMZW5ndGg9MTI4IC1zT3V0cHV0RmlsZT0/ID8KNSAwIG9iago8PC9MZW5ndGggNiAwIFIvRmlsdGVyIC9GbGF0ZURlY29kZT4+CnN0cmVhbQowz9/Er1Vm/qr2E9pO3i4Qk0efvsLUlfvFFM/PTu1bsU0YgVzN4kQru2T7dK3yS5xMcHTZ2Czh7eGO7n6mL7ebDtvdmljriUwY15uXRHK0ZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjc5CmVuZG9iago0IDAgb2JqCjw8L1R5cGUvUGFnZS9NZWRpYUJveCBbMCAwIDU5NSA4NDJdCi9Sb3RhdGUgMC9QYXJlbnQgMyAwIFIKL1Jlc291cmNlczw8L1Byb2NTZXRbL1BERiAvVGV4dF0KL0ZvbnQgOCAwIFIKPj4KL0NvbnRlbnRzIDUgMCBSCj4+CmVuZG9iagozIDAgb2JqCjw8IC9UeXBlIC9QYWdlcyAvS2lkcyBbCjQgMCBSCl0gL0NvdW50IDEKPj4KZW5kb2JqCjEgMCBvYmoKPDwvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMyAwIFIKL01ldGFkYXRhIDkgMCBSCj4+CmVuZG9iago4IDAgb2JqCjw8L1I3CjcgMCBSPj4KZW5kb2JqCjcgMCBvYmoKPDwvQmFzZUZvbnQvSGVsdmV0aWNhL1R5cGUvRm9udAovU3VidHlwZS9UeXBlMT4+CmVuZG9iago5IDAgb2JqCjw8L1R5cGUvTWV0YWRhdGEKL1N1YnR5cGUvWE1ML0xlbmd0aCAxMTgzPj5zdHJlYW0KPD94cGFja2V0IGJlZ2luPSfvu78nIGlkPSdXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQnPz4KPD9hZG9iZS14YXAtZmlsdGVycyBlc2M9IkNSTEYiPz4KPHg6eG1wbWV0YSB4bWxuczp4PSdhZG9iZTpuczptZXRhLycgeDp4bXB0az0nWE1QIHRvb2xraXQgMi45LjEtMTMsIGZyYW1ld29yayAxLjYnPgo8cmRmOlJERiB4bWxuczpyZGY9J2h0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMnIHhtbG5zOmlYPSdodHRwOi8vbnMuYWRvYmUuY29tL2lYLzEuMC8nPgo8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIiB4bWxuczpwZGY9J2h0dHA6Ly9ucy5hZG9iZS5jb20vcGRmLzEuMy8nIHBkZjpQcm9kdWNlcj0nR1BMIEdob3N0c2NyaXB0IDEwLjAwLjAnLz4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSdodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvJz48eG1wOk1vZGlmeURhdGU+MjAyNi0xMi0yNVQxNToyNToyNSswNzowMDwveG1wOk1vZGlmeURhdGU+Cjx4bXA6Q3JlYXRlRGF0ZT4yMDI2LTEyLTI1VDE1OjI1OjI1KzA3OjAwPC94bXA6Q3JlYXRlRGF0ZT4KPHhtcDpDcmVhdG9yVG9vbD5Vbmtub3duQXBwbGljYXRpb248L3htcDpDcmVhdG9yVG9vbD48L3JkZjpEZXNjcmlwdGlvbj4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eGFwTU09J2h0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8nIHhhcE1NOkRvY3VtZW50SUQ9J3V1aWQ6NDhhOGFhMmYtMzg1OS0xMWZkLTAwMDAtYjEzMTNhOTc5OTVmJy8+CjxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOmRjPSdodHRwOi8vcHVybC5vcmcvZGMvZWxlbWVudHMvMS4xLycgZGM6Zm9ybWF0PSdhcHBsaWNhdGlvbi9wZGYnPjxkYzp0aXRsZT48cmRmOkFsdD48cmRmOmxpIHhtbDpsYW5nPSd4LWRlZmF1bHQnPlVudGl0bGVkPC9yZGY6bGk+PC9yZGY6QWx0PjwvZGM6dGl0bGU+PC9yZGY6RGVzY3JpcHRpb24+CjwvcmRmOlJERj4KPC94OnhtcG1ldGE+CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKPD94cGFja2V0IGVuZD0ndyc/PgplbmRzdHJlYW0KZW5kb2JqCjIgMCBvYmoKPDwvUHJvZHVjZXIoXDAwM2Q/XDAxM1wzMjZcMjAzXDI2M1wyMTNcMjc0XDAzNlwyNzA6XDM2M1wzNDBcMzA3XDMyMVwyNTI+VVwwMDNcMjYydlwwMjApCi9DcmVhdGlvbkRhdGUoXDAwMFwwMTZBXDAzM1wyNDNcMzM1XDM1NVwzMTJcMzcyWFwzNTJ9XDI1MFwyNDVcMjAxXDMwNFwyNjA+TFwwMjRcMjYyaFwwMDcpCi9Nb2REYXRlKFwwMDBcMDE2QVwwMzNcMjQzXDMzNVwzNTVcMzEyXDM3MlhcMzUyfVwyNTBcMjQ1XDIwMVwzMDRcMjYwPkxcMDI0XDI2MmhcMDA3KT4+ZW5kb2JqCjEwIDAgb2JqCjw8L0ZpbHRlciAvU3RhbmRhcmQgL1YgMiAvTGVuZ3RoIDEyOCAvUiAzIC9QIDQyOTQ5NjcyOTIgL08gKFxytZVMzSNlaedlkGyvZORCmkwg1umW/e+WPptQgPnggykKL1UgKEJBIKBb1KpYz3wfAs3odohcKL9OXk51ikFkAE5W//oBCCk+PgplbmRvYmoKeHJlZgowIDExCjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDU0NCAwMDAwMCBuIAowMDAwMDAxOTYwIDAwMDAwIG4gCjAwMDAwMDA0ODUgMDAwMDAgbiAKMDAwMDAwMDM0NCAwMDAwMCBuIAowMDAwMDAwMTc3IDAwMDAwIG4gCjAwMDAwMDAzMjYgMDAwMDAgbiAKMDAwMDAwMDYzNyAwMDAwMCBuIAowMDAwMDAwNjA4IDAwMDAwIG4gCjAwMDAwMDA3MDEgMDAwMDAgbiAKMDAwMDAwMjIzOSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDExIC9Sb290IDEgMCBSIC9JbmZvIDIgMCBSCi9JRCBbPDQwNTlCNzM2NTZFMUY3NTc4QzgxQzVBQTk2OTIwOEIxPjw0MDU5QjczNjU2RTFGNzU3OEM4MUM1QUE5NjkyMDhCMT5dCi9FbmNyeXB0IDEwIDAgUiA+PgpzdGFydHhyZWYKMjM5MQolJUVPRgo=";
 
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
+const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "chapters", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

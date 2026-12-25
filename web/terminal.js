@@ -1,5 +1,6 @@
 // The machine around the files: a display with the name and the connection above them, and one below that counts what is shown.
 import { h, icon, isCalm } from "./dom.js";
+import { isStopped } from "./server.js";
 
 const lamp = h("span", { class: "contact", role: "status" });
 /** Both machines have one, and both say the same. */
@@ -37,7 +38,8 @@ function connection(now) {
 async function look() {
   if (document.hidden) return;
   try {
-    connection((await fetch("/shortcuts", { method: "HEAD", cache: "no-store" })).status < 500);
+    const { status, headers } = await fetch("/shortcuts", { method: "HEAD", cache: "no-store" });
+    connection(!isStopped(headers.get("cf-mitigated")) && status < 500);
   } catch {
     connection(false);
   }

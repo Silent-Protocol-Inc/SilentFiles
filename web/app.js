@@ -13,6 +13,7 @@ import * as tabs from "./tabs.js";
 import * as panes from "./panes.js";
 import * as pc from "./pc.js";
 import { openCinema, prepare } from "./cinema.js";
+import { watchPassage } from "./passage.js";
 import { pauseAudio, playAudio, stopAudio } from "./player.js";
 import * as programs from "./programs.js";
 import { setKey } from "./set.js";
@@ -277,6 +278,8 @@ async function setSheet(path, children, direction, back) {
       bay.replaceChildren(tabs.tabStrip({ go: visit, add: addMenu }), sheet);
       here.list = listings.get(path);
       here.sheet = sheet;
+      // The list may be older than the end of the scene that brought its files.
+      for (const row of sheet.querySelectorAll("tr[data-awaited]")) if (!arriving.has(row.dataset.path)) row.removeAttribute("data-awaited");
       if (!sheet.querySelector(".rows")) tell(here.file ? "1 record open" : sheet.querySelector("h1")?.textContent);
     };
     if (!direction && !here.page && old?.dataset.of === path && old.querySelector(".rows, .fresh") && sheet.querySelector(".fresh")) {
@@ -442,6 +445,7 @@ async function showPage(name, direction) {
 
 addEventListener("popstate", async () => {
   const wanted = location.pathname;
+  if (wanted === (here.address ?? urlOf(here.path))) return; // Only the place on this page changed.
   if (pc.isDirty() && !(pc.has(pathOfPage()) && !pageOfAddress())) {
     history.pushState(null, "", urlOf(here.path));
     if (!(await mayLeave())) return;
@@ -449,7 +453,9 @@ addEventListener("popstate", async () => {
   }
   open("out");
 });
-addEventListener("beforeunload", (event) => (pc.isDirty() || isUploading() || panes.isDirty()) && event.preventDefault());
+const isUnsaved = () => pc.isDirty() || isUploading() || panes.isDirty();
+addEventListener("beforeunload", (event) => isUnsaved() && event.preventDefault());
+watchPassage(() => isUnsaved() || document.querySelector("dialog[open], .player[data-playing]"));
 addEventListener("keydown", (event) => {
   if (event.key !== "/" || event.target.closest("input, dialog, [contenteditable]")) return;
   const search = app.querySelector(".search");

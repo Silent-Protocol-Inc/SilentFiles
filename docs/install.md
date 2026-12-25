@@ -122,6 +122,12 @@ same address.
 
 Without a domain, an SSH tunnel does it: `ssh -L 8097:127.0.0.1:8097 your-server`, then open <http://localhost:8097>.
 
+### With the check of Cloudflare
+
+When Cloudflare checks visitors, a passed check lasts as long as **Challenge Passage** in its security settings says, 30 minutes unless
+you change it. After that the open page loads again by itself and Cloudflare shows its check. With unsaved text, an upload, music or an
+open window, the page stays and offers to pass the check in a new tab.
+
 ## Start with the computer
 
 **Linux (systemd)**, as `~/.config/systemd/user/silentfiles.service`:

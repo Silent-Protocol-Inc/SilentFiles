@@ -44,6 +44,8 @@ Scope: the whole repository, read from the source on 25 December 2026 (version 1
 | Cassette rack: pinned, opened lately, free space | `web/rack.js` | `/api/space` |
 | Tabs, their menu, names and colors | `web/tabs.js` | none |
 | Archive machine: name, connection lamp, tabs, sheet, counts | `web/terminal.js` (`terminal`, `bay`, `tell`), filled by `web/app.js#setSheet` and `#table`; styles `.desk`, `.drawer`, `.nameplate`, `.counts`, `--slot` | `reached` events from `web/server.js#call`; `HEAD /shortcuts` every 30 s, without a session |
+| The keys above the settings: bring a section up, show which one is read | `web/settings.js#chapters`; test part `chapters` | none |
+| A new check by Cloudflare: load again, or a card | `web/passage.js#watchPassage`, told by `web/server.js#isStopped`; test part `machine` | none |
 | Search machine: display, lamp, Find, all files or this folder | `web/finder.js`; the search itself is `look` in `web/app.js#folderSheet` | `/api/search`, `/api/search/inside` |
 | Select, View, New, Upload | `web/app.js#folderSheet`, `web/settings.js#viewControls`, `web/app.js#create` | `/api/search`, `/api/folder`, `/api/file` |
 | Upload files or a folder, go on after a broken connection | `web/send.js` (pieces, also for guests), `web/upload.js#upload`, `#fromPicker`, `#fromDrop`; dragged from the device: `web/app.js` (dragover, drop), `web/landing.js` | `/api/upload` |

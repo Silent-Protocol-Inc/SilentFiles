@@ -1,6 +1,6 @@
 // The owner's choices, kept in this browser, and the page to change them.
 import { accountSections } from "./account.js";
-import { canTransition, face, h, isPhone, transition } from "./dom.js";
+import { canTransition, face, h, isCalm, isPhone, transition } from "./dom.js";
 import { checkUp } from "./details.js";
 import { githubSection } from "./git.js";
 import { call } from "./server.js";
@@ -9,6 +9,65 @@ import { toast } from "./ui.js";
 
 const KEY = "silentfiles";
 const SECTIONS = ["Appearance", "Files", "Code editor", "Account", "Security", "GitHub", "Server"];
+
+/** The keys above the settings. They stay in view, bring their section up, and the one whose section is read is pressed in. */
+function chapters() {
+  const keys = SECTIONS.map((name) => {
+    const id = name.toLowerCase().replace(" ", "-");
+    const press = (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      history.replaceState(null, "", `#${id}`);
+      bring(id, !isCalm());
+    };
+    return h("a", { class: "key", href: `#${id}`, onclick: press }, face(name));
+  });
+  const nav = h("nav", { class: "chapters", "aria-label": "Settings" }, keys);
+  const sections = () => [...nav.parentNode.querySelectorAll(":scope > section[id]")];
+  let sheet;
+  // A short section at the end never reaches the top. Its key stays pressed until the reader scrolls.
+  let aimed = false;
+
+  const mark = (id) => {
+    for (const key of keys) {
+      if (key.hash !== `#${id}`) key.removeAttribute("aria-current");
+      else if (!key.hasAttribute("aria-current")) {
+        key.setAttribute("aria-current", "true");
+        nav.scrollTo({ left: key.offsetLeft - (nav.clientWidth - key.offsetWidth) / 2, behavior: isCalm() ? "auto" : "smooth" });
+      }
+    }
+  };
+  const look = () => {
+    if (aimed) return;
+    const all = sections();
+    const edge = nav.getBoundingClientRect().bottom + 48;
+    const isEnd = sheet.scrollTop > 0 && sheet.scrollTop + sheet.clientHeight >= sheet.scrollHeight - 2;
+    mark((isEnd ? all.at(-1) : (all.findLast((section) => section.getBoundingClientRect().top <= edge) ?? all[0])).id);
+  };
+  const bring = (id, glide) => {
+    const section = sections().find((one) => one.id === id);
+    if (!section) return;
+    aimed = true;
+    mark(id);
+    const top = sheet.scrollTop + section.getBoundingClientRect().top - sheet.getBoundingClientRect().top - nav.offsetHeight;
+    sheet.scrollTo({ top, behavior: glide ? "smooth" : "auto" });
+    // The keyboard goes on from here.
+    const heading = section.querySelector("h2");
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  };
+  // Called once the page is in place.
+  new ResizeObserver((_, observer) => {
+    if (!nav.isConnected) return observer.disconnect();
+    if (sheet) return look();
+    sheet = nav.closest(".sheet");
+    for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) sheet.addEventListener(type, () => (aimed = false), { passive: true, capture: true });
+    sheet.addEventListener("scroll", look, { passive: true });
+    if (location.hash) bring(location.hash.slice(1), false);
+    look();
+  }).observe(nav);
+  return nav;
+}
 const THEMES = [
   ["afterhours", "After hours"],
   ["daylight", "Daylight"],
@@ -306,7 +365,7 @@ export function settingsSheet({ version, signOut }) {
   return h(
     "div",
     { class: "settings" },
-    h("nav", { class: "actions", "aria-label": "Settings" }, SECTIONS.map((name) => h("a", { class: "key", href: `#${name.toLowerCase().replace(" ", "-")}` }, face(name)))),
+    chapters(),
     h("p", { class: "kept", role: "status" }, "Appearance, files and editor choices are saved in this browser."),
     h(
       "section",

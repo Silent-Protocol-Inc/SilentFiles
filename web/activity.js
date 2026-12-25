@@ -121,6 +121,7 @@ export function problemCard(title, reason) {
   const card = h("div", { role: "alert" }, h("span", {}, title), h("em", {}, reason), iconButton("close", "Dismiss", () => gone(card, SINK)));
   area.append(card);
   play("error");
+  return card;
 }
 
 export function activitySheet(records, { redraw, clear }) {

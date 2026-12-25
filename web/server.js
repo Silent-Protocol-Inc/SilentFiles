@@ -40,6 +40,13 @@ export class Problem extends Error {
   }
 }
 
+/** The answer comes from Cloudflare, which wants to check the visitor again, and not from SilentFiles. */
+export function isStopped(mark) {
+  const stopped = mark === "challenge";
+  dispatchEvent(new CustomEvent("passage", { detail: !stopped }));
+  return stopped;
+}
+
 // Other panes and tabs show the same files, so they hear about every change.
 const CHANGES = /^\/api\/(file|folder|move|trash|item|labels|servers)\b/;
 const channel = new BroadcastChannel("silentfiles");
@@ -64,7 +71,9 @@ export async function call(method, url, { body, headers } = {}) {
     dispatchEvent(new CustomEvent("reached", { detail: false }));
     throw new Problem(0);
   }
-  dispatchEvent(new CustomEvent("reached", { detail: true }));
+  const stopped = isStopped(response.headers.get("cf-mitigated"));
+  dispatchEvent(new CustomEvent("reached", { detail: !stopped }));
+  if (stopped) throw new Problem(0);
   if (response.ok) {
     if (method !== "GET" && CHANGES.test(url)) announce();
     return response;
