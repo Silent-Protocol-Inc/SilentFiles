@@ -6,7 +6,7 @@
 # SILENTFILES_BIN       the folder to install into (default: ~/.local/bin, in Termux its own bin folder)
 # SILENTFILES_DOWNLOAD  another place to download from: an address or a folder
 #
-# While the repository is private, the GitHub command line program `gh` fetches the files, signed in to an account with access.
+# For a private copy of the repository, the GitHub command line program `gh` fetches the files, signed in to an account with access.
 set -eu
 
 repo=Silent-Protocol-Inc/SilentFiles

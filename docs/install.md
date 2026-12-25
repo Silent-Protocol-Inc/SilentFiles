@@ -52,26 +52,6 @@ docker compose run --rm --user root --cap-add CHOWN --entrypoint chown silentfil
 | `SILENTFILES_BIN` | The folder to install into. |
 | `SILENTFILES_DOWNLOAD` | Another place to download from: an address, or a folder with the files of a release. |
 
-## Installing from the private repository
-
-While the repository is private, GitHub gives its files only to accounts with access. Sign in once with the
-[GitHub command line program](https://cli.github.com), then:
-
-```sh
-gh auth login
-gh release download --repo Silent-Protocol-Inc/SilentFiles --pattern install.sh --output - | sh
-```
-
-On Windows:
-
-```powershell
-gh auth login
-gh release download --repo Silent-Protocol-Inc/SilentFiles --pattern install.ps1 --output - | Out-String | iex
-```
-
-The installer uses `gh` as well when it can't download directly. For Docker, sign in with a token that may read packages:
-`docker login ghcr.io`.
-
 ## From source
 
 ```sh

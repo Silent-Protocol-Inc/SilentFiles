@@ -33,10 +33,6 @@ docker run -d --name silentfiles -p 127.0.0.1:8097:8097 -v "$PWD:/files" -v sile
 docker logs silentfiles
 ```
 
-> [!NOTE]
-> The repository is private for now. Until that changes, these commands need an account with access: see
-> [Installing from the private repository](docs/install.md#installing-from-the-private-repository).
-
 ## Start
 
 ```sh
