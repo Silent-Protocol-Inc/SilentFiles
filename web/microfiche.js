@@ -252,7 +252,14 @@ export function openReader(item, { download, home }) {
       clearTimeout(later);
       later = setTimeout(() => leaf && !leaving && sharpen().catch(fail), 140);
     }
-    const refit = () => leaf && fit && zoomTo(fitted(leaf.sheet), undefined, true);
+    /** The first line that can be read stays the first line. */
+    function refit() {
+      if (!leaf || !fit) return;
+      const { left, top, width } = matte.getBoundingClientRect();
+      const isAtTop = matte.scrollTop <= 1;
+      zoomTo(fitted(leaf.sheet), { x: left + width / 2, y: top }, true);
+      if (isAtTop) matte.scrollTop = 0;
+    }
 
     function fail(problem) {
       matte.removeAttribute("aria-busy");

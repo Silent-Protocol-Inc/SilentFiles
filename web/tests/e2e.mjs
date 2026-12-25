@@ -1493,12 +1493,16 @@ async function walk(name, part) {
       for (let i = 0; i < 3; i++) await control("Turn the page");
       await control("Light text on dark");
       await sharp(reached);
+      const high = () => page.evaluate(() => Math.round(document.querySelector(".matte").scrollTop));
+      await page.evaluate(() => (document.querySelector(".matte").scrollTop = 0));
       await control("Full screen");
       await page.locator(".darkroom[data-full]:not([data-passing])").waitFor();
+      assert.equal(await high(), 0, "the top of the page stays in view in full screen");
       await sharp(reached);
       await fits("reader-full");
       await page.keyboard.press("Escape");
       await page.locator(".darkroom:not([data-full], [data-passing])").waitFor();
+      assert.equal(await high(), 0, "and after it");
       await under(reached);
       await control("Eject");
       await page.locator(".darkroom").waitFor({ state: "detached" });
