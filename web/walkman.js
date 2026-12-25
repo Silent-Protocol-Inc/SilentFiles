@@ -157,13 +157,15 @@ export function createWalkman() {
 
     /**
      * After the last song: the machine has stopped, the lid springs open, the cassette is lifted out and flies back to
-     * its file, whose picture is at `spot`, and the lid shuts. `landed` runs when it is there, `done` at the end.
+     * its file, whose picture is at `spot`, and the lid shuts. `landed` runs when it is there, `done` at the end. After a
+     * `press` on Eject the lid opens as soon as the key is down.
      */
-    eject(player, { spot, landed, done }) {
+    eject(player, { press, spot, landed, done }) {
       scene?.end();
       const moves = [];
       const move = (node, frames, options) => moves.push(node.animate(frames, { fill: "both", ...options }));
-      const at = { latch: 620, out: 710, home: 1610, shut: 1500 }; // The silence after a song belongs to it.
+      const latch = press ? 110 : 620; // The silence after a song belongs to it.
+      const at = { latch, out: latch + 90, home: latch + 990, shut: latch + 880 };
       const { top } = player.getBoundingClientRect();
       const lid = at.shut - at.latch;
       move(

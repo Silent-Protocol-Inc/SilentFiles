@@ -150,7 +150,7 @@ async function pass() {
       },
       "starting music": async () => (await link("aa.wav").click(), await player.getByRole("button", { name: "Pause" }).waitFor()),
       "changing cassettes": async () => (await player.getByRole("button", { name: "Next" }).click(), await page.waitForTimeout(700), await player.getByRole("button", { name: "Pause" }).waitFor()),
-      "putting the player aside": async () => page.getByRole("button", { name: "Put the player aside" }).click(),
+      "putting the player aside": async () => page.getByRole("button", { name: "Put on the keychain" }).click(),
       "swinging the charm": async () => {
         const { x, y, width, height } = await page.getByRole("button", { name: /^Show the player/ }).boundingBox();
         await page.mouse.move(x + width / 2, y + height * 0.75);
@@ -161,7 +161,7 @@ async function pass() {
       "pulling the keychain": async () => page.getByRole("button", { name: /^Show the player/ }).click(),
       "the cassette going home": async () => (await player.getByRole("slider", { name: "Position" }).evaluate((node) => ((node.value = node.max - 0.05), node.dispatchEvent(new Event("change")))), await player.waitFor({ state: "detached" })),
       "starting music again": async () => (await link("aa.wav").click(), await player.getByRole("button", { name: "Pause" }).waitFor()),
-      "closing the player": async () => player.getByRole("button", { name: "Close the player" }).click(),
+      "closing the player": async () => player.getByRole("button", { name: "Eject the cassette" }).click(),
       "inserting a video": async () => (await link("ab.webm").click(), await page.waitForFunction(() => document.querySelector(".cinema video")?.currentTime > 0.2)),
       "ejecting it": async () => (await page.getByRole("button", { name: "Eject" }).click(), await page.locator(".cinema").waitFor({ state: "detached" }), await page.locator(".carried").waitFor({ state: "detached" })),
       "inserting a slide": async () => (await link("ac.jpg").click(), await page.locator(".darkroom[data-lamp=on]:not([data-scene])").waitFor()),

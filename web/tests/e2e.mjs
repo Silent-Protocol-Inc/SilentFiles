@@ -359,7 +359,7 @@ async function walk(name, part) {
       // Put aside, a keychain stays. It takes a press to get the player back, and the music goes on.
       const keychain = page.getByRole("button", { name: /^Show the player: Night drive/ });
       await player.getByRole("button", { name: "Play", exact: true }).click();
-      await player.getByRole("button", { name: "Put the player aside" }).click();
+      await player.getByRole("button", { name: "Put on the keychain" }).click();
       await player.waitFor({ state: "hidden" });
       await page.waitForTimeout(400);
       await shot("keychain");
@@ -404,7 +404,7 @@ async function walk(name, part) {
       await page.mouse.up();
       await player.waitFor();
       await charm.waitFor({ state: "detached" });
-      await player.getByRole("button", { name: "Put the player aside" }).click();
+      await player.getByRole("button", { name: "Put on the keychain" }).click();
       if (name === "phone" && engine === "chromium") {
         // With a finger: a tap that is not quite still, a drag that is let go early, and one that goes all the way.
         const finger = await page.context().newCDPSession(page);
@@ -422,7 +422,7 @@ async function walk(name, part) {
           await page.waitForTimeout(120);
           await touch("touchEnd");
         };
-        const aside = () => player.getByRole("button", { name: "Put the player aside" }).click();
+        const aside = () => player.getByRole("button", { name: "Put on the keychain" }).click();
         await drag(6, 3);
         await player.waitFor();
         await charm.waitFor({ state: "detached" });
@@ -478,20 +478,33 @@ async function walk(name, part) {
       await link("Second side.wav").click();
       await player.getByRole("button", { name: "Pause" }).waitFor();
       await wind(58);
-      await player.getByRole("button", { name: "Put the player aside" }).click();
+      await player.getByRole("button", { name: "Put on the keychain" }).click();
       await charm.waitFor();
       await charm.waitFor({ state: "detached" });
       await player.waitFor({ state: "detached" });
       await link("Second side.wav").click();
       await player.waitFor();
+      // Eject stops the music and sends the cassette home at once, from the middle of a song.
+      await player.getByRole("button", { name: "Pause" }).waitFor();
+      await page.waitForFunction(() => getComputedStyle(document.querySelector(".player .cassette")).transform === "none");
+      await shot("eject-key");
+      await player.getByRole("button", { name: "Eject the cassette" }).click();
+      if (name !== "small") {
+        await lifted();
+        await player.getByRole("button", { name: "Play", exact: true }).waitFor();
+        await shot("eject-pressed");
+      }
+      await player.waitFor({ state: "detached" });
+      await link("Second side.wav").click();
+      await player.getByRole("button", { name: "Pause" }).waitFor();
       // What can't be played says why.
-      await player.getByRole("button", { name: "Close the player" }).click();
+      await player.getByRole("button", { name: "Eject the cassette" }).click();
       await player.waitFor({ state: "detached" });
       await link("broken.mp3").click();
       await player.getByText("This browser can't play this kind of audio.").waitFor();
       await rm(at("Second side.wav"));
       await player.getByRole("button", { name: "Next" }).isDisabled();
-      await player.getByRole("button", { name: "Close the player" }).click();
+      await player.getByRole("button", { name: "Eject the cassette" }).click();
     },
     async video() {
       const clip = await readFile(new URL("media/clip.webm", import.meta.url));

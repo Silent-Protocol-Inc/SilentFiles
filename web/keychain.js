@@ -1,6 +1,6 @@
 // What stays of the cassette player when it is put aside: a keychain at the edge of the screen. Its charm is a small
 // copy of the cassette in the player, and its reels turn as long as the music plays. How it moves is in rope.js.
-import { light, picture } from "./cassette.js";
+import { light, lookOf, picture } from "./cassette.js";
 import { cue, h, isCalm } from "./dom.js";
 import { nameOf } from "./server.js";
 import { createRope } from "./rope.js";
@@ -49,6 +49,27 @@ const group = (parts) => {
   node.append(...picture(parts, "").children);
   return node;
 };
+/** The keychain in small, with the cassette of this file on it, for the button that hangs the player on it. */
+export function charmOf(path) {
+  const look = lookOf(path);
+  const body = "M6 14.500h20a2 2 0 0 1 2 2V28a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V16.500a2 2 0 0 1 2-2z";
+  const hub = (x) => ring(x, 22.500, 1.700, 1.700);
+  return picture(
+    [
+      { d: "M16 0v6", stroke: INK, width: 6.500 },
+      { d: "M16 0v6", stroke: "var(--control)", width: 4 },
+      { d: ring(16, 10, 3.2, 4.2), stroke: INK, width: 3.600 },
+      { d: ring(16, 10, 3.2, 4.2), stroke: STEEL, width: 1.600 },
+      { d: body, fill: look.tint(), stroke: INK, width: 1.500 },
+      { d: "M7 17h18v9H7z", fill: "#f5f2e9" },
+      { d: "M7 17h18v2.500H7z", fill: look.color },
+      { d: "M9.500 20h13v5h-13z", fill: INK },
+      { d: hub(12.500) + hub(19.500), fill: "#f5f2e9" },
+    ],
+    "charm",
+    "0 0 32 32",
+  );
+}
 const degrees = ([x, y], [toX, toY]) => (Math.atan2(x - toX, toY - y) * 180) / Math.PI; // 0 is straight down
 
 /**

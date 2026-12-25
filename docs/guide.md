@@ -170,10 +170,10 @@ Giving files to another user needs the administrator, so SilentFiles shows the c
 
 ## Music and video
 
-A song opens in the cassette player, which stays open while you browse. The next songs of the folder follow. **–** puts it away; a
-keychain with a small cassette stays at the edge. Press or tap it, or pull it towards you with the mouse or a finger, and the player is back.
-After the last song the player opens, the cassette goes back to its file, and the player leaves. Press **Play** on the way to
-hear it again.
+A song opens in the cassette player, which stays open while you browse. The next songs of the folder follow. The small
+charm at the top hangs the player on a keychain at the edge. Press or tap it, or pull it towards you with the mouse or a finger, and the player is back.
+**Eject** stops the music: the player opens, the cassette goes back to its file, and the player leaves. The same happens after
+the last song. Press **Play** on the way to go on listening.
 
 A video becomes a tape. It comes out of its row, goes into the recorder of the television, and the view moves up to the screen.
 On a phone the view goes down to a television below the files. Press anywhere to skip the scene. **Eject**, or Escape, brings the

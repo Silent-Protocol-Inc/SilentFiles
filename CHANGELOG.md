@@ -31,7 +31,7 @@ The first version.
 - **Slide viewer** for pictures: each one becomes a mounted slide that goes into a lit viewer, with zoom and a full screen
   that shows nothing but the picture. On a phone held upright the viewer lies on its side for a wide picture, so that it
   fills the screen, or stays upright if you choose so.
-- **Cassette player** for music. After the last song the cassette goes back to its file.
+- **Cassette player** for music. On Eject, and after the last song, the cassette goes back to its file.
 - **Television with a recorder** that plays videos as tapes, with subtitles from `.srt` and `.vtt` files.
 - **On the home screen** of a phone, or as an app on a computer.
 - **Roadmap** in the program: what may come next.

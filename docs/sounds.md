@@ -368,7 +368,7 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `cassette.lock` | `door` | The door of the player falls shut. It is there and it moves |
 | `cassette.engage` | `roll` | The play key goes down and the reels start |
 | `cassette.end` | `autostop` | The last song is over |
-| `cassette.eject` | `latch`, `door` | The lid springs open, and shuts behind the cassette |
+| `cassette.eject` | `stop` on the key, then `latch`, `door` | The lid springs open, and shuts behind the cassette |
 | `cassette.home` | `rackSeat` | It is back at its file |
 | `player.leave` | `stow` | The empty player goes |
 | `rack.pickup` | `pull` | A cassette slides out under the pointer |

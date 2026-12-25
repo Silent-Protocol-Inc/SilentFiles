@@ -4,7 +4,7 @@ import { gone, h, icon, iconButton, iconKey, isCalm, key } from "./dom.js";
 import { opened } from "./rack.js";
 import { call, fileUrl, nameOf } from "./server.js";
 import { burst, hushFor, play } from "./sound.js";
-import { createKeychain } from "./keychain.js";
+import { charmOf, createKeychain } from "./keychain.js";
 import { createWalkman } from "./walkman.js";
 
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
@@ -240,14 +240,17 @@ function createPlayer() {
     onload(path, start) {
       const label = nameOf(path);
       name.textContent = name.title = label;
+      small.replaceChildren(charmOf(path));
       const first = !node.isConnected;
       if (first) document.getElementById("uploads").prepend(node);
       walkman.insert(node, { first, write: () => (walkman.write(path), keychain.write(path)), playKey: controls.toggle.firstChild, started: start });
     },
     ontime: (part) => (walkman.wind(part), keychain.wind(part)),
-    onover: over,
+    onover: () => leave(),
   });
-  const small = iconButton("minus", "Put the player aside", () => setSmall(true), { "data-sound": "none" }); // Its press is part of the sound of putting aside.
+  const small = iconButton("minus", "Put on the keychain", () => setSmall(true), { "data-sound": "none" }); // Its press is part of the sound of putting aside.
+  // The machine stops with a clunk, then its lid opens. While the cassette is on its way the key has nothing to do.
+  const eject = iconKey("eject", "Eject the cassette", () => walkman.isLeaving() || (audio.pause(), leave(true)), { "data-sound": "stop" });
   const keychain = createKeychain({
     open: () => setSmall(false),
     reach: () => node.offsetWidth + 16,
@@ -261,7 +264,7 @@ function createPlayer() {
   const node = h(
     "div",
     { class: "player", role: "group", "aria-label": "Cassette player" },
-    h("header", {}, h("i", { class: "lamp", "aria-hidden": "true" }), name, small, iconButton("close", "Close the player", () => close(), { "data-sound": "stop" })),
+    h("header", {}, h("i", { class: "lamp", "aria-hidden": "true" }), name, small, eject),
     walkman.bay,
     controls.scrub,
     controls.status,
@@ -284,20 +287,21 @@ function createPlayer() {
     const above = pane ? document.elementFromPoint(right + x, down + y) : undefined;
     return above === undefined || above === pane ? { left: left + right, top: top + down, width, height } : undefined;
   }
-  /** The last song is over. The cassette goes home, the player leaves, and the files are in front again. */
-  function over() {
+  /** The last song is over, or somebody pressed Eject. The cassette goes home, the player leaves, and the files are in front again. */
+  function leave(press = false) {
     const places = home(controls.path()).filter((link) => link?.isConnected);
     const target = places.find(spotOf);
-    const leave = () => {
+    const go = () => {
       const held = node.contains(document.activeElement) || keychain.node.contains(document.activeElement);
       if (node.hasAttribute("data-small") && !isCalm()) play("stow");
       close();
       if (held) places[0]?.focus({ preventScroll: places[0] === target });
     };
     // On its keychain the player does not come back only to leave.
-    if (isCalm() || document.hidden || node.hasAttribute("data-small")) return leave();
+    if (isCalm() || document.hidden || node.hasAttribute("data-small")) return go();
     const spot = target && spotOf(target);
     walkman.eject(node, {
+      press,
       spot,
       landed() {
         if (!spot) return;
@@ -305,7 +309,7 @@ function createPlayer() {
         // The file takes it, and gives a little.
         pictureOf(target).animate({ transform: ["scale(1)", "scale(.88)", "scale(1.04)", "scale(1)"] }, { duration: 260, easing: "ease-out" });
       },
-      done: () => (play("stow"), leave()),
+      done: () => (play("stow"), go()),
     });
   }
   /** The player goes out at the side and leaves its keychain there; a pull on it brings the player back. */
@@ -359,8 +363,8 @@ function createPlayer() {
     if (plays && walkman.isLeaving()) walkman.back();
     else if (plays || audio.error) walkman.end();
   };
-  // A hand on the player keeps it here.
-  for (const type of ["pointerdown", "keydown"]) node.addEventListener(type, () => walkman.back(), true);
+  // A hand on the player keeps it here, unless it is still on Eject.
+  for (const type of ["pointerdown", "keydown"]) node.addEventListener(type, ({ target }) => eject.contains(target) || walkman.back(), true);
   for (const type of ["play", "pause", "error"]) audio.addEventListener(type, turn);
   // The arrows belong to the sliders here, not to the folder behind.
   node.addEventListener("keydown", (event) => event.key.startsWith("Arrow") && event.stopPropagation());
