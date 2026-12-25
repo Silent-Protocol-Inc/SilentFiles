@@ -50,6 +50,7 @@ Scope: the whole repository, read from the source on 25 December 2026 (version 1
 | Search machine: display, lamp, Find, all files or this folder | `web/finder.js`; the search itself is `look` in `web/app.js#folderSheet` | `/api/search`, `/api/search/inside` |
 | Select, View, New, Upload | `web/app.js#folderSheet`, `web/settings.js#viewControls`, `web/app.js#create` | `/api/search`, `/api/folder`, `/api/file` |
 | Upload files or a folder, go on after a broken connection | `web/send.js` (pieces, also for guests), `web/upload.js#upload`, `#fromPicker`, `#fromDrop`; dragged from the device: `web/app.js` (dragover, drop), `web/landing.js` | `/api/upload` |
+| Start of the page | `web/app.js` (last lines: `data-signed-out`, `warmUp`), `web/tube.js#setUp`; test part `write` | `src/web.rs#page`, `#MANAGER`, `#modules` (names every start script in the page) |
 | Search inside files | `web/app.js#folderSheet` | `/api/search/inside` |
 | Search by type, size and time | `web/finder.js` (key Filter), `web/app.js#SEARCHED`; test part `narrow` | `src/storage.rs#Wanted` |
 | Folder sizes | `web/app.js#weigh`, `#weightOf`, setting `weigh`; test part `sizes` | `/api/weights`, `src/storage.rs#weigh` |

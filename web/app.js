@@ -1832,6 +1832,7 @@ function showSignIn(known) {
       if (program) tube.show(program);
       if (!isCalm()) await new Promise((done) => setTimeout(done, 260)); // The set finds the channel first.
       await dive(glass, () => (app.replaceChildren(), furnished(false), open()));
+      warmUp();
     },
   });
   app.removeAttribute("data-split");
@@ -1877,10 +1878,16 @@ window.silentfiles = { ...panes.shell, playAudio, pauseAudio, stir: idle.stir, d
 if (shell) for (const type of ["pointerdown", "focusin"]) addEventListener(type, () => shell.activate(window));
 onChanges(renew);
 onSignedOut(signedOut);
-open();
-// Ready before the first file is opened.
-// The editor is large, and its first use is its slowest. Both happen here, while nothing moves.
-(window.requestIdleCallback ?? setTimeout)(async () => {
-  const { openEditor } = await import("./editor.js");
-  (window.requestIdleCallback ?? setTimeout)(() => openEditor({ parent: h("div"), text: "one\ntwo\n", name: "warm.txt", settings: editorSettings() }));
-});
+/** The editor is large, and its first use is its slowest. Both happen here, while nothing moves, before the first file is opened. */
+let warm = false;
+function warmUp() {
+  if (warm) return;
+  warm = true;
+  (window.requestIdleCallback ?? setTimeout)(async () => {
+    const { openEditor } = await import("./editor.js");
+    (window.requestIdleCallback ?? setTimeout)(() => openEditor({ parent: h("div"), text: "one\ntwo\n", name: "warm.txt", settings: editorSettings() }));
+  });
+}
+// The server knows whether somebody is signed in, so nothing is asked for in vain.
+if (app.hasAttribute("data-signed-out")) signedOut();
+else open(), warmUp();

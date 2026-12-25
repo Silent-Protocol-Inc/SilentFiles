@@ -639,7 +639,7 @@ const SOUNDS = {
   },
   /** With `dive` in door.js: dark at 0.73, the line at 0.82, torn open at 0.91, clear at 1.7. The static goes on under the files and dies away. */
   dive: {
-    length: 3.1, peak: 0.4, takes: 1,
+    length: 3.1, peak: 0.35, takes: 1,
     make(t) {
       t.charge(0, 0.74, { from: 46, to: 210, level: 0.32, peak: 0.93 });
       t.rub(0.1, 0.62, { from: 220, to: 1100, level: 0.17, grip: 30, peak: 0.92, width: 0.6 });
@@ -648,10 +648,10 @@ const SOUNDS = {
       t.snow(0.82, 0.06, { level: [0.55, 0.2], low: 1200, high: 3800, crackle: 220 });
       t.strike(0.82, "relay", 0.45, { hard: 1.2 });
       t.strike(0.91, "magnet", 0.7, { size: 0.8 });
-      t.burst(0.91, 0.5, { level: 1.2, from: 2800, to: 900, buzz: 0.65, fall: 1.2 });
-      t.snow(0.91, 0.24, { level: [0.8, 0.5], crackle: 90 });
-      t.snow(1.13, 0.6, { level: [0.55, 0.3], crackle: 40, edge: 0.02 });
-      t.snow(1.71, 1.3, { level: [0.3, 0], crackle: 24, edge: 0.02 });
+      t.burst(0.91, 0.5, { level: 0.95, from: 2800, to: 900, buzz: 0.65, fall: 1.2 });
+      t.snow(0.91, 0.24, { level: [0.58, 0.32], crackle: 90 });
+      t.snow(1.13, 0.6, { level: [0.34, 0.18], crackle: 40, edge: 0.02 });
+      t.snow(1.71, 1.3, { level: [0.18, 0], crackle: 24, edge: 0.02 });
       t.mains(0.91, 0.65, { level: [0.16, 0.01], bright: 0.6, edge: 0.03 });
     },
   },
@@ -670,18 +670,18 @@ const SOUNDS = {
   },
   // Static of the television. The bursts last as long as the picture tears in tube.js, about 0.26 seconds.
   /** The picture follows the pointer: short and light */
-  micro: { length: 0.115, peak: 0.105, takes: 8, make: (t) => t.burst(0, 0.11, { level: 0.5, from: 2300, to: 1500, buzz: 0.2, fall: 1.7 }) },
+  micro: { length: 0.115, peak: 0.062, takes: 8, make: (t) => t.burst(0, 0.11, { level: 0.5, from: 2300, to: 1500, buzz: 0.2, fall: 1.7 }) },
   /** Another kind of picture: from a folder to a photo, from a song to a text */
-  preview: { length: 0.36, peak: 0.18, takes: 6, make: (t) => (t.snow(0.05, 0.3, { level: [0.14, 0], crackle: 40, edge: 0.03 }), t.burst(0, 0.19, { level: 0.5, from: 1900, to: 900, buzz: 0.4, fall: 1.3 }), t.mains(0.004, 0.13, { level: [0.07, 0] })) },
+  preview: { length: 0.36, peak: 0.115, takes: 6, make: (t) => (t.snow(0.05, 0.3, { level: [0.14, 0], crackle: 40, edge: 0.03 }), t.burst(0, 0.19, { level: 0.5, from: 1900, to: 900, buzz: 0.4, fall: 1.3 }), t.mains(0.004, 0.13, { level: [0.07, 0] })) },
   /** The keys of the set: a relay lets go, the picture tears, a relay takes hold */
-  channel: { length: 0.36, peak: 0.19, takes: 7, make: (t) => (t.snow(0.05, 0.3, { level: [0.2, 0], crackle: 40, edge: 0.03 }), t.strike(0, "relay", 0.26, { size: 1.6 }), t.burst(0.005, 0.165, { level: 0.75, from: 2900, to: 1050, buzz: 0.6, holes: 40, fall: 1.2 }), t.mains(0.006, 0.13, { level: [0.16, 0], bright: 1.2 }), t.strike(0.142, "relay", 0.12, { size: 1.9, hard: 0.7 })) },
+  channel: { length: 0.36, peak: 0.15, takes: 7, make: (t) => (t.snow(0.05, 0.3, { level: [0.2, 0], crackle: 40, edge: 0.03 }), t.strike(0, "relay", 0.26, { size: 1.6 }), t.burst(0.005, 0.165, { level: 0.75, from: 2900, to: 1050, buzz: 0.6, holes: 40, fall: 1.2 }), t.mains(0.006, 0.13, { level: [0.16, 0], bright: 1.2 }), t.strike(0.142, "relay", 0.12, { size: 1.9, hard: 0.7 })) },
   /** The end of a search: it narrows, clears, and locks with a tick */
-  signal: { length: 0.2, peak: 0.19, takes: 5, make: (t) => (t.burst(0, 0.15, { level: 0.7, from: 1500, to: 2500, buzz: 0.45, fall: 1, width: 1.8 }), t.mains(0.005, 0.13, { level: [0.12, 0.01] }), t.strike(0.146, "relay", 0.32, { size: 1.2 })) },
+  signal: { length: 0.2, peak: 0.15, takes: 5, make: (t) => (t.burst(0, 0.15, { level: 0.7, from: 1500, to: 2500, buzz: 0.45, fall: 1, width: 1.8 }), t.mains(0.005, 0.13, { level: [0.12, 0.01] }), t.strike(0.146, "relay", 0.32, { size: 1.2 })) },
   /** While a picture is on its way: interference that comes and goes. Runs on. */
-  seekRun: { length: 3.2, peak: 0.115, loop: 0.4, make: (t) => { t.snow(0, 3.6, { level: 0.22, low: 700, high: 2000, crackle: 5, edge: 0 }); t.mains(0, 3.6, { level: 0.1, bright: 1, shake: 0.5, edge: 0 }); for (let at = 0.1; at < 3.3; at += 0.25 + t.random() * 0.5) t.burst(at, 0.2, { level: 0.16, from: 1300, to: 1900, buzz: 0.5, fall: 0.8 }); } },
+  seekRun: { length: 3.2, peak: 0.064, loop: 0.4, make: (t) => { t.snow(0, 3.6, { level: 0.22, low: 700, high: 2000, crackle: 5, edge: 0 }); t.mains(0, 3.6, { level: 0.1, bright: 1, shake: 0.5, edge: 0 }); for (let at = 0.1; at < 3.3; at += 0.25 + t.random() * 0.5) t.burst(at, 0.2, { level: 0.16, from: 1300, to: 1900, buzz: 0.5, fall: 0.8 }); } },
   /** A damaged file: the picture never holds */
   broken: {
-    length: 0.4, peak: 0.2, takes: 5,
+    length: 0.4, peak: 0.16, takes: 5,
     make(t) {
       t.mains(0, 0.36, { level: [0.34, 0.06], bright: 1.8, shake: 0.95 });
       let at = 0;
@@ -693,22 +693,22 @@ const SOUNDS = {
     },
   },
   /** A kind of file the set has no picture for: short and dull, nothing is wrong */
-  unsupported: { length: 0.19, peak: 0.14, takes: 4, make: (t) => (t.burst(0, 0.17, { level: 0.5, from: 820, to: 480, buzz: 0.55, holes: 18, fall: 1.1, width: 1.2 }), t.strike(0.13, "relay", 0.05, { size: 2, hard: 0.5 })) },
+  unsupported: { length: 0.19, peak: 0.088, takes: 4, make: (t) => (t.burst(0, 0.17, { level: 0.5, from: 820, to: 480, buzz: 0.55, holes: 18, fall: 1.1, width: 1.2 }), t.strike(0.13, "relay", 0.05, { size: 2, hard: 0.5 })) },
   /** The picture itself is switched: moving, still or clean */
-  mode: { length: 0.14, peak: 0.18, takes: 2, make: (t) => (t.strike(0, "relay", 0.2, { size: 1.7 }), t.mains(0.004, 0.1, { level: [0.3, 0.02], bright: 1.6, shake: 0.4 }), t.burst(0.004, 0.08, { level: 0.35, from: 1600, to: 1000, buzz: 0.6 })) },
+  mode: { length: 0.14, peak: 0.12, takes: 2, make: (t) => (t.strike(0, "relay", 0.2, { size: 1.7 }), t.mains(0.004, 0.1, { level: [0.3, 0.02], bright: 1.6, shake: 0.4 }), t.burst(0.004, 0.08, { level: 0.35, from: 1600, to: 1000, buzz: 0.6 })) },
   /** The set is switched off in the settings, as fast as its picture closes: 0.32 seconds */
   cool: { length: 0.32, peak: 0.26, takes: 1, make: (t) => (t.strike(0, "relay", 0.5, { size: 1.5 }), t.strike(0.005, "magnet", 0.5, { size: 0.72 }), t.burst(0.005, 0.2, { level: 0.6, from: 2300, to: 420, buzz: 0.6, fall: 1 }), t.charge(0.02, 0.27, { from: 480, to: 60, level: 0.12, peak: 0.08 })) },
   /** Sign-in: the set asks for a passkey or a code */
-  ask: { length: 0.3, peak: 0.17, takes: 3, make: (t) => (t.burst(0, 0.25, { level: 0.5, from: 1200, to: 2000, buzz: 0.4, width: 1.4 }), t.charge(0, 0.26, { from: 110, to: 190, level: 0.12, peak: 0.3 }), t.strike(0.25, "relay", 0.14, { size: 1.5 })) },
+  ask: { length: 0.3, peak: 0.115, takes: 3, make: (t) => (t.burst(0, 0.25, { level: 0.5, from: 1200, to: 2000, buzz: 0.4, width: 1.4 }), t.charge(0, 0.26, { from: 110, to: 190, level: 0.12, peak: 0.3 }), t.strike(0.25, "relay", 0.14, { size: 1.5 })) },
   /** Sign-in: the answer was no, and the red card comes up */
-  denied: { length: 0.42, peak: 0.19, takes: 3, make: (t) => (t.strike(0, "relay", 0.24, { size: 1.8 }), t.burst(0.004, 0.18, { level: 0.75, from: 1700, to: 520, buzz: 0.8, holes: 50, fall: 0.8 }), t.burst(0.17, 0.2, { level: 0.45, from: 1300, to: 480, buzz: 0.8, holes: 50 }), t.mains(0.004, 0.34, { level: [0.4, 0.03], bright: 1.8, shake: 0.6 })) },
+  denied: { length: 0.42, peak: 0.15, takes: 3, make: (t) => (t.strike(0, "relay", 0.24, { size: 1.8 }), t.burst(0.004, 0.18, { level: 0.75, from: 1700, to: 520, buzz: 0.8, holes: 50, fall: 0.8 }), t.burst(0.17, 0.2, { level: 0.45, from: 1300, to: 480, buzz: 0.8, holes: 50 }), t.mains(0.004, 0.34, { level: [0.4, 0.03], bright: 1.8, shake: 0.6 })) },
   /** The item itself is out of reach: the old picture shakes once */
-  glitch: { length: 0.24, peak: 0.21, takes: 3, make: (t) => (t.mains(0, 0.2, { level: [0.4, 0.05], bright: 1.4, shake: 0.9 }), t.snow(0, 0.17, { level: [0.18, 0.02], low: 500, high: 2400, crackle: 34 })) },
+  glitch: { length: 0.24, peak: 0.145, takes: 3, make: (t) => (t.mains(0, 0.2, { level: [0.4, 0.05], bright: 1.4, shake: 0.9 }), t.snow(0, 0.17, { level: [0.18, 0.02], low: 500, high: 2400, crackle: 34 })) },
   /** A raised button in the front of the set, with the cabinet behind it */
   panel: { length: 0.12, peak: 0.25, takes: 5, make: (t) => (t.strike(0, "cap", 0.65, { size: 1.45 }), t.strike(0.004, "case", 0.4, { size: 0.6 }), t.strike(0.009, "steel", 0.13, { size: 1.6, hard: 0.7 }), t.strike(0.066, "cap", 0.15, { size: 1.3, hard: 0.7 })) },
   tune: { length: 0.16, peak: 0.24, takes: 4, make: (t) => (t.strike(0, "steel", 0.4, { size: 1.7 }), t.strike(0.004, "shell", 0.6, { size: 1.2 }), t.strike(0.058, "steel", 0.14, { size: 1.5, hard: 0.6 })) },
   /** The set while it is on: the coil, and the snow of an empty channel. Runs on. */
-  static: { length: 3.6, peak: 0.15, loop: 0.4, make: (t) => (t.snow(0, 4, { level: 0.3, low: 1100, high: 2800, crackle: 19, edge: 0 }), t.mains(0, 4, { level: 0.16, bright: 0.5, edge: 0 })) },
+  static: { length: 3.6, peak: 0.08, loop: 0.4, make: (t) => (t.snow(0, 4, { level: 0.3, low: 1100, high: 2800, crackle: 19, edge: 0 }), t.mains(0, 4, { level: 0.16, bright: 0.5, edge: 0 })) },
 
   // Work on files: how it engages, how it runs, how it ends
   copyStart: { length: 0.26, peak: 0.32, takes: 2, make: (t) => (clunk(t, 0, 0.9), clunk(t, 0.055, 0.65), t.strike(0.075, "steel", 0.2, { size: 1.5 })) },

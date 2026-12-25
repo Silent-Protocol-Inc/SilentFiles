@@ -96,6 +96,14 @@ async function walk(name, part) {
     async write() {
       if (options.viewport.width < 720) await page.goto("/settings");
       await page.getByRole("button", { name: "Sign out", exact: true }).first().click();
+      await page.getByLabel("Password").waitFor();
+      // A page that opens signed out asks for nothing it can't have, and leaves the large editor for later.
+      await page.reload();
+      await page.getByLabel("Password").waitFor();
+      await page.waitForLoadState("networkidle");
+      const fetched = await page.evaluate(() => performance.getEntriesByType("resource").map(({ name }) => new URL(name).pathname));
+      assert.deepEqual(fetched.filter((path) => /editor\.js|^\/api\/(?!login)/.test(path)), []);
+      assert.equal(await page.locator("link[rel=modulepreload]").count(), new Set(fetched.filter((path) => /\.js$/.test(path) && !/(theme|foley-worker)\.js$/.test(path))).size);
       await page.getByLabel("Password").fill("wrong password");
       await press("Sign in");
       await page.getByText("That password isn't right").waitFor();

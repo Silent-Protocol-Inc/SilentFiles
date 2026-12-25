@@ -195,24 +195,24 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 
 | Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
 |---|---|---|---|---|---|---|---|
-| `dive` | Into the screen, and the tube switches on | charge, friction, coil, relay, static, tearing static, mains hum | tv | static | 3.10 s | 0.40 | 1 |
+| `dive` | Into the screen, and the tube switches on | charge, friction, coil, relay, static, tearing static, mains hum | tv | static | 3.10 s | 0.35 | 1 |
 | `dark` | Signing out: the tube switches off | relay, coil, tearing static, static, charge | tv | static | 0.80 s | 0.34 | 1 |
 | `warm` | The television is switched on in the settings | relay, coil, mains hum, charge, tearing static, static | tv | static | 1.10 s | 0.34 | 1 |
 | `cool` | The television is switched off in the settings | relay, coil, tearing static, charge | tv | static | 0.32 s | 0.26 | 1 |
-| `mode` | Another kind of television picture in the settings | relay, mains hum, tearing static | tv | static | 0.14 s | 0.18 | 2 |
-| `micro` | The picture follows the pointer or the arrow keys | tearing static | tv | static | 0.12 s | 0.10 | 8 |
-| `preview` | Another kind of picture: from a folder to a photo, from a song to a text | static, tearing static, mains hum | tv | static | 0.36 s | 0.18 | 6 |
-| `unsupported` | A kind of file the set has no picture for | tearing static, relay | tv | static | 0.19 s | 0.14 | 4 |
-| `channel` | The two item keys of the television | static, relay, tearing static, mains hum | tv | static | 0.36 s | 0.19 | 7 |
-| `signal` | A picture that took a while is found | tearing static, mains hum, relay | tv | static | 0.20 s | 0.19 | 5 |
-| `seekRun` | A picture is on its way, after 0.35 seconds | static, mains hum, tearing static | tv | static | runs on | 0.12 | 1 |
-| `broken` | A damaged file | mains hum, tearing static, relay | tv | static | 0.40 s | 0.20 | 5 |
-| `ask` | Sign-in: the set asks for a passkey or a code | tearing static, charge, relay | tv | static | 0.30 s | 0.17 | 3 |
-| `denied` | Sign-in: the red card after a wrong password | relay, tearing static, mains hum | tv | static | 0.42 s | 0.19 | 3 |
-| `glitch` | The item is out of reach, the old picture stays | mains hum, static | tv | static | 0.24 s | 0.21 | 3 |
+| `mode` | Another kind of television picture in the settings | relay, mains hum, tearing static | tv | static | 0.14 s | 0.12 | 2 |
+| `micro` | The picture follows the pointer or the arrow keys | tearing static | tv | static | 0.12 s | 0.06 | 8 |
+| `preview` | Another kind of picture: from a folder to a photo, from a song to a text | static, tearing static, mains hum | tv | static | 0.36 s | 0.12 | 6 |
+| `unsupported` | A kind of file the set has no picture for | tearing static, relay | tv | static | 0.19 s | 0.09 | 4 |
+| `channel` | The two item keys of the television | static, relay, tearing static, mains hum | tv | static | 0.36 s | 0.15 | 7 |
+| `signal` | A picture that took a while is found | tearing static, mains hum, relay | tv | static | 0.20 s | 0.15 | 5 |
+| `seekRun` | A picture is on its way, after 0.35 seconds | static, mains hum, tearing static | tv | static | runs on | 0.06 | 1 |
+| `broken` | A damaged file | mains hum, tearing static, relay | tv | static | 0.40 s | 0.16 | 5 |
+| `ask` | Sign-in: the set asks for a passkey or a code | tearing static, charge, relay | tv | static | 0.30 s | 0.12 | 3 |
+| `denied` | Sign-in: the red card after a wrong password | relay, tearing static, mains hum | tv | static | 0.42 s | 0.15 | 3 |
+| `glitch` | The item is out of reach, the old picture stays | mains hum, static | tv | static | 0.24 s | 0.14 | 3 |
 | `panel` | Raised buttons of the television | keycap, cabinet, steel catch | tv | controls | 0.12 s | 0.25 | 5 |
 | `tune` | The volume knob | steel catch, hollow plastic shell | tv | controls | 0.16 s | 0.24 | 4 |
-| `static` | No signal yet, on the sign-in page | static, mains hum | tv | ambience | runs on | 0.15 | 1 |
+| `static` | No signal yet, on the sign-in page | static, mains hum | tv | ambience | runs on | 0.08 | 1 |
 
 ### Work on files
 

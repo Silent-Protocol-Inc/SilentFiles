@@ -104,7 +104,7 @@ export function createTube(canvas, tooSlow = () => {}) {
   let detail = 1; // The share of the pixels that are drawn, along each side
   let most = 1; // What this computer can keep up with
   let finedAt = -1e9;
-  let gl, places, frame, drawnAt = 0;
+  let gl, places, waiting, frame, drawnAt = 0;
   let current = 1; // The texture with the picture; the other one holds the picture before it.
 
   const moving = () => signal === "full" && !isCalm();
@@ -131,6 +131,19 @@ export function createTube(canvas, tooSlow = () => {}) {
       gl.attachShader(program, shader);
     }
     gl.linkProgram(program);
+    // Asking for the result makes the page wait for it. Where the browser can tell that it is ready, the page goes on until then.
+    const ready = gl.getExtension("KHR_parallel_shader_compile")?.COMPLETION_STATUS_KHR;
+    clearTimeout(waiting);
+    const look = () => {
+      waiting = undefined;
+      if (ready && !gl.isContextLost() && !gl.getProgramParameter(program, ready)) return void (waiting = setTimeout(look, 20));
+      finish(program);
+      poweredAt = tunedAt = performance.now(); // The set warms up when there is something to see.
+      again();
+    };
+    ready ? (waiting = setTimeout(look, 20)) : finish(program);
+  }
+  function finish(program) {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       if (!gl.isContextLost()) console.error(gl.getProgramInfoLog(program));
       return;
@@ -185,7 +198,7 @@ export function createTube(canvas, tooSlow = () => {}) {
     // The slow band needs no more than 30 frames a second.
     if (!busy && now - drawnAt < 30 && moving()) return again();
     drawnAt = now;
-    if (!canvas.clientWidth) return; // Starts again when it is seen.
+    if (!canvas.clientWidth || waiting) return; // Starts again when it is seen, and when it is ready.
     if (canvas.width) {
       if (isFilm(picture) && !isEmpty(picture) && picture.currentTime !== shownAt) {
         shownAt = picture.currentTime;
@@ -220,12 +233,12 @@ export function createTube(canvas, tooSlow = () => {}) {
   }
   new ResizeObserver(size).observe(canvas);
   canvas.addEventListener("webglcontextlost", (event) => event.preventDefault());
-  canvas.addEventListener("webglcontextrestored", () => (setUp(), again()));
+  canvas.addEventListener("webglcontextrestored", () => ((places = undefined), setUp(), again()));
   setUp();
   again();
 
   return {
-    works: () => Boolean(gl && places),
+    works: () => Boolean(gl && (places || waiting)),
     /** Tunes to a new picture: something drawn, or a film. A newer call takes over at once. */
     show(next) {
       shownAt = -1;

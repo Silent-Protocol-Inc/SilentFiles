@@ -203,7 +203,8 @@ pub fn router(
         .merge(public)
         .layer(middleware::from_fn_with_state(app.clone(), know_visitor))
         .layer(middleware::from_fn(own_page_only))
-        .layer(header(header::CACHE_CONTROL, "no-store"))
+        // `no-transform`: a proxy such as Cloudflare must not put scripts of its own into the pages.
+        .layer(header(header::CACHE_CONTROL, "no-store, no-transform"))
         .layer(header(header::CONTENT_SECURITY_POLICY, PAGE_POLICY))
         .layer(header(header::REFERRER_POLICY, "no-referrer"))
         .layer(header(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
@@ -973,8 +974,42 @@ static SHARE_PAGE: LazyLock<String> = LazyLock::new(|| {
     page.lines().filter(|line| !line.contains("rel=\"manifest\"")).map(|line| format!("{line}\n")).collect()
 });
 
-async fn page() -> Html<&'static str> {
-    Html(&PAGE)
+/// Every script that `app.js` needs at the start, itself first. Named in the page, they all arrive together instead of one
+/// after the other.
+fn modules() -> Vec<&'static str> {
+    let mut found = vec!["app.js"];
+    let mut at = 0;
+    while let Some(name) = found.get(at) {
+        let source = ASSETS
+            .iter()
+            .find(|(asset, ..)| asset == name)
+            .map_or("", |(.., bytes)| str::from_utf8(bytes).unwrap_or(""));
+        for part in source.split("from \"./").skip(1) {
+            if let Some((next, _)) = part.split_once('"')
+                && !found.contains(&next)
+            {
+                found.push(next);
+            }
+        }
+        at += 1;
+    }
+    found
+}
+
+/// The file manager, for somebody who is signed in and for somebody who is not. The second one asks for no files.
+static MANAGER: LazyLock<[String; 2]> = LazyLock::new(|| {
+    let script = "<script type=\"module\"";
+    let base = PAGE.split_once("/app.js\"").and_then(|(head, _)| head.rsplit_once('"')).map_or("", |(_, base)| base);
+    let links: String =
+        modules().iter().map(|name| format!("<link rel=\"modulepreload\" href=\"{base}/{name}\">\n")).collect();
+    let page = PAGE.replacen(script, &format!("{links}{script}"), 1);
+    let signed_out = page.replacen("<div id=\"app\"", "<div id=\"app\" data-signed-out", 1);
+    [page, signed_out]
+});
+
+async fn page(State(app): State<App>, headers: HeaderMap) -> Html<&'static str> {
+    let [signed_in, signed_out] = &*MANAGER;
+    Html(if app.auth.is_signed_in(account::session(&headers)) { signed_in } else { signed_out })
 }
 
 async fn asset(axum::extract::Path((_, name)): axum::extract::Path<(String, String)>) -> Response {
