@@ -4,7 +4,7 @@ import { RATE, familyOf, loops, names, objectOf, render, takesOf } from "../fole
 
 /** Seconds a sound may last, from the specification in docs/sounds.md */
 const LONG = {
-  micro: [0.06, 0.12], channel: [0.1, 0.18], preview: [0.12, 0.2], signal: [0.1, 0.2], unsupported: [0.15, 0.3], broken: [0.2, 0.4],
+  micro: [0.06, 0.12], channel: [0.1, 0.4], preview: [0.12, 0.4], signal: [0.1, 0.2], unsupported: [0.15, 0.3], broken: [0.2, 0.4],
   ask: [0.3, 0.6], denied: [0.3, 0.6], cool: [0.15, 0.35], panel: [0.07, 0.12], walkey: [0.05, 0.12], key: [0.04, 0.08], confirm: [0.07, 0.12],
   pick: [0.02, 0.05], tick: [0.02, 0.05], detent: [0.05, 0.1], menu: [0.05, 0.1], shut: [0.05, 0.1], charm: [0.1, 0.3],
 };

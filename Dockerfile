@@ -5,7 +5,7 @@ ARG BINARY=source
 FROM rust:1.100.1-alpine AS source
 RUN apk add --no-cache musl-dev
 WORKDIR /source
-COPY Cargo.toml Cargo.lock ./
+COPY Cargo.toml Cargo.lock ROADMAP.md ./
 COPY src src
 COPY web web
 RUN cargo build --release --locked && mv target/release/silentfiles /silentfiles

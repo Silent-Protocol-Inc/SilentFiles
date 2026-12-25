@@ -1,6 +1,7 @@
 *
 !Cargo.toml
 !Cargo.lock
+!ROADMAP.md
 !src
 !web
 web/node_modules

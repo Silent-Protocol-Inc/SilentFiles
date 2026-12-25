@@ -1,6 +1,6 @@
 <p align="center"><img src="web/mark.svg" width="72" alt=""></p>
 <h1 align="center">SilentFiles</h1>
-<p align="center">Your files, in a browser, on your own computer.<br>One program of 24 MB, one owner, one folder. No database and no account with anyone.</p>
+<p align="center">Your files, in a browser, on your own computer.<br>One program, one owner, one folder. No database and no account with anyone.</p>
 
 <p align="center">
   <a href="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml"><img src="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
@@ -82,18 +82,18 @@ another device, put it [behind a reverse proxy with HTTPS](docs/install.md#open-
 
 ## How fast it is
 
-Measured by `web/tests/load.mjs` on 24 December 2026, with the program and the test on the same rented server. CI runs the
+Measured by `web/tests/load.mjs` on 25 December 2026, with the program and the test on the same rented server. CI runs the
 same test for every change and fails when a limit is passed.
 
 | | Measured |
 |---|---:|
-| Start | 55 ms |
-| List 1,000 files | 14 ms |
-| Search 10,000 files | 133 ms |
-| Upload | 190 MB/s |
-| Download | 358 MB/s |
-| 200 clients at once | 755 requests/s |
-| Memory after that | 27 MB |
+| Start | 38 ms |
+| List 1,000 files | 12 ms |
+| Search 10,000 files | 90 ms |
+| Upload | 209 MB/s |
+| Download | 493 MB/s |
+| 200 clients at once | 481 requests/s |
+| Memory after that | 33 MB |
 
 Every button also has to answer within 500 ms, on a phone and on a desktop screen. `web/tests/press.mjs` presses them all.
 

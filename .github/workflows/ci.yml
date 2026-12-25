@@ -110,6 +110,7 @@ jobs:
           path: bin
       - run: chmod +x bin/silentfiles
       - run: deno task test:sounds
+        working-directory: web
       - run: deno task test:load
         working-directory: web
 
