@@ -10,10 +10,15 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::random_hex, problem::refuse, visitor::write_whole};
+use crate::{
+    auth::{hash, random_hex},
+    problem::refuse,
+    visitor::write_whole,
+};
 
 const LONGEST_HOURS: u64 = 366 * 24;
 const MOST: usize = 500;
+const SHORTEST_PASSWORD: usize = 8;
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Share {
@@ -25,6 +30,9 @@ pub struct Share {
     /// How often its page was opened, and when last.
     pub opened: u64,
     pub last: u64,
+    /// The hash of its password, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lock: Option<String>,
 }
 
 pub struct Shares {
@@ -73,16 +81,20 @@ impl Shares {
         self.lock().iter().find(|share| share.id == id && share.until > now()).cloned()
     }
 
-    pub fn add(&self, path: &str, hours: u64) -> io::Result<Share> {
+    pub fn add(&self, path: &str, hours: u64, password: Option<&str>) -> io::Result<Share> {
         if !(1..=LONGEST_HOURS).contains(&hours) {
             return Err(refuse("A link can last from one hour to one year."));
         }
         if self.all().len() >= MOST {
             return Err(refuse("There are 500 links already. End some of them first."));
         }
+        if password.is_some_and(|password| password.chars().count() < SHORTEST_PASSWORD) {
+            return Err(refuse("The password of a link needs at least 8 characters."));
+        }
+        let lock = password.map(hash).transpose()?;
         let made = now();
-        let share =
-            Share { id: random_hex(24), path: path.into(), made, until: made + hours * 3600, opened: 0, last: 0 };
+        let until = made + hours * 3600;
+        let share = Share { id: random_hex(24), path: path.into(), made, until, opened: 0, last: 0, lock };
         self.update(|all| all.push(share.clone()))?;
         Ok(share)
     }
@@ -123,9 +135,9 @@ mod tests {
     fn links_follow_their_items_end_and_survive_a_restart() {
         let tmp = tempfile::tempdir().unwrap();
         let shares = Shares::open(tmp.path()).unwrap();
-        assert!(shares.add("a", 0).is_err());
-        assert!(shares.add("a", LONGEST_HOURS + 1).is_err());
-        let (one, two) = (shares.add("a/x", 1).unwrap(), shares.add("ab", 24).unwrap());
+        assert!(shares.add("a", 0, None).is_err());
+        assert!(shares.add("a", LONGEST_HOURS + 1, None).is_err());
+        let (one, two) = (shares.add("a/x", 1, None).unwrap(), shares.add("ab", 24, None).unwrap());
         assert_ne!(one.id, two.id);
         shares.follow("a", Some("b")).unwrap();
         shares.count(&one.id).unwrap();

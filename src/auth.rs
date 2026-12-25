@@ -548,12 +548,12 @@ fn passkey_problem(error: WebauthnError) -> io::Error {
     refuse(format!("The passkey was not accepted: {error}."))
 }
 
-fn hash(password: &str) -> io::Result<String> {
+pub fn hash(password: &str) -> io::Result<String> {
     let hashed = Argon2::default().hash_password(password.as_bytes());
     Ok(hashed.map_err(|e| io::Error::other(e.to_string()))?.to_string())
 }
 
-fn matches(password: &str, hash: &str) -> bool {
+pub fn matches(password: &str, hash: &str) -> bool {
     // One at a time: each check takes 19 MB of memory, and many visitors at once must not use it all up.
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock();
@@ -564,7 +564,7 @@ fn sha256(text: &str) -> String {
     hex(digest::digest(&digest::SHA256, text.as_bytes()).as_ref())
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 

@@ -34,6 +34,8 @@ use crate::{
     problem::{explain, problem},
     shares::Shares,
     storage::{Entry, Inside, Listing, Pack, Space},
+    trash::Keeping,
+    versions::{Held, Kept, Versions},
     visitor::{AccessLog, Places, Proxy, VISITOR, Visitor, device},
 };
 
@@ -64,6 +66,9 @@ struct App {
     previews: Arc<live::Previews>,
     labels: Arc<Labels>,
     shares: Arc<Shares>,
+    door: Arc<shares::Door>,
+    versions: Arc<Versions>,
+    keeping: Arc<Keeping>,
     /// Held while a shared folder is packed.
     packing: Arc<tokio::sync::Mutex<()>>,
     uploads: Arc<uploads::Uploads>,
@@ -92,10 +97,14 @@ pub fn router(
         previews: Arc::default(),
         labels: Arc::new(Labels::open(data)?),
         shares: Arc::new(Shares::open(data)?),
+        door: Arc::default(),
+        versions: Arc::new(Versions::open(data)?),
+        keeping: Arc::new(Keeping::open(data)?),
         packing: Arc::default(),
         uploads: Arc::default(),
         data: Arc::new(data.into()),
     };
+    watch_trash(&app);
     let private = Router::new()
         .route("/api/list", get(list))
         .route("/api/search", get(search))
@@ -114,6 +123,9 @@ pub fn router(
         .route("/api/compress", post(compress))
         .route("/api/download", get(prepared).post(prepare))
         .route("/api/trash", post(trash))
+        .route("/api/trash/keeping", get(keeping).put(keep_for))
+        .route("/api/versions", get(list_versions).delete(forget_versions))
+        .route("/api/versions/text", get(version_text))
         .route("/api/item", delete(delete_item))
         .route("/api/git", get(git::overview).post(git::act))
         .route("/api/git/diff", get(git::difference))
@@ -157,7 +169,7 @@ pub fn router(
         .route("/api/login/passkey", post(account::passkey_options))
         .route("/api/login/passkey/confirm", post(account::sign_in_passkey))
         .route("/live/{id}/{*path}", get(live::read))
-        .route("/api/shared/{id}", get(shares::look))
+        .route("/api/shared/{id}", get(shares::look).post(shares::unlock))
         .route("/api/shared/{id}/file", get(shares::read))
         .route("/api/shared/{id}/zip", get(shares::pack))
         .route("/health", get(|| async { "ok" }));
@@ -172,6 +184,49 @@ pub fn router(
         .layer(header(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
         .with_state(app);
     Ok(app)
+}
+
+/// Looks every hour for things whose time in the trash is over. Ends with the router.
+fn watch_trash(app: &App) {
+    let (activity, keeping, storage) =
+        (Arc::downgrade(&app.activity), Arc::downgrade(&app.keeping), Arc::downgrade(&app.storage));
+    let rest = (app.labels.clone(), app.versions.clone());
+    tokio::spawn(async move {
+        let mut hours = tokio::time::interval(std::time::Duration::from_secs(60 * 60));
+        loop {
+            hours.tick().await;
+            let (Some(activity), Some(keeping), Some(storage)) =
+                (activity.upgrade(), keeping.upgrade(), storage.upgrade())
+            else {
+                return;
+            };
+            let (labels, versions) = rest.clone();
+            let done = blocking(move || clear_trash(&activity, &keeping, &storage, &labels, &versions)).await;
+            if let Err(e) = done {
+                tracing::warn!("cannot look through the trash: {e}");
+            }
+        }
+    });
+}
+
+fn clear_trash(
+    activity: &Arc<Activity>,
+    keeping: &Keeping,
+    storage: &Disk,
+    labels: &Labels,
+    versions: &Versions,
+) -> io::Result<()> {
+    let names: Vec<String> = storage.trashed()?;
+    for name in keeping.due(&names)? {
+        let path = format!(".trash/{name}");
+        let change = activity.begin("expire", &path, None);
+        let result = storage.delete(&path).and_then(|()| {
+            labels.follow(&path, None)?;
+            versions.follow(&path, None)
+        });
+        change.end(&result, None);
+    }
+    Ok(())
 }
 
 // Who may call
@@ -288,7 +343,9 @@ async fn trash(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Tras
     let path = at.path.clone();
     let path = app.record("trash", &path, None, move |app| {
         let place = app.storage.trash(&at.path)?;
+        app.keeping.arrived(place.rsplit('/').next().unwrap_or_default())?;
         app.labels.follow(&at.path, Some(&place))?;
+        app.versions.follow(&at.path, Some(&place))?;
         app.shares.follow(&at.path, None)?; // Nobody expects a link to show what is in the trash.
         Ok(place)
     });
@@ -304,6 +361,53 @@ async fn delete_item(State(app): State<App>, Query(at): Query<At>) -> Result<Sta
     })
     .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize, Deserialize)]
+struct Days {
+    days: u64,
+}
+
+async fn keeping(State(app): State<App>) -> Json<Days> {
+    Json(Days { days: app.keeping.days() })
+}
+
+async fn keep_for(State(app): State<App>, Json(Days { days }): Json<Days>) -> Result<StatusCode, Error> {
+    blocking(move || {
+        app.keeping.set_days(days)?;
+        clear_trash(&app.activity, &app.keeping, &app.storage, &app.labels, &app.versions)
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// Earlier versions of a text
+
+#[derive(Deserialize)]
+struct Version {
+    path: String,
+    id: String,
+}
+
+async fn list_versions(State(app): State<App>, Query(at): Query<At>) -> Json<Vec<Kept>> {
+    Json(app.versions.of(&at.path))
+}
+
+async fn forget_versions(State(app): State<App>, Query(at): Query<At>) -> Result<StatusCode, Error> {
+    blocking(move || app.versions.follow(&at.path, None)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn version_text(
+    State(app): State<App>,
+    Query(Version { path, id }): Query<Version>,
+    headers: HeaderMap,
+) -> Result<Response, Error> {
+    let version = format!("\"{id}\"");
+    let name = path.rsplit('/').next().unwrap_or_default().to_owned();
+    let file = blocking(move || app.versions.read(&path, &id)).await?;
+    let size = file.metadata()?.len();
+    Ok(send(file, size, version, None, &name, &headers).await?)
 }
 
 /// With `If-Match`, replaces that version of the file; without it, only creates a new one.
@@ -335,7 +439,8 @@ async fn receive(
     mut body: Body,
     progress: &Progress,
 ) -> io::Result<String> {
-    let mut upload = blocking(move || app.storage.upload(&path)).await?;
+    let (storage, target) = (app.storage.clone(), path.clone());
+    let mut upload = blocking(move || storage.upload(&target)).await?;
     let mut file = tokio::fs::File::from_std(upload.take_file()?);
     while let Some(frame) = body.frame().await {
         let lost = |_| io::Error::other("The connection was lost before everything arrived.");
@@ -346,7 +451,17 @@ async fn receive(
     }
     file.sync_all().await?;
     drop(file.into_std().await); // Windows cannot rename an open file.
-    blocking(move || upload.finish(replaces.as_deref())).await
+    blocking(move || {
+        let held = replaces.as_deref().and_then(|expected| app.hold(&path, expected));
+        let version = upload.finish(replaces.as_deref())?;
+        if let Some(held) = held
+            && let Err(e) = app.versions.keep(&path, held)
+        {
+            tracing::warn!("cannot keep the earlier version of {path:?}: {e}");
+        }
+        Ok(version)
+    })
+    .await
 }
 
 // Long work: the answer only carries a number, the activity list tells how it goes
@@ -443,9 +558,24 @@ impl Pack {
 }
 
 impl App {
+    /// Copies a text before it is replaced. Saving matters more, so when this fails the file is saved all the same.
+    /// Files on other servers are left out: they would have to travel here first.
+    fn hold(&self, path: &str, expected: &str) -> Option<Held> {
+        if path.starts_with(".servers/") {
+            return None;
+        }
+        // Anything else than what the page had read is not replaced, so there is nothing to keep.
+        let open = self.storage.read(path).ok().filter(|open| open.version == expected)?;
+        self.versions.hold(open.file).unwrap_or_else(|e| {
+            tracing::warn!("cannot keep the earlier version of {path:?}: {e}");
+            None
+        })
+    }
+
     /// What is known about an item goes where the item goes.
     fn follow(&self, from: &str, to: Option<&str>) -> io::Result<()> {
         self.labels.follow(from, to)?;
+        self.versions.follow(from, to)?;
         self.shares.follow(from, to)
     }
 
@@ -785,7 +915,10 @@ mod tests {
         }
 
         async fn send(&self, method: &str, uri: &str, headers: &[(&str, &str)], body: impl Into<Body>) -> Answer {
-            let mut request = Request::builder().method(method).uri(uri).header("cookie", &self.cookie);
+            let mut request = Request::builder().method(method).uri(uri);
+            if !headers.iter().any(|(name, _)| *name == "cookie") {
+                request = request.header("cookie", &self.cookie);
+            }
             request = request.header("x-silentfiles", "1").header("content-type", "application/json");
             for (name, value) in headers {
                 request = request.header(*name, *value);
@@ -837,6 +970,78 @@ mod tests {
         assert!(!left.into_iter().any(|e| e.file_name().to_string_lossy().ends_with(".part")));
         let activity = browser.get("/api/activity").await.json();
         assert_eq!(activity.as_array().unwrap().iter().filter(|record| record["state"] == "running").count(), 0);
+    }
+
+    #[tokio::test]
+    async fn saving_keeps_what_the_file_was() {
+        let browser = Browser::new().await;
+        let version = |answer: &Answer| answer.headers[header::ETAG].to_str().unwrap().to_owned();
+        let first = version(&browser.send("PUT", "/api/file?path=docs/a.txt", &[], "one").await);
+        let list = "/api/versions?path=docs/a.txt";
+        assert_eq!(browser.get(list).await.json(), json!([]));
+        let second = browser.send("PUT", "/api/file?path=docs/a.txt", &[("if-match", &first)], "second").await;
+        assert_eq!(second.status, 201);
+        // A save that is refused keeps nothing.
+        let late = browser.send("PUT", "/api/file?path=docs/a.txt", &[("if-match", &first)], "late").await;
+        assert_eq!(late.status, 409);
+        let kept = browser.get(list).await.json();
+        assert_eq!((kept.as_array().unwrap().len(), &kept[0]["size"]), (1, &json!(3)));
+        let text = format!("/api/versions/text?path=docs/a.txt&id={}", kept[0]["id"].as_str().unwrap());
+        assert_eq!(browser.get(&text).await.body, "one");
+        assert_eq!(browser.get(&text.replace("a.txt", "b.txt")).await.status, 404);
+
+        // They go to the trash and come back with their file, and end with it.
+        browser.send("POST", "/api/trash?path=docs/a.txt", &[], "").await;
+        assert_eq!(browser.get(list).await.json(), json!([]));
+        let back = json!({ "from": ".trash/a.txt", "to": "docs/a.txt" }).to_string();
+        assert_eq!(browser.send("POST", "/api/move", &[], back).await.status, 204);
+        assert_eq!(browser.get(list).await.json(), kept);
+        browser.send("DELETE", "/api/item?path=docs/a.txt", &[], "").await;
+        assert_eq!(browser.get(list).await.json(), json!([]));
+    }
+
+    #[tokio::test]
+    async fn the_trash_empties_itself_only_when_it_is_told_to() {
+        let browser = Browser::new().await;
+        browser.send("PUT", "/api/file?path=docs/a.txt", &[], "one").await;
+        browser.send("POST", "/api/trash?path=docs/a.txt", &[], "").await;
+        let keep = |days: u64| json!({ "days": days }).to_string();
+        assert_eq!(browser.get("/api/trash/keeping").await.json(), json!({ "days": 0 }));
+        assert_eq!(browser.send("PUT", "/api/trash/keeping", &[], keep(1)).await.status, 204);
+        assert!(browser.path(".trash/a.txt").exists(), "its day is not over");
+        assert_eq!(browser.send("PUT", "/api/trash/keeping", &[], keep(999)).await.status, 400);
+        assert_eq!(browser.get("/api/trash/keeping").await.json(), json!({ "days": 1 }));
+    }
+
+    #[tokio::test]
+    async fn a_link_with_a_password_shows_nothing_without_it() {
+        let browser = Browser::new().await;
+        let link = |password: &str| json!({ "path": "docs", "hours": 1, "password": password }).to_string();
+        assert_eq!(browser.send("POST", "/api/shares", &[], link("short")).await.status, 400);
+        let made = browser.send("POST", "/api/shares", &[], link("open sesame")).await;
+        assert!(!made.body.contains("argon2") && made.json()["locked"] == true);
+        assert!(!browser.get("/api/shares").await.body.contains("argon2"));
+        let place = format!("/api/shared/{}", made.json()["id"].as_str().unwrap());
+        for part in ["", "/file?path=50%25%20off%20%26%20more.txt", "/zip"] {
+            assert_eq!(browser.get(&format!("{place}{part}")).await.status, 401, "{part}");
+        }
+        let knock = |password: &str| json!({ "password": password }).to_string();
+        assert_eq!(browser.send("POST", &place, &[], knock("wrong")).await.status, 403);
+        let open = browser.send("POST", &place, &[], knock("open sesame")).await;
+        let cookie = open.headers[header::SET_COOKIE].to_str().unwrap();
+        assert!(cookie.contains("HttpOnly; SameSite=Strict") && cookie.contains(&format!("Path={place};")));
+        let pass = cookie.split(';').next().unwrap();
+        let shown = browser.send("GET", &place, &[("cookie", pass)], "").await;
+        assert_eq!((shown.status, shown.json()["top"].as_str()), (200, Some("docs")));
+
+        // It opens no other link, and guessing is slowed down.
+        let other = browser.send("POST", "/api/shares", &[], link("open sesame")).await.json();
+        let other = format!("/api/shared/{}", other["id"].as_str().unwrap());
+        assert_eq!(browser.send("GET", &other, &[("cookie", pass)], "").await.status, 401);
+        for _ in 0..10 {
+            browser.send("POST", &other, &[], knock("wrong")).await;
+        }
+        assert_eq!(browser.send("POST", &other, &[], knock("open sesame")).await.status, 429);
     }
 
     /// A body that ends with an error at "break".

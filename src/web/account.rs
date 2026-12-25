@@ -19,11 +19,16 @@ use crate::{
 };
 
 pub fn session(headers: &HeaderMap) -> &str {
-    let cookies = headers.get(header::COOKIE).and_then(|value| value.to_str().ok()).unwrap_or_default();
-    cookies.split("; ").find_map(|cookie| cookie.strip_prefix("silentfiles=")).unwrap_or_default()
+    cookie_named(headers, "silentfiles")
 }
 
-fn is_https(headers: &HeaderMap) -> bool {
+pub fn cookie_named<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
+    let cookies = headers.get(header::COOKIE).and_then(|value| value.to_str().ok()).unwrap_or_default();
+    let named = |cookie: &'a str| cookie.split_once('=').filter(|(own, _)| *own == name).map(|(_, value)| value);
+    cookies.split("; ").find_map(named).unwrap_or_default()
+}
+
+pub fn is_https(headers: &HeaderMap) -> bool {
     headers.get("x-forwarded-proto").is_some_and(|proto| proto == "https")
 }
 

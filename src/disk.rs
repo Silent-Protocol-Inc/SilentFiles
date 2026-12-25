@@ -551,6 +551,12 @@ impl Disk {
         self.erase(&self.item(path)?)
     }
 
+    /// The names of what is in the trash.
+    pub fn trashed(&self) -> io::Result<Vec<String>> {
+        let listing = self.storage.list(".trash")?;
+        Ok(listing.entries.unwrap_or_default().into_iter().map(|entry| entry.name).collect())
+    }
+
     pub fn trash(&self, path: &str) -> io::Result<String> {
         match self.item(path)? {
             Place::Here(storage, path) => storage.trash(&path),

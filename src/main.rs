@@ -11,6 +11,8 @@ mod problem;
 mod remote;
 mod shares;
 mod storage;
+mod trash;
+mod versions;
 mod visitor;
 mod web;
 
