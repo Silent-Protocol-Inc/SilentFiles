@@ -2030,6 +2030,9 @@ async function walk(name, part) {
         assert.ok(await clear(), "the words stand above the keys on a full screen");
         await shot("subs-full");
         await control("Leave full screen");
+        const fullscreen = dialog.getByRole("button", { name: "Full screen", exact: true });
+        await fullscreen.waitFor();
+        await fullscreen.focus();
       }
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "detached" });
