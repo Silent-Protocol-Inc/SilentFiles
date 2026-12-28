@@ -23,7 +23,7 @@ async function walk(name, part) {
   page.setDefaultTimeout(process.env.CI ? 10_000 : 5000);
   page.setDefaultNavigationTimeout(20_000);
   const problems = [];
-  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("pageerror", (error) => problems.push(error.stack ?? error.message));
   page.on("console", (message) => {
     // The preview may ask for an item in the moment it is deleted or renamed.
     const gone = /status of 404/.test(message.text()) && /\/api\/(list|file)\?path=.+\.(sh|png|log|zip|txt)$/.test(message.location().url);
@@ -553,17 +553,20 @@ async function walk(name, part) {
       await fits("cinema");
       await control("Pause");
       const position = dialog.getByRole("slider", { name: "Position" });
-      const at = () => page.evaluate(() => document.querySelector(".cinema video").currentTime);
+      const reached = (time) => page.waitForFunction((time) => {
+        const video = document.querySelector(".cinema video");
+        return video.paused && !video.seeking && Math.abs(video.currentTime - time) < 0.3;
+      }, time);
       // Pressing the bar in the middle and dragging it to the end of its first quarter
       const box = await position.boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
       await page.mouse.up();
-      assert.ok(Math.abs((await at()) - 1.5) < 0.3, `pressed the middle, got ${await at()}`);
+      await reached(1.5);
       await page.mouse.down();
       await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2, { steps: 6 });
       await page.mouse.up();
-      assert.ok(Math.abs((await at()) - 0.75) < 0.3, `dragged to a quarter, got ${await at()}`);
+      await reached(0.75);
       await control("Forward 10 seconds");
       await page.waitForFunction(() => document.querySelector(".cinema video").currentTime > 2.9 || /second/.test(document.querySelector(".cinema h2").textContent));
       await control("Previous");
