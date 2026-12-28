@@ -2639,8 +2639,11 @@ async function walk(name, part) {
       await page.keyboard.press("ControlOrMeta+End");
       await page.keyboard.type("// mine");
       await says("Modified");
+      const codeView = await editor.elementHandle();
       await turn("notes.txt");
       await pc.getByText("3 words, 14 characters").waitFor();
+      assert.equal(await codeView.evaluate((node) => node.isConnected), false, "pending editor work stays with the previous document");
+      await codeView.dispose();
       await editor.click();
       await page.keyboard.press("ControlOrMeta+End");
       await page.keyboard.type("four");

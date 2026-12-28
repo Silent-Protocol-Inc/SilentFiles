@@ -119,7 +119,7 @@ export async function createDocument({ text, name, settings, plain = false, lock
 
 const COMMANDS = { undo, redo, selectAll, toggleComment, find: openSearchPanel, findNext, findPrevious, line: gotoLine, fold: foldAll, unfold: unfoldAll };
 
-/** The one editor on the page. It shows one document after the other. */
+/** The one editor on the page. Each document keeps its own state. */
 export function createEditor(parent) {
   let view;
   const center = (line) => {
@@ -129,8 +129,14 @@ export function createEditor(parent) {
   return {
     /** `scroll` is where it was left, `line` where it opens. */
     show(state, { scroll, line } = {}) {
-      if (view) view.setState(state);
-      else view = new EditorView({ parent, state });
+      const focused = view?.hasFocus;
+      if (view?.state !== state) {
+        // A queued completion from the old view may still run after it is destroyed.
+        // Give it no access to the new document's state.
+        view?.destroy();
+        view = new EditorView({ parent, state });
+      }
+      if (focused) view.focus();
       // The first picture is drawn with guessed line heights. It stays hidden for the one frame until they are measured.
       view.dom.style.visibility = "hidden";
       const seen = view;
