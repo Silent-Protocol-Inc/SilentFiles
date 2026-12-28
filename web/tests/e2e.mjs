@@ -1328,12 +1328,34 @@ async function walk(name, part) {
       await page.unroute("**/api/upload?*");
       await link("film.bin").waitFor();
 
-      // Stopping leaves nothing behind
+      // Stop can be pressed while the server is still replying with the upload ID.
       await clear();
-      await page.route("**/api/upload?*", (route) => (route.request().method() === "PATCH" ? undefined : route.continue()));
+      const opening = Promise.withResolvers();
+      const release = Promise.withResolvers();
+      await page.route("**/api/upload", async (route) => {
+        const response = await route.fetch();
+        opening.resolve();
+        await release.promise;
+        await route.fulfill({ response });
+      });
+      let pieces = 0;
+      await page.route("**/api/upload?*", (route) => {
+        if (route.request().method() !== "PATCH") return route.continue();
+        pieces++;
+        return route.abort();
+      });
       await upload("stopped.bin", "application/octet-stream", large);
-      await press("Stop", page.locator(".winder"));
+      await opening.promise;
+      const stopped = page.waitForResponse((response) => response.request().method() === "DELETE" && new URL(response.url()).pathname === "/api/upload");
+      try {
+        await press("Stop", page.locator(".winder"));
+      } finally {
+        release.resolve();
+      }
+      assert.equal((await stopped).status(), 204);
+      assert.equal(pieces, 0);
       await page.locator(".winder").waitFor({ state: "detached" });
+      await page.unroute("**/api/upload");
       await page.unroute("**/api/upload?*", { behavior: "ignoreErrors" });
       await page.goto("/activity");
       await page.getByText("You stopped this before it finished.").first().waitFor();

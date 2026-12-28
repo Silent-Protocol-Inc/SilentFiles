@@ -9,6 +9,7 @@ export const isUploading = () => running > 0;
 /** Sends one file to a free path and goes on after every break. */
 async function sendFile(path, file, deck, stop) {
   let known;
+  if (stop.pressed) throw new Error("Upload stopped.");
   for (let tries = 0; ; ) {
     try {
       if (file.size <= PIECE) return await send("PUT", fileUrl(path), file, deck.at, stop);
@@ -16,6 +17,10 @@ async function sendFile(path, file, deck, stop) {
         const body = JSON.stringify({ path, size: file.size, modified: file.lastModified });
         known = await (await call("POST", "/api/upload", { body, headers: { "Content-Type": "application/json" } })).json();
         stop.id = known.id;
+        if (stop.pressed) {
+          await stop.discard();
+          throw new Error("Upload stopped.");
+        }
         deck.at(known.at);
       }
       const { id, at } = known;
@@ -33,7 +38,7 @@ async function sendFile(path, file, deck, stop) {
       }
       const forgotten = known && problem.status === 404;
       if ((!passing(problem) && !forgotten) || tries === MOST_TRIES) throw problem;
-      if (forgotten) known = undefined;
+      if (forgotten) known = stop.id = undefined;
       deck.say("Waiting for the connection");
       await connection(tries++, stop);
       if (stop.pressed) throw problem;
@@ -54,11 +59,14 @@ export async function upload(folder, items, arrive) {
   const what = tops.length === 1 && items.every(({ path }) => path.split("/")[0] === tops[0]) ? tops[0] : files.length === 1 ? files[0].path : `${files.length} files`;
   const stop = {
     pressed: false,
+    discard() {
+      if (stop.id) return call("DELETE", `/api/upload?id=${stop.id}`, { keepalive: true }).catch(() => {});
+    },
     press() {
       stop.pressed = true;
       stop.request?.abort();
       stop.now?.();
-      if (stop.id) call("DELETE", `/api/upload?id=${stop.id}`).catch(() => {});
+      void stop.discard();
     },
   };
   const deck = uploadDeck({ what, name: files[0]?.path ?? what, to: join(folder, files.length === 1 || tops.length === 1 ? what : ""), total, stop: stop.press });
