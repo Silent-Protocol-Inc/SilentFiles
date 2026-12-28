@@ -278,7 +278,7 @@ async function walk(name, part) {
       await menu("nightly.sh", "Rename");
       await dialog.getByLabel("New name").fill("backup.sh");
       await press("Rename", dialog);
-      await page.locator(`[data-path$="/backup.sh"]`).first().waitFor();
+      await page.locator('tr[data-path$="/backup.sh"]').getByText("server", { exact: true }).waitFor();
     },
     async deck() {
       // What was uploaded is carried from the deck into its slot in the list.
