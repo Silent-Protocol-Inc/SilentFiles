@@ -188,6 +188,7 @@ pub fn router(
         .route("/git/{*path}", get(page))
         .route("/browse", get(page))
         .route("/browse/{*path}", get(page))
+        .route("/apple-touch-icon.png", get(apple_touch_icon))
         .route("/assets/{version}/{name}", get(asset))
         .fallback(elsewhere)
         .layer(CompressionLayer::new())
@@ -921,6 +922,8 @@ const PDF_ENGINE: &[u8] = include_bytes!("../web/dist/pdf.tar");
 /// Its worker has rules of its own: it may run WebAssembly, which unpacks scanned pages. The page itself may not.
 const WORKER_POLICY: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'";
 
+const APPLE_TOUCH_ICON: &[u8] = include_bytes!("../web/icon-apple.png");
+
 const ASSETS: &[(&str, &str, &[u8])] = &[
     ("app.js", "text/javascript", include_bytes!("../web/app.js")),
     ("pictures.js", "text/javascript", include_bytes!("../web/pictures.js")),
@@ -965,7 +968,7 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("icon-192.png", "image/png", include_bytes!("../web/icon-192.png")),
     ("icon-512.png", "image/png", include_bytes!("../web/icon-512.png")),
     ("icon-maskable.png", "image/png", include_bytes!("../web/icon-maskable.png")),
-    ("icon-apple.png", "image/png", include_bytes!("../web/icon-apple.png")),
+    ("icon-apple.png", "image/png", APPLE_TOUCH_ICON),
     ("install.js", "text/javascript", include_bytes!("../web/install.js")),
     ("roadmap.js", "text/javascript", include_bytes!("../web/roadmap.js")),
     ("more.js", "text/javascript", include_bytes!("../web/more.js")),
@@ -1065,6 +1068,11 @@ async fn elsewhere(app: State<App>, uri: axum::http::Uri, headers: HeaderMap) ->
         return StatusCode::NOT_FOUND.into_response();
     }
     (StatusCode::NOT_FOUND, page(app, headers).await).into_response()
+}
+
+async fn apple_touch_icon() -> Response {
+    let headers = [(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "public, max-age=3600")];
+    (headers, APPLE_TOUCH_ICON).into_response()
 }
 
 async fn asset(axum::extract::Path((_, name)): axum::extract::Path<(String, String)>) -> Response {
