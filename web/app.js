@@ -1769,7 +1769,14 @@ async function bring(folder, items) {
     if (seen() && !isCalm() && !document.hidden) for (const path of paths) arriving.add(path);
   });
   try {
-    if (seen()) await refresh();
+    if (seen()) {
+      try {
+        await refresh();
+      } catch (problem) {
+        if (seen()) problemCard("Couldn't refresh the folder", problem.message);
+        return;
+      }
+    }
     if (seen() && deck && arriving.has(paths[0])) await deck.handOver(paths, rowOf);
   } finally {
     letShow(paths, rowOf);
