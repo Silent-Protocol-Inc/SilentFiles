@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml"><img src="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/Silent-Protocol-Inc/SilentFiles/stargazers"><img src="https://img.shields.io/github/stars/Silent-Protocol-Inc/SilentFiles?style=flat" alt="GitHub stars"></a>
   <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.0.0-d7ff3e?labelColor=101114" alt="Version 1.0.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-86c5d8?labelColor=101114" alt="License: Apache 2.0"></a>
   <a href="rust-toolchain.toml"><img src="https://img.shields.io/badge/Rust-1.100-f5743d?labelColor=101114" alt="Rust 1.100"></a>
@@ -94,6 +95,10 @@ same test for every change and fails when a limit is passed.
 | Memory after that | 33 MB |
 
 Every button also has to answer within 500 ms, on a phone and on a desktop screen. `web/tests/press.mjs` presses them all.
+
+## Star history
+
+[View SilentFiles star history](https://www.star-history.com/#Silent-Protocol-Inc/SilentFiles&Date)
 
 ## Documents
 
