@@ -48,14 +48,14 @@ async function walk(name, part) {
     await clear();
     await press(`Actions for ${item}`);
     // The list may be drawn again between pressing and releasing, and then the press has no target.
-    const opened = page.locator(".menu button").first();
+    const opened = page.locator(".menu:popover-open button").first();
     await opened.waitFor({ timeout: 1500 }).catch(() => press(`Actions for ${item}`));
     await opened.waitFor();
     await pick(action);
   };
   /** Presses an entry of the open menu, also one that is behind More. */
   const pick = async (action) => {
-    const open = page.locator(".menu").last();
+    const open = page.locator(".menu:popover-open").last();
     const choice = open.getByRole("button", { name: action, exact: action === "Open" }).first();
     await open.locator("button").first().waitFor();
     if (!(await choice.count())) await open.locator(".further").click();
