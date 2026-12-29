@@ -2365,7 +2365,17 @@ async function walk(name, part) {
       const preview = page.frameLocator("iframe.page");
       const lines = page.locator(".log-lines");
       await preview.getByRole("heading", { name: "Hello" }).waitFor();
-      assert.equal(await preview.locator("h1:visible").evaluate((node) => getComputedStyle(node).color), "rgb(1, 2, 3)");
+      // The heading can render before the iframe's external stylesheet finishes loading.
+      await preview.getByRole("heading", { name: "Hello" }).evaluate((heading) => new Promise((resolve, reject) => {
+        const deadline = performance.now() + 5000;
+        const check = () => {
+          const color = getComputedStyle(heading).color;
+          if (color === "rgb(1, 2, 3)") resolve();
+          else if (performance.now() >= deadline) reject(new Error(`Preview stylesheet did not apply. Heading color: ${color}`));
+          else requestAnimationFrame(check);
+        };
+        check();
+      }));
       await fits("live-page");
       const phone = options.viewport.width < 720;
       const turn = () => page.locator(".pane[data-active]").getByRole("button", { name: "Show the next pane" }).click();
