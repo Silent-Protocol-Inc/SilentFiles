@@ -1,0 +1,247 @@
+// The sounds as they were before the refinement (git tag before-sound-refinement), unchanged, for comparison only.
+// Works in a page: `renderOriginal([[name, after], …], seconds)` gives the samples.
+let context, out, hiss;
+
+/** A gain that rises at once and dies away. */
+function envelope(at, length, level) {
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(level, at + Math.min(0.006, length / 4));
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+  gain.connect(out);
+  return gain;
+}
+
+/** Filtered noise that slides from one pitch to another: plastic on plastic. */
+let scrape = function (after, length, from, to, level, sharp = 1.2) {
+  const at = context.currentTime + after;
+  const source = context.createBufferSource();
+  source.buffer = hiss;
+  const filter = context.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.Q.value = sharp;
+  filter.frequency.setValueAtTime(from, at);
+  filter.frequency.exponentialRampToValueAtTime(to, at + length);
+  source.connect(filter).connect(envelope(at, length, level));
+  source.start(at, Math.random() * 0.5, length);
+}
+
+/** A short falling tone: something with weight comes to rest. */
+let knock = function (after, length, from, to, level) {
+  const at = context.currentTime + after;
+  const source = context.createOscillator();
+  source.type = "triangle";
+  source.frequency.setValueAtTime(from, at);
+  source.frequency.exponentialRampToValueAtTime(to, at + length);
+  source.connect(envelope(at, length, level));
+  source.start(at);
+  source.stop(at + length);
+}
+
+/** A note of an old synthesizer: two oscillators that are never quite in tune, behind a filter that closes. */
+let note = function (after, length, pitch, level, end = pitch) {
+  const at = context.currentTime + after;
+  const filter = context.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.Q.value = 4;
+  filter.frequency.setValueAtTime(2600, at);
+  filter.frequency.exponentialRampToValueAtTime(500, at + length);
+  filter.connect(envelope(at, length, level));
+  for (const [type, detune] of [["square", -6], ["sawtooth", 7]]) {
+    const source = context.createOscillator();
+    source.type = type;
+    source.detune.value = detune;
+    source.frequency.setValueAtTime(pitch, at);
+    source.frequency.exponentialRampToValueAtTime(end, at + length);
+    source.connect(filter);
+    source.start(at);
+    source.stop(at + length);
+  }
+}
+
+const tools = { scrape, knock, note };
+const SOUNDS = {
+  over() {
+    note(0, 0.035, 620, 0.035);
+    scrape(0, 0.008, 4200, 3600, 0.05);
+  },
+  confirm() {
+    SOUNDS.key();
+    note(0.02, 0.07, 330, 0.12);
+    note(0.09, 0.13, 495, 0.12);
+  },
+  back() {
+    SOUNDS.key();
+    note(0.01, 0.12, 330, 0.11, 196);
+  },
+  on() {
+    SOUNDS.key();
+    note(0.01, 0.07, 392, 0.1, 523);
+  },
+  off() {
+    SOUNDS.key();
+    note(0.01, 0.07, 392, 0.1, 262);
+  },
+  open() {
+    SOUNDS.key();
+    note(0.01, 0.1, 247, 0.1, 370);
+  },
+  menu() {
+    scrape(0.02, 0.07, 1400, 3200, 0.12);
+  },
+  done() {
+    note(0, 0.09, 392, 0.09);
+    note(0.08, 0.09, 494, 0.09);
+    note(0.16, 0.2, 587, 0.09);
+  },
+  error() {
+    note(0, 0.12, 156, 0.16);
+    note(0.15, 0.2, 147, 0.16);
+  },
+  pull() {
+    scrape(0, 0.15, 800, 2400, 0.3);
+    scrape(0.12, 0.02, 3800, 3000, 0.35);
+    knock(0.12, 0.04, 210, 120, 0.2);
+  },
+  push() {
+    scrape(0, 0.11, 2000, 700, 0.16);
+    knock(0.09, 0.04, 150, 80, 0.2);
+  },
+  slot() {
+    const pitch = 0.9 + Math.random() * 0.2;
+    scrape(0, 0.018, 2900 * pitch, 2100 * pitch, 0.22);
+    knock(0, 0.025, 300 * pitch, 170 * pitch, 0.14);
+  },
+  /** The scene of the cassette player: through the air, into the bay, the door, and the latch that lets it go. */
+  glide() {
+    scrape(0, 0.34, 420, 1500, 0.1, 0.6);
+  },
+  seat() {
+    scrape(0, 0.05, 2300, 1100, 0.32);
+    knock(0, 0.08, 170, 72, 0.55);
+    scrape(0.045, 0.016, 3600, 2800, 0.22);
+  },
+  door() {
+    knock(0, 0.06, 240, 96, 0.6);
+    scrape(0, 0.022, 3100, 1900, 0.5);
+    scrape(0.028, 0.014, 4300, 3500, 0.26);
+  },
+  /** Into the screen: a rising rush that stops dead in the black, the crack of the line, a burst of snow that dies away. */
+  dive() {
+    scrape(0, 0.7, 160, 2400, 0.17, 0.7);
+    note(0, 0.7, 70, 0.09, 190);
+    knock(0.69, 0.1, 150, 40, 0.24);
+    scrape(0.82, 0.08, 7000, 3200, 0.16, 0.5);
+    knock(0.82, 0.07, 900, 120, 0.2);
+    scrape(0.91, 0.42, 5200, 1100, 0.15, 0.4);
+    knock(0.91, 0.18, 130, 46, 0.28);
+    note(0.95, 0.6, 118, 0.035, 116);
+  },
+  /** The tube goes dark: a thump, a whistle that falls away, the last crackle of the glass */
+  dark() {
+    knock(0, 0.14, 190, 42, 0.3);
+    scrape(0, 0.2, 5200, 700, 0.13, 0.5);
+    note(0.03, 0.34, 1500, 0.035, 120);
+    scrape(0.34, 0.1, 3800, 2400, 0.05, 0.8);
+  },
+  /** A small chain that settles */
+  jingle() {
+    for (const [after, level] of [[0, 0.13], [0.07, 0.1], [0.16, 0.08], [0.3, 0.05], [0.47, 0.03]]) {
+      const pitch = 5200 + Math.random() * 1800;
+      scrape(after, 0.03, pitch, pitch * 0.85, level);
+      knock(after, 0.05, pitch / 2.6, pitch / 2.7, level * 0.35);
+    }
+  },
+  latch() {
+    scrape(0, 0.016, 3900, 3000, 0.4);
+    knock(0.004, 0.04, 300, 150, 0.3);
+    scrape(0.03, 0.11, 900, 1900, 0.12);
+  },
+  load() {
+    scrape(0, 0.03, 2600, 1800, 0.5);
+    knock(0, 0.09, 130, 52, 0.8);
+    scrape(0.08, 0.02, 3400, 2600, 0.3);
+    knock(0.08, 0.05, 190, 90, 0.35);
+  },
+  key() {
+    scrape(0, 0.014, 3000, 2200, 0.45);
+    knock(0, 0.035, 260, 120, 0.35);
+  },
+  /** Snow between two channels */
+  channel() {
+    scrape(0, 0.24, 6200, 2600, 0.09, 0.4);
+    knock(0.2, 0.03, 220, 110, 0.05);
+  },
+  tune() {
+    scrape(0.02, 0.16, 1200, 4200, 0.28, 0.5);
+  },
+};
+
+
+SOUNDS.motor = () => {
+  const at = context.currentTime + 0;
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(0.22, at + 0.35);
+  gain.gain.setValueAtTime(0.22, at + 3);
+  gain.gain.exponentialRampToValueAtTime(0.05, at + 6);
+  gain.connect(out);
+  const hum = context.createOscillator();
+  hum.type = "triangle";
+  hum.frequency.setValueAtTime(48, at);
+  hum.frequency.exponentialRampToValueAtTime(96, at + 0.5);
+  const wow = context.createOscillator();
+  wow.frequency.value = 1.6;
+  const depth = context.createGain();
+  depth.gain.value = 2.5;
+  wow.connect(depth).connect(hum.frequency);
+  const rub = context.createBufferSource();
+  rub.buffer = hiss;
+  rub.loop = true;
+  const soft = context.createBiquadFilter();
+  soft.type = "bandpass";
+  soft.frequency.value = 900;
+  soft.Q.value = 0.6;
+  hum.connect(gain);
+  rub.connect(soft).connect(gain);
+  const parts = [hum, wow, rub];
+  for (const part of parts) part.start(at);
+};
+SOUNDS.static = () => {
+  const at = 0;
+    const gain = context.createGain();
+    gain.gain.value = 1;
+    gain.connect(out);
+    const source = context.createBufferSource();
+    source.buffer = hiss;
+    source.loop = true;
+    const high = context.createBiquadFilter();
+    high.type = "highpass";
+    high.frequency.value = 2400;
+    const far = context.createGain();
+    far.gain.value = 0.022;
+    source.connect(high).connect(far).connect(gain);
+    const hum = context.createOscillator();
+    hum.type = "triangle";
+    hum.frequency.value = 100;
+    const low = context.createGain();
+    low.gain.value = 0.03;
+    hum.connect(low).connect(gain);
+  source.start(at);
+  hum.start(at);
+};
+
+globalThis.renderOriginal = async (events, seconds, rate) => {
+  context = new OfflineAudioContext(1, Math.ceil(seconds * rate), rate);
+  out = context.createGain();
+  out.connect(context.destination);
+  hiss = context.createBuffer(1, rate, rate);
+  const samples = hiss.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  for (const [name, after] of events) {
+    const { scrape: s, knock: k, note: n } = tools;
+    [scrape, knock, note] = [s, k, n].map((tool) => (at, ...rest) => tool(at + after, ...rest));
+    SOUNDS[name]();
+  }
+  return Array.from((await context.startRendering()).getChannelData(0));
+};

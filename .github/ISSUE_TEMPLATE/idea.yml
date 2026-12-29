@@ -1,0 +1,13 @@
+name: An idea
+description: Something SilentFiles could do
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to get done?
+    validations: { required: true }
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?

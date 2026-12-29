@@ -1,0 +1,22 @@
+# docker compose up -d, then `docker compose logs` shows the password of the first start.
+services:
+  silentfiles:
+    image: ghcr.io/silent-protocol-inc/silentfiles:1
+    restart: unless-stopped
+    # The user and group that own the files, so that SilentFiles may change them. See `id -u` and `id -g`.
+    user: "1000:1000"
+    ports:
+      # Only this computer can open it. Put a reverse proxy with HTTPS in front to reach it from elsewhere.
+      - "127.0.0.1:8097:8097"
+    volumes:
+      - ./files:/files
+      - data:/data
+    # environment:
+    #   SILENTFILES_PASSWORD: at least twelve characters
+    #   SILENTFILES_PROXY: "yes" # Behind a reverse proxy, for the real addresses in the access log.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:

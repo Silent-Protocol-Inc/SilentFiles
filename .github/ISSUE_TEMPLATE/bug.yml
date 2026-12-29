@@ -1,0 +1,33 @@
+name: Something is wrong
+description: SilentFiles does not do what it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please report security problems privately instead, as described in SECURITY.md.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps that lead to it
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`silentfiles --version`, or Settings, Server"
+    validations: { required: true }
+  - type: input
+    id: system
+    attributes:
+      label: System and browser
+      placeholder: Debian 13 in Docker, Safari on an iPhone
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      render: text

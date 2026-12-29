@@ -1,0 +1,229 @@
+name: Release
+
+# A tag such as v1.0.0 publishes. Pull requests that touch the packaging build and install everything, but publish nothing.
+on:
+  push:
+    tags: ["v*.*.*"]
+  pull_request:
+    paths: [Cargo.lock, Cargo.toml, Dockerfile, compose.yaml, install.sh, install.ps1, rust-toolchain.toml, .github/workflows/release.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, system: ubuntu-24.04 }
+          - { target: aarch64-unknown-linux-musl, system: ubuntu-24.04 }
+          - { target: aarch64-linux-android, system: ubuntu-24.04 }
+          - { target: aarch64-apple-darwin, system: macos-15 }
+          - { target: x86_64-apple-darwin, system: macos-15-intel }
+          - { target: x86_64-pc-windows-msvc, system: windows-2025 }
+    env:
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag and Cargo.toml name the same version
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: rustup target add "$TARGET"
+      - name: Tools for Linux
+        if: contains(matrix.target, 'linux-musl')
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy musl-tools gcc-aarch64-linux-gnu qemu-user-static
+          {
+            echo CC_aarch64_unknown_linux_musl=aarch64-linux-gnu-gcc
+            echo CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
+            echo CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUNNER=qemu-aarch64-static
+          } >> "$GITHUB_ENV"
+      - name: Tools for Android
+        if: contains(matrix.target, 'android')
+        run: |
+          tools=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
+          {
+            echo "CC_aarch64_linux_android=$tools/aarch64-linux-android24-clang"
+            echo "AR_aarch64_linux_android=$tools/llvm-ar"
+            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$tools/aarch64-linux-android24-clang"
+          } >> "$GITHUB_ENV"
+      - name: Windows without extra downloads
+        if: runner.os == 'Windows'
+        run: echo CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS=-Ctarget-feature=+crt-static >> "$GITHUB_ENV"
+      - name: macOS 11 and newer
+        if: runner.os == 'macOS'
+        run: echo MACOSX_DEPLOYMENT_TARGET=11.0 >> "$GITHUB_ENV"
+      - name: Tests on this system
+        if: runner.os != 'Linux'
+        run: cargo test --locked
+      - run: cargo build --release --locked --target "$TARGET"
+      - name: Pack
+        run: |
+          mkdir -p dist/pack
+          cp LICENSE README.md CREDITS.md dist/pack/
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "target/$TARGET/release/silentfiles.exe" dist/pack/
+            (cd dist/pack && 7z a -tzip "../silentfiles-$TARGET.zip" . > /dev/null)
+          else
+            cp "target/$TARGET/release/silentfiles" dist/pack/
+            tar -C dist/pack -czf "dist/silentfiles-$TARGET.tar.gz" silentfiles LICENSE README.md CREDITS.md
+          fi
+          rm -r dist/pack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.target }}
+          path: dist
+          retention-days: 3
+
+  package:
+    name: Checksums
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+      - run: |
+          cp install.sh install.ps1 dist/
+          cd dist && sha256sum -- * > /tmp/sums && mv /tmp/sums SHA256SUMS && cat SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: dist
+          retention-days: 3
+
+  install:
+    name: Install on ${{ matrix.system }}
+    needs: package
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, macos-15, windows-2025]
+    env:
+      SILENTFILES_DOWNLOAD: ${{ github.workspace }}/release
+      SILENTFILES_BIN: ${{ github.workspace }}/bin
+      SILENTFILES_PASSWORD: a password for this test
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - if: runner.os != 'Windows'
+        run: sh < release/install.sh
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: Get-Content -Raw release\install.ps1 | Invoke-Expression
+      - name: The Intel build runs too
+        if: runner.os == 'macOS'
+        run: |
+          mkdir intel && tar -xzf release/silentfiles-x86_64-apple-darwin.tar.gz -C intel
+          arch -x86_64 intel/silentfiles --version
+      - name: It serves the page and signs in
+        shell: bash
+        run: |
+          mkdir files
+          "$SILENTFILES_BIN/silentfiles" files &
+          program=$!
+          for _ in $(seq 50); do curl -fsS http://127.0.0.1:8097/health && break; sleep 0.2; done
+          curl -fsS http://127.0.0.1:8097/ | grep -q '<title>'
+          curl -fsS -o /dev/null -w '%{http_code}\n' -H 'X-SilentFiles: 1' -H 'Content-Type: application/json' \
+            -d "{\"password\":\"$SILENTFILES_PASSWORD\"}" http://127.0.0.1:8097/api/login | grep -qx 204
+          kill "$program"
+
+  docker:
+    name: Docker image
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - run: |
+          mkdir -p dist/amd64 dist/arm64
+          tar -xzf release/silentfiles-x86_64-unknown-linux-musl.tar.gz -C dist/amd64 silentfiles
+          tar -xzf release/silentfiles-aarch64-unknown-linux-musl.tar.gz -C dist/arm64 silentfiles
+      - name: The image starts and stays healthy
+        run: |
+          docker build -q --build-arg BINARY=packed -t silentfiles:test .
+          docker run -d --name test --read-only --cap-drop ALL -v data:/data silentfiles:test
+          for _ in $(seq 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' test)" = healthy ] && break; sleep 1; done
+          docker logs test
+          [ "$(docker inspect -f '{{.State.Health.Status}}' test)" = healthy ]
+          docker exec test git --version
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: names
+        with:
+          images: ghcr.io/silent-protocol-inc/silentfiles
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.ref_type == 'tag'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: BINARY=packed
+          push: ${{ github.ref_type == 'tag' }}
+          tags: ${{ steps.names.outputs.tags }}
+          labels: ${{ steps.names.outputs.labels }}
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: [install, docker]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: The notes are this version's part of the changelog
+        run: awk -v version="[${GITHUB_REF_NAME#v}]" '$1 == "##" { on = $2 == version; next } on' CHANGELOG.md > notes.md && [ -s notes.md ]
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "SilentFiles ${GITHUB_REF_NAME#v}" --notes-file notes.md release/*
+        env:
+          GH_TOKEN: ${{ github.token }}
