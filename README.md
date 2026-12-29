@@ -10,6 +10,8 @@
   <a href="docs/install.md"><img src="https://img.shields.io/badge/runs_on-Linux_|_macOS_|_Windows_|_Termux_|_Docker-f5f2e9?labelColor=101114" alt="Runs on Linux, macOS, Windows, Termux and Docker"></a>
 </p>
 
+<p align="center"><a href="https://silentprotocol.top">Silent Protocol</a> · <a href="https://sansyourways.xyz">Sans’s portfolio</a></p>
+
 ![The file list next to a television that shows the selected file](docs/pictures/files.jpg)
 
 ## Install
