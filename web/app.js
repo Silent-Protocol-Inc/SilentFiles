@@ -74,7 +74,7 @@ const PHONE = matchMedia("(max-width: 45rem)");
 const underList = h("div", { class: "under-list" });
 function seatKeys(sheet = app.querySelector(".sheet")) {
   const bar = sheet?.querySelector(".chosen") ?? underList.firstChild;
-  if (bar && !PHONE.matches) sheet?.querySelector(".fresh")?.append(bar);
+  if (bar && !PHONE.matches) sheet?.querySelector(".rows table")?.parentElement.append(bar);
   underList.replaceChildren(...(bar && PHONE.matches ? [bar] : []));
 }
 /** Every drawing of a list makes new keys. The ones before it would act on what was selected then. */
@@ -89,7 +89,7 @@ function furnish() {
   if (app.querySelector(".desk")) return;
   const desk = terminal(shell ? undefined : gauge);
   desk.append(pc.node);
-  app.replaceChildren(...(shell ? [desk, underList] : [station(), panes.furnish(desk), underList]));
+  app.replaceChildren(...(shell ? [desk, underList] : [station(), panes.furnish([desk, underList])]));
   furnished(true);
 }
 

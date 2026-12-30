@@ -2161,6 +2161,7 @@ async function walk(name, part) {
       // The keys for a selection: on a phone they stand outside the list, which would cut them off
       await page.goto("/browse/Desk");
       await link("Sub").waitFor();
+      await press("Name"); // Sorted once, the list is no longer the one that came with the page
       await press("Select");
       const keys = page.locator(".chosen");
       await keys.getByText("Nothing selected").waitFor();
@@ -2168,6 +2169,26 @@ async function walk(name, part) {
       await link("note 10.txt").click();
       await keys.getByText("1 selected").waitFor();
       await fits("pocket-chosen");
+      // The phone is turned on its side and back: the keys go along, and keep what is selected
+      if (small) {
+        const upright = page.viewportSize();
+        await page.setViewportSize({ width: 844, height: 390 });
+        await page.locator(".sheet .chosen").getByText("1 selected").waitFor();
+        await page.setViewportSize(upright);
+        await page.locator(".under-list .chosen").getByText("1 selected").waitFor();
+        // They belong to the pane of the list, and leave the screen with it
+        await page.keyboard.press("Control+Backslash");
+        const next = page.locator(".pane[data-active]").getByRole("button", { name: "Show the next pane" });
+        await next.waitFor();
+        const isMain = () => page.locator(".pane[data-active] .desk").count();
+        for (let i = 0; i < 2; i++) {
+          assert.equal(await keys.isVisible(), Boolean(await isMain()), "the keys of a selection lie over another pane");
+          await next.click();
+        }
+        if (await isMain()) await next.click();
+        await page.locator(".pane[data-active]").getByRole("button", { name: "Close pane" }).click();
+        await keys.getByText("1 selected").waitFor();
+      }
       // A change elsewhere draws the list again. The keys stay, once.
       await writeFile(`${server.folder}/Desk/new.txt`, "new");
       await page.evaluate(() => dispatchEvent(new Event("focus")));
@@ -2177,7 +2198,7 @@ async function walk(name, part) {
       await press("Select");
       await link("note 11.txt").click();
       await keys.getByText("1 selected").waitFor();
-      await press("Name"); // The head of the column
+      await press("Name");
       assert.equal(await keys.count(), 1, "sorting left the keys of the earlier selection");
       const said = await keys.innerText();
       const marked = await page.locator("tr[data-path] input:checked").count();
