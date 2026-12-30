@@ -1,5 +1,7 @@
 // Starts the real program on a new, empty folder. Used by every test in this folder.
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -9,12 +11,27 @@ const root = resolve(fileURLToPath(import.meta.url), "../../..");
 export const built = resolve(process.env.SILENTFILES_BIN ?? join(root, "target/release/silentfiles"));
 export const password = "correct horse battery";
 
-/** `outside` is next to the served folder: nothing in it may ever be reachable. */
-/** The part of the work that falls to this machine: SHARD=2/5 takes the second of five, and all five together take everything. */
-export function shareOf(all) {
-  const [mine, of] = (process.env.SHARD ?? "1/1").split("/").map(Number);
-  return all.filter((_, at) => at % of === mine - 1);
+/** Seconds that every test took on GitHub, by engine, part and size. Written by tests/durations.mjs. */
+export const durations = JSON.parse(readFileSync(new URL("durations.json", import.meta.url)));
+
+/**
+ * The part of the work that falls to this machine: SHARD=2/5 takes the second of five, and all five together take everything.
+ * The longest goes first, each to the machine with the least to do. What was never measured counts as 20 seconds.
+ */
+export function shareOf(all, secondsOf = () => 1, shard = process.env.SHARD ?? "1/1") {
+  const [mine, of] = shard.split("/").map(Number);
+  assert.ok(mine >= 1 && mine <= of, `SHARD=${shard} is no share`);
+  const machines = Array.from({ length: of }, () => ({ load: 0, work: [] }));
+  const weighed = all.map((one) => [one, secondsOf(one) ?? 20]).sort((a, b) => b[1] - a[1]);
+  for (const [one, seconds] of weighed) {
+    const free = machines.reduce((least, machine) => (machine.load < least.load ? machine : least));
+    free.load += seconds;
+    free.work.push(one);
+  }
+  return machines[mine - 1].work;
 }
+
+/** `outside` is next to the served folder: nothing in it may ever be reachable. */
 
 export async function startServer({ program = built, env = {} } = {}) {
   const outside = await mkdtemp(join(tmpdir(), "silentfiles-"));

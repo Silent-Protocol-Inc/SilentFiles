@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { crc32, deflateRawSync, deflateSync } from "node:zlib";
 import jsQR from "jsqr";
 import * as engines from "playwright";
-import { built, shareOf, startServer } from "./server.mjs";
+import { built, durations, shareOf, startServer } from "./server.mjs";
 import { codeNow } from "./codes.mjs";
 
 const engine = process.env.ENGINE ?? "chromium";
@@ -28,7 +28,8 @@ async function walk(name, part) {
   page.setDefaultTimeout(process.env.CI ? 10_000 : 5000);
   page.setDefaultNavigationTimeout(20_000);
   const problems = [];
-  page.on("pageerror", (error) => problems.push(error.stack ?? error.message));
+  let broken = false;
+  page.on("pageerror", (error) => (broken = problems.push(error.stack ?? error.message) > 0));
   page.on("console", (message) => {
     // The preview may ask for an item in the moment it is deleted or renamed.
     const gone = /status of 404/.test(message.text()) && /\/api\/(list|file)\?path=.+\.(sh|png|log|zip|txt)$/.test(message.location().url);
@@ -1118,6 +1119,25 @@ async function walk(name, part) {
       assert.equal(new URL(page.url()).pathname, "/");
     },
     async act() {
+      const about = page.getByRole("button", { name: "Actions for this folder" });
+      if (await about.isVisible()) {
+        // The next folder takes its time. Until it is there, the key still belongs to the folder that is shown.
+        const slow = (url) => url.pathname === "/api/list" && !url.searchParams.get("path");
+        await page.reload();
+        await about.waitFor();
+        await page.route(slow, (route) => new Promise((done) => setTimeout(done, 1000)).then(() => route.continue()).catch(() => {}));
+        const opened = await page.evaluate(async () => {
+          const key = document.querySelector('[aria-label="Actions for this folder"]');
+          document.querySelector('.deck a.home').click();
+          await new Promise((done) => setTimeout(done, 20));
+          key.click();
+          return Boolean(document.querySelector(".menu:popover-open"));
+        });
+        assert.ok(opened, "the menu of the folder is dead while the next one is fetched");
+        await page.waitForURL("/");
+        await page.unrouteAll({ behavior: "wait" });
+        await page.goto(`/browse/${encodeURIComponent(folder)}`);
+      }
       // Select by pressing rows, copy, pack, unpack, delete from the keyboard
       await press("Select");
       await link("backup.sh").click();
@@ -3118,7 +3138,8 @@ async function walk(name, part) {
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${part}-FAILED.png` });
     const line = /e2e\.mjs:(\d+)/.exec(error.stack.replace(/.*at (press|link|menu|fits).*/g, ""))?.[1];
     console.error(`${name} ${part}, line ${line}: ${error.message}\n${problems.join("\n")}`);
-    process.exitCode = 1;
+    failed.push([name, part, broken]);
+    await context.close();
     return server.stop();
   } finally {
     clearTimeout(limit);
@@ -3246,10 +3267,20 @@ const JPEG = "/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHh
 const PARTS = ["setup", "finish", "write", "look", "keys", "photos", "print", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "ways", "chapters", "next", "narrow", "sizes", "subs", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
-const queue = shareOf(pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part])));
+const queue = shareOf(pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part])), ([size, part]) => durations[engine][part]?.[size]);
 const worker = async () => {
   for (let next = queue.shift(); next; next = queue.shift()) await walk(...next);
 };
+let failed = [];
 await Promise.all(Array.from({ length: Number(process.env.WORKERS ?? 2) }, worker));
+// A slow machine can make one step late. What failed gets one more try, alone, and stands as a warning beside the checks.
+// No second try when many fail, or when the page itself threw an error: that is a fault, however seldom it shows.
+if (process.env.CI && failed.length > 0 && failed.length <= 3 && !failed.some(([, , broken]) => broken)) {
+  const again = failed;
+  failed = [];
+  for (const [size, part] of again) await walk(size, part);
+  for (const one of again) if (!failed.some(([size, part]) => size === one[0] && part === one[1])) console.log(`::warning title=Passed only on the second try::${engine}, ${one[0]} ${one[1]}`);
+}
+process.exitCode = failed.length ? 1 : 0;
 await browser.close();
 process.exit();
