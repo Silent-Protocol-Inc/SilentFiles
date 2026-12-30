@@ -1,11 +1,11 @@
 <p align="center"><img src="web/mark.svg" width="72" alt=""></p>
 <h1 align="center">SilentFiles</h1>
-<p align="center">Your files, in a browser, on your own computer.<br>One program of 31 MB, one owner, one folder. No database and no account with anyone.</p>
+<p align="center">Your files, in a browser, on your own computer.<br>One program of 34 MB, one owner, one folder. No database and no account with anyone.</p>
 
 <p align="center">
   <a href="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml"><img src="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/Silent-Protocol-Inc/SilentFiles/stargazers"><img src="https://img.shields.io/github/stars/Silent-Protocol-Inc/SilentFiles?style=flat" alt="GitHub stars"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.1.0-d7ff3e?labelColor=101114" alt="Version 1.1.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.1.1-d7ff3e?labelColor=101114" alt="Version 1.1.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-86c5d8?labelColor=101114" alt="License: Apache 2.0"></a>
   <a href="rust-toolchain.toml"><img src="https://img.shields.io/badge/Rust-1.100-f5743d?labelColor=101114" alt="Rust 1.100"></a>
   <a href="docs/install.md"><img src="https://img.shields.io/badge/runs_on-Linux_|_macOS_|_Windows_|_Termux_|_Docker-f5f2e9?labelColor=101114" alt="Runs on Linux, macOS, Windows, Termux and Docker"></a>
@@ -83,18 +83,18 @@ another device, put it [behind a reverse proxy with HTTPS](docs/install.md#open-
 
 ## How fast it is
 
-Measured by `web/tests/load.mjs` on 25 December 2026, with the program and the test on the same rented server. CI runs the
-same test for every change and fails when a limit is passed.
+Measured by `web/tests/load.mjs` on 30 December 2026 with version 1.1, the middle of three runs, with the program and the test on
+the same rented server. CI runs the same test for every change to the program and fails when a limit is passed.
 
 | | Measured |
 |---|---:|
-| Start | 38 ms |
+| Start | 32 ms |
 | List 1,000 files | 12 ms |
 | Search 10,000 files | 90 ms |
-| Upload | 209 MB/s |
-| Download | 493 MB/s |
-| 200 clients at once | 481 requests/s |
-| Memory after that | 33 MB |
+| Upload | 212 MB/s |
+| Download | 496 MB/s |
+| 200 clients at once | 610 requests/s |
+| Memory after that | 37 MB |
 
 Every button also has to answer within 500 ms, on a phone and on a desktop screen. `web/tests/press.mjs` presses them all.
 

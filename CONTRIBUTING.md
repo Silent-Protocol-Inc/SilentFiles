@@ -31,6 +31,10 @@ takes the pictures of the README again.
 
 ## Versions
 
-SilentFiles follows [semantic versioning](https://semver.org). To release, change the version in `Cargo.toml` and add its part to
-`CHANGELOG.md` in a pull request. After it is merged, push a tag such as `v1.2.0`. The release workflow builds and installs
-everything, then publishes it.
+SilentFiles follows [semantic versioning](https://semver.org). To release:
+
+1. In a pull request, change the version in `Cargo.toml`, add its part to `CHANGELOG.md`, and read the whole `README.md` against the
+   program: the version, what it does, its size, the speed table and the pictures. `scripts/check.sh` fails when the version is missing.
+2. Merge it, and push a tag such as `v1.2.0` on that commit of main.
+
+The release workflow waits until CI is green for the commit, builds, tests and installs everything, and only then publishes it.
