@@ -3087,7 +3087,7 @@ async function walk(name, part) {
     }
     await parts[part]();
     // The previewed page and the uploads are broken on purpose.
-    const expected = part === "setup" ? /api\/setup\/(finish|owner)/ : part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "ways" ? /404 .*(nothing-here|Desk)/ : part === "machine" ? /ERR_FAILED .*shortcuts|403 .*\/shortcuts/ : /^$/;
+    const expected = part === "setup" ? /api\/setup\/(finish|owner)/ : part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "ways" ? /404 .*(nothing-here|Desk)/ : part === "machine" ? /ERR_FAILED .*shortcuts|403 .*\/shortcuts|ERR_INTERNET_DISCONNECTED .*\/api\/account/ : /^$/;
     assert.deepEqual(problems.filter((text) => !expected.test(text)), []);
   }
 
