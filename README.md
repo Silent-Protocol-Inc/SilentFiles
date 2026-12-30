@@ -100,7 +100,13 @@ Every button also has to answer within 500 ms, on a phone and on a desktop scree
 
 ## Star history
 
-[View SilentFiles star history](https://www.star-history.com/#Silent-Protocol-Inc/SilentFiles&Date)
+<a href="https://www.star-history.com/?type=date&repos=Silent-Protocol-Inc%2FSilentFiles">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Silent-Protocol-Inc/SilentFiles&type=date&theme=dark&legend=top-left">
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Silent-Protocol-Inc/SilentFiles&type=date&legend=top-left">
+    <img alt="Star history chart of SilentFiles" src="https://api.star-history.com/chart?repos=Silent-Protocol-Inc/SilentFiles&type=date&legend=top-left">
+  </picture>
+</a>
 
 ## Documents
 
