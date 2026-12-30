@@ -1,5 +1,6 @@
 {
   "webkit": {
+    "pocket": {"desktop":30,"tablet":30,"phone":35,"small":30},
     "music": {"desktop":42,"tablet":34,"phone":28,"small":11},
     "write": {"desktop":53,"tablet":34,"phone":29,"small":13},
     "split": {"desktop":17,"tablet":8,"phone":6,"small":4},
@@ -37,6 +38,7 @@
     "safety": {"desktop":19,"tablet":18,"phone":12,"small":8}
   },
   "chromium": {
+    "pocket": {"desktop":32,"tablet":30,"phone":26,"small":27},
     "keys": {"desktop":11,"small":7,"tablet":11,"phone":12},
     "finish": {"desktop":12,"small":1,"tablet":11,"phone":10},
     "account": {"desktop":20,"small":5,"tablet":19,"phone":18},

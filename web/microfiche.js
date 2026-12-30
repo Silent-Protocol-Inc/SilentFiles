@@ -6,6 +6,7 @@ import { over } from "./optic.js";
 import { swap } from "./player.js";
 import { fileUrl } from "./server.js";
 import { play } from "./sound.js";
+import { isHomeApp, saveFile } from "./save.js";
 
 const ACROSS = 14;
 const ON_ONE = ACROSS * 7;
@@ -449,7 +450,8 @@ export function openReader(item, { download, home }) {
 
     // The device
 
-    const own = (label) => h("a", { class: "key", href: fileUrl(item.path), target: "_blank", rel: "noopener", title: "Open in its own tab, to search and print", ...(label ? {} : { "aria-label": "Open in its own tab" }) }, face(label ?? icon("new-tab")));
+    // In an app on the home screen of an iPhone, that tab would have no way back. The share sheet can print and save.
+    const own = (label) => isHomeApp ? h("button", { type: "button", class: "key", title: "Print, save or share", ...(label ? {} : { "aria-label": "Print, save or share" }), onclick: () => saveFile(fileUrl(item.path), item.path.split("/").at(-1)) }, face(label ? "Print, save or share" : icon("new-tab"))) : h("a", { class: "key", href: fileUrl(item.path), target: "_blank", rel: "noopener", title: "Open in its own tab, to search and print", ...(label ? {} : { "aria-label": "Open in its own tab" }) }, face(label ?? icon("new-tab")));
     const previous = iconKey("prev", "Previous page", () => step(-1), { "data-sound": "none", disabled: true });
     const following = iconKey("next", "Next page", () => step(1), { "data-sound": "none", disabled: true });
     const smaller = iconKey("zoom-out", "Zoom out", () => zoomTo(scale / STEP));

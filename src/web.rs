@@ -1056,6 +1056,7 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("office.js", "text/javascript", include_bytes!("../web/office.js")),
     ("printer.js", "text/javascript", include_bytes!("../web/printer.js")),
     ("pdf.tar", "application/x-tar", PDF_ENGINE),
+    ("save.js", "text/javascript", include_bytes!("../web/save.js")),
     ("send.js", "text/javascript", include_bytes!("../web/send.js")),
     ("inbox.js", "text/javascript", include_bytes!("../web/inbox.js")),
     ("details.js", "text/javascript", include_bytes!("../web/details.js")),

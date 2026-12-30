@@ -13,6 +13,7 @@ Impact is how much a feature helps somebody who uses SilentFiles every day. Diff
 | Several main folders | Two disks or folders side by side | Medium | Medium |
 | Share links that allow editing | Let somebody change the files you share | Medium | Medium |
 | More languages | Indonesian first | Medium | Medium |
+| GIF pictures in the slide viewer | An animated picture opens in the same device as PNG and JPG | Medium | Easy |
 | Duplicate finder | See files you keep twice and get the space back | Medium | Medium |
 
 Accounts for other people would change a decision: version 1.0 has one owner. It needs a new

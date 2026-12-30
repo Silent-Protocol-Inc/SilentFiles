@@ -4,7 +4,7 @@ Where every feature of SilentFiles lives. Read this first, then the named file. 
 same change that makes it wrong. Rules and reasons are in [docs/architecture.md](docs/architecture.md) and
 [docs/decisions](docs/decisions/README.md).
 
-Scope: the whole repository, read from the source on 30 December 2026 (version 1.1.1). "Tested by" names a part of
+Scope: the whole repository, read from the source on 31 December 2026 (version 1.1.2). "Tested by" names a part of
 `web/tests/e2e.mjs` unless it names another file.
 
 ## Entry points
@@ -75,6 +75,8 @@ Scope: the whole repository, read from the source on 30 December 2026 (version 1
 | Sort, group, filter | `web/app.js#arrange`, `#table` | none |
 | Item menu (right-click, ⋮) | `web/app.js#itemMenu` | below |
 | Download, one item or an archive | `web/app.js#download`, `#archiveChoice` | `/api/file`, `/api/download` |
+| Download in the app on an iPhone home screen: share sheet | `web/save.js#saveFile`, called by `web/app.js#fetchFile` and `web/microfiche.js`; progress in `web/activity.js#downloadDeck`; test part `pocket` | as above |
+| Keys for a selection, outside the list on phones | `web/app.js#seatKeys`; test part `pocket` | none |
 | Copy, move, duplicate | `web/app.js#place`, `#copyAll`; the tape deck in `web/deck.js#createDeck`, `web/activity.js#run` | `/api/copy`, `/api/move` |
 | Rename | `web/app.js#rename` | `/api/move` |
 | Extract, compress | `web/app.js#extract`, `#compress` | `/api/extract`, `/api/compress` |

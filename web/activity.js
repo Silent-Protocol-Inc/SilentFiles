@@ -109,6 +109,12 @@ export function showMoved(items, to) {
   deck.finish(`Moved ${one ? nameOf(path) : `${items.length} items`}`, { total: size === undefined ? 0 : total });
 }
 
+export function downloadDeck(name, stop) {
+  const deck = createDeck({ kind: "download", title: `Fetching ${name}`, item: name, from: "Your files", to: "This device", stop });
+  put(deck, true);
+  return deck;
+}
+
 export function uploadDeck({ what, name, to, total, stop }) {
   const deck = createDeck({ kind: "upload", title: `Uploading ${what}`, item: to || name, from: "This device", to: placeOf(to), stop });
   deck.update({ total });

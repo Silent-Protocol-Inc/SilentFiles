@@ -289,6 +289,10 @@ page shows the command to run.
 the browser. This needs HTTPS. On an iPhone or iPad, use the steps shown there. Your files stay on the server, so it needs a
 connection.
 
+In the app on the home screen of an iPhone or iPad, a download opens the share sheet. Choose **Save to Files** to keep the file, or
+send it to another app. When fetching takes longer than a moment, SilentFiles asks you to press **Save or share** first. Files over
+500 MB have to be downloaded in Safari.
+
 ## Sounds and motion
 
 The television answers every change of its picture with static: short for the next file, stronger for a new channel,
