@@ -16,7 +16,7 @@ Scope: the whole repository, read from the source on 30 December 2026 (version 1
 | Files of the interface | `src/web.rs#ASSETS`. A new module has to be added there |
 | Page | `web/index.html`, `web/theme.js` (before the first paint), `web/app.js` |
 | Addresses to pages | `web/app.js#PAGES`, `#visit`. A new page also needs a `get(page)` route |
-| Commands | `scripts/check.sh`; in `web/`: `deno task build`, `test:e2e`, `test:press`, `test:attack`, `test:load`, `test:servers`, `test:update` |
+| Commands | `scripts/check.sh`; in `web/`: `deno task build`, `test:e2e`, `test:press`, `test:attack`, `test:load`, `test:servers`, `test:update`, `test:drive` |
 
 ## Pages
 
@@ -68,6 +68,10 @@ Scope: the whole repository, read from the source on 30 December 2026 (version 1
 | Search that opens when used | `web/finder.js#unfold` | none |
 | Trash that empties itself | `web/settings.js#trashChoice`; test part `safety` | `src/trash.rs`, `/api/trash/keeping` |
 | PDF files | `web/microfiche.js#openReader` (film, tray, pages, scenes), called by `web/app.js#read`; test part `reader` | `/api/file`; PDF.js from `web/dist/pdf.tar` by `src/web.rs#pdf_part` |
+| Word, Excel, PowerPoint files | `web/printer.js#openPrinter` (paper, head, tearing), `web/office.js#readOffice` (reads the file), called by `web/app.js#read`; test part `print` | `/api/file` |
+| iPhone and camera photos | `web/files.js#DEVELOPED`, `web/server.js#pictureUrl`; test part `photos` | `/api/still`, `src/photos.rs`, `src/web.rs#show_still` |
+| QR code of a link | `web/qr.js`, used by `web/shares.js`; test part `keys` | `/api/qr`, `src/web/account.rs#squares` |
+| Keys for drives and scripts | `web/keys.js` on `/settings#drives`; test part `keys` | `/api/keys` |
 | Sort, group, filter | `web/app.js#arrange`, `#table` | none |
 | Item menu (right-click, ⋮) | `web/app.js#itemMenu` | below |
 | Download, one item or an archive | `web/app.js#download`, `#archiveChoice` | `/api/file`, `/api/download` |
@@ -124,6 +128,9 @@ Scope: the whole repository, read from the source on 30 December 2026 (version 1
 | Live previews | `src/web/live.rs` | |
 | Uploads in pieces | `src/web/uploads.rs` | one hidden file per upload, kept for 24 hours |
 | Share links | `src/shares.rs`, `src/web/shares.rs` | `shares.json`; follows moves |
+| Keys: make, end, what each may do | `src/keys.rs#may`, routes in `src/web/account.rs` | `keys.json` |
+| The drive (WebDAV): methods, locks, XML | `src/web/dav.rs`; `web/tests/drive.mjs`, with litmus where it is installed | locks only in memory |
+| Pictures out of HEIC and RAW | `src/photos.rs`, `src/stills.rs` | `stills/` |
 | Labels | `src/labels.rs` | `labels.json`; follows moves |
 | Updates: look, check, replace, restart | `src/updates.rs` | `SILENTFILES_UPDATES`; keeps `silentfiles.previous` |
 | Words for errors | `src/problem.rs` | |

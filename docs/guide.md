@@ -68,6 +68,9 @@ one hour to one year. They can look and download, and can't change anything. Hid
 the name of the folder and what they sent themselves, nothing else, and can't replace or delete anything. You choose how many files
 the link takes, how much together, and how long it works.
 
+A **QR code** comes with every link, on a label that a phone can scan or that you save as a picture. It is left out while you use
+SilentFiles at `localhost`, because such a link works on no other device.
+
 Both kinds can ask for a password of at least 8 characters. Send it separately from the link.
 
 **Shared links** lists every link, shows how often it was opened and ends it. A link follows its item to a new name, and
@@ -157,6 +160,10 @@ To have it always upright, choose **Keep upright** under **Settings, Appearance,
 
 Press anywhere to skip the scene. In calm mode the viewer opens at once.
 
+**Photos from iPhones and cameras** open too. SilentFiles turns a HEIC photo into a picture that every browser shows. A RAW file holds a
+finished picture that the camera made, and the viewer shows that one. A few cameras leave it out; then only the download is
+left. Downloads are always the original file.
+
 ## PDF files
 
 A PDF becomes a sheet of film with every page as a tiny frame, 98 on a sheet. The film flies out of its row, goes under the pane of
@@ -168,6 +175,19 @@ a microfiche reader, and the tray moves it so that your page lies under the lens
 - Text can be selected and copied. A locked PDF asks for its password.
 
 Links inside a PDF and the search in it work after **Open in its own tab**, which uses the reader of your browser.
+
+## Word, Excel and PowerPoint
+
+These files are printed: the sheet goes into a dot matrix printer, and the paper comes out line by line. Word files are printed on
+fanfold paper, tables on paper with green bars, and slides as cards.
+
+- **←** and **→** change the sheet of a table or the slide. Or choose one by its name.
+- **+** and **-** zoom. Text can be selected and copied.
+- **Eject**, or Escape, tears the paper off and closes the printer.
+
+You can read `.docx`, `.xlsx` and `.pptx` here, not change them. Fonts, line breaks and pages can differ from Office, and charts and
+some drawings are only in the file itself; their place says so. A table shows the results that Excel saved, and nothing is
+calculated again. Macros never run, pictures from other websites are not loaded, and a file with a password has to be downloaded.
 
 ## Details and permissions
 
@@ -213,6 +233,36 @@ owner gave you. Files are fetched whole before they open, so a large video takes
 Plain FTP sends passwords and files unprotected. Use it only inside your own network.
 
 Items on other servers have no trash. A folder with links in it can't be moved away, because the links would be lost.
+
+## Your files as a drive
+
+1. Open **Settings, Drives** and press **Make a key**. Say where you will use it, whether it may change files, and how long it works.
+2. Copy the key. It is shown only once.
+3. Connect to the address that is shown with it, which ends in `/dav/`. Type any user name, and the key as the password.
+
+| Program | Where |
+|---|---|
+| Finder | Go, Connect to Server |
+| Windows Explorer | This PC, Map network drive. Windows accepts only an address with HTTPS |
+| Linux | The file manager, Connect to Server, with `davs://` in front of the address |
+| Phones | An app that can use WebDAV |
+| rclone | A remote of the type `webdav`, vendor `other` |
+
+What a program replaces or deletes goes to the trash. The hidden helper files that macOS leaves behind are the exception. Each
+computer gets a key of its own, so that you can end one without the others.
+
+### Scripts
+
+The same key works for scripts, in a header:
+
+```sh
+curl -H "Authorization: Bearer $KEY" "https://files.example.com/api/list?path=Photos"
+curl -H "Authorization: Bearer $KEY" "https://files.example.com/api/file?path=notes.txt"
+curl -H "Authorization: Bearer $KEY" -T notes.txt "https://files.example.com/api/file?path=notes.txt"
+```
+
+A key reaches files, the search and the trash. Your account, share links, other servers, Git and the settings stay closed to it. The
+addresses below `/api/` can change with a new version; `/dav/` will not.
 
 ## Account and security
 

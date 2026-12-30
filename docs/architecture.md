@@ -9,6 +9,7 @@ browser ── web/*.js, style.css ──┐
 src/web.rs ── routes, sign-in check, headers
   ├── web/account.rs   sign-in, two-step, passkeys, devices
   ├── web/setup.rs     the first setup, open until there is an owner
+  ├── web/dav.rs       the folder as a WebDAV drive
   ├── web/git.rs       Git and GitHub
   ├── web/live.rs      preview of HTML files
   ├── web/servers.rs   other servers
@@ -16,6 +17,7 @@ src/web.rs ── routes, sign-in check, headers
   └── web/uploads.rs   large files in pieces
         │
         ├── auth.rs      the account, one JSON file
+        ├── keys.rs      keys for drives and scripts, and what each may do
         ├── setup.rs     the setup code and the one moment when an account is made
         ├── activity.rs  long work, its progress and the log
         ├── disk.rs      one tree over the folder and other servers
@@ -25,6 +27,7 @@ src/web.rs ── routes, sign-in check, headers
         ├── git.rs       runs the git program
         ├── versions.rs, trash.rs   earlier texts; where trash came from and when it goes
         ├── stills.rs    small copies of pictures, in the data folder
+        ├── photos.rs    pictures out of HEIC and RAW files
         ├── updates.rs   finds, checks and installs a new version
         └── labels.rs, shares.rs, visitor.rs, github.rs, problem.rs
 ```
@@ -60,6 +63,9 @@ the program needs no JavaScript tools.
 
 PDF.js comes ready made from npm. `scripts/pack-pdf.sh` packs it with its fonts and decoders into `web/dist/pdf.tar`, and `web.rs` serves
 the parts one by one. Only the worker of PDF.js may run WebAssembly, by a policy of its own; the page may not.
+
+`office.js` reads Word, Excel and PowerPoint files in the browser, without a library ([ADR-015](decisions/ADR-015-office-files-are-printed.md)).
+It builds elements and text, never HTML from a string, and asks for nothing outside the file.
 
 `markdown.js` builds every element itself and never passes text to the browser as HTML, so nothing in a file can run.
 

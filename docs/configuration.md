@@ -42,6 +42,7 @@ On Linux, macOS and Termux only your user can read it. When it lies inside the f
 | `access.jsonl` | The latest sign-ins and account events |
 | `labels.json` | Colors, flags and tags |
 | `shares.json` | Links for others, with hashes of their passwords |
+| `keys.json` | Keys for drives and scripts: a hash of each, its name, what it may do and when it ends |
 | `trash.json` | How long the trash keeps things, and since when each is in it |
 | `versions/` | Earlier versions of texts, as they were |
 | `stills/` | Small copies of pictures, up to 1 GB. You can delete it: they are made again |

@@ -7,6 +7,7 @@
     "test:e2e": "deno run -A tests/e2e.mjs",
     "test:press": "deno run -A tests/press.mjs",
     "test:attack": "deno run -A tests/attack.mjs",
+    "test:drive": "deno run -A tests/drive.mjs",
     "test:load": "deno run -A tests/load.mjs",
     "test:update": "deno run -A tests/update.mjs",
     "test:servers": "deno run -A tests/servers.mjs"

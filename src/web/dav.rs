@@ -492,8 +492,9 @@ async fn throw_away(app: &App, path: &str, dir: bool) -> io::Result<()> {
 async fn carry(app: App, ask: Ask, moves: bool) -> Answer {
     let target = ask.header("destination").ok_or(StatusCode::BAD_REQUEST)?;
     let uri: Uri = target.parse().map_err(|_| StatusCode::BAD_REQUEST)?;
-    let host = ask.header("host");
-    if uri.authority().is_some_and(|other| host.is_some_and(|host| !other.as_str().eq_ignore_ascii_case(host))) {
+    // Without the port: a proxy often passes on the name alone.
+    let own = ask.header("host").and_then(|host| host.parse::<axum::http::uri::Authority>().ok());
+    if uri.host().is_some_and(|other| own.is_some_and(|own| !other.eq_ignore_ascii_case(own.host()))) {
         return Err(StatusCode::BAD_GATEWAY.into());
     }
     let to = place(uri.path())?;

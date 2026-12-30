@@ -123,6 +123,8 @@ server {
 }
 ```
 
+For the drive, the proxy also has to pass on every method, such as `PROPFIND` and `MOVE`. Caddy and nginx do that by themselves.
+
 The proxy has to send `X-Forwarded-Proto` and the original `Host`, so that the cookie is marked as secure and passkeys work. If
 the proxy runs on another computer or outside the container, also set `SILENTFILES_PROXY=yes`, or every visitor counts as the
 same address.
