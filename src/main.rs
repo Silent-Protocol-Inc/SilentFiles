@@ -24,7 +24,7 @@ use std::{
     error::Error,
     fs,
     io::IsTerminal,
-    net::SocketAddr,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     path::{Path, PathBuf},
     process::{Command, Stdio},
     time::Duration,
@@ -179,11 +179,21 @@ impl SetupPage {
     }
 }
 
+/// Where this computer itself reaches the server. "All addresses" is none that a browser can open.
+fn from_here(mut address: SocketAddr) -> SocketAddr {
+    match address.ip() {
+        IpAddr::V4(ip) if ip.is_unspecified() => address.set_ip(Ipv4Addr::LOCALHOST.into()),
+        IpAddr::V6(ip) if ip.is_unspecified() => address.set_ip(Ipv6Addr::LOCALHOST.into()),
+        _ => {}
+    }
+    address
+}
+
 /// `code` is there only for a terminal: services write what they print into a log.
 fn say_setup(address: SocketAddr, origin: Option<&str>, folder: &str, code: Option<&String>) {
-    let port = address.port();
+    let (here, port) = (from_here(address), address.port());
     println!();
-    println!("Set it up here:  {}/setup", origin.map_or(format!("http://127.0.0.1:{port}"), Into::into));
+    println!("Set it up here:  {}/setup", origin.map_or(format!("http://{here}"), Into::into));
     let Some(code) = code else {
         println!("For the code, run this in a terminal:  silentfiles --setup-code {folder}");
         return;
@@ -195,7 +205,7 @@ fn say_setup(address: SocketAddr, origin: Option<&str>, folder: &str, code: Opti
         let there = if port < 10_000 { port + 10_000 } else { port };
         println!();
         println!("From another computer, run this there, then open http://127.0.0.1:{there}/setup");
-        println!("  ssh -N -L {there}:127.0.0.1:{port} {user}@{server}");
+        println!("  ssh -N -L {there}:{here} {user}@{server}");
     }
     println!();
 }
@@ -258,4 +268,22 @@ async fn shutdown() {
     }
     #[cfg(not(unix))]
     let _ = tokio::signal::ctrl_c().await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_setup_address_is_one_that_answers() {
+        for (listens, here) in [
+            ("127.0.0.1:8097", "127.0.0.1:8097"),
+            ("0.0.0.0:80", "127.0.0.1:80"),
+            ("[::1]:8097", "[::1]:8097"),
+            ("[::]:8097", "[::1]:8097"),
+            ("192.168.1.5:8097", "192.168.1.5:8097"),
+        ] {
+            assert_eq!(from_here(listens.parse().unwrap()).to_string(), here);
+        }
+    }
 }
