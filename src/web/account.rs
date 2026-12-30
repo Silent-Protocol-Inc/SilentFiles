@@ -33,7 +33,7 @@ pub fn is_https(headers: &HeaderMap) -> bool {
 }
 
 /// The name in the address bar. A wrong one only means that no passkey fits.
-fn site(headers: &HeaderMap) -> Site {
+pub fn site(headers: &HeaderMap) -> Site {
     let host = headers.get(header::HOST).and_then(|value| value.to_str().ok()).unwrap_or_default();
     let name = host
         .rsplit_once(':')
@@ -42,13 +42,13 @@ fn site(headers: &HeaderMap) -> Site {
     Site { name: name.into(), origin: format!("{}://{host}", if is_https(headers) { "https" } else { "http" }) }
 }
 
-fn cookie(token: &str, max_age: u64, https: bool) -> String {
+pub fn cookie(token: &str, max_age: u64, https: bool) -> String {
     let secure = if https { "; Secure" } else { "" };
     format!("silentfiles={token}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}")
 }
 
 /// Runs account work, which is slow on purpose, without losing who asked for it.
-async fn working<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> io::Result<T> {
+pub async fn working<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> io::Result<T> {
     let visitor = current();
     blocking(move || Ok(VISITOR.sync_scope(visitor, work))).await
 }
@@ -93,7 +93,9 @@ impl App {
 
 pub async fn ways_in(State(app): State<App>, headers: HeaderMap) -> Json<Value> {
     let (email, passkey) = app.auth.asks_for(&site(&headers).name);
-    Json(json!({ "email": email, "passkey": passkey }))
+    let auth = app.auth.clone();
+    let set_up = working(move || auth.is_set_up()).await.unwrap_or(true);
+    Json(json!({ "email": email, "passkey": passkey, "setup": !set_up }))
 }
 
 #[derive(Deserialize)]
@@ -163,6 +165,18 @@ pub async fn account(State(app): State<App>, headers: HeaderMap) -> Json<Account
         places: app.places.are_known(),
         passkeys_possible: named && (is_https(&headers) || site.name == "localhost"),
     })
+}
+
+#[derive(Deserialize)]
+pub struct Names {
+    owner: String,
+    instance: String,
+}
+
+/// Labels open nothing, so they need no password.
+pub async fn set_names(State(app): State<App>, Json(body): Json<Names>) -> Result<StatusCode, Error> {
+    app.change("Changed the names", move |app| app.auth.set_names(&body.owner, &body.instance)).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]

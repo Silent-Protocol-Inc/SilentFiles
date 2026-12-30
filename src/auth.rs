@@ -16,11 +16,15 @@ use webauthn_rs::prelude::*;
 
 use crate::{
     problem::{problem, refuse},
+    setup::label,
     visitor::{Visitor, current, now, write_whole},
 };
 
 pub const SESSION: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 pub const SHORTEST_PASSWORD: usize = 12;
+pub const FILE: &str = "account.json";
+/// Says that the account was removed on purpose, so that the next start makes a password.
+pub const RESET: &str = "account.reset";
 const WINDOW: Duration = Duration::from_secs(60);
 const MAX_FAILURES: usize = 10;
 /// From all addresses together, against guessing from many at once.
@@ -55,6 +59,11 @@ enum Ticket {
 
 #[derive(Default, Serialize, Deserialize)]
 struct Account {
+    /// What the owner is called, and what this SilentFiles is called. Only labels.
+    #[serde(default)]
+    owner: String,
+    #[serde(default)]
+    instance: String,
     email: String,
     password: String,
     /// Set once the owner chose a password in the settings. From then on it wins over SILENTFILES_PASSWORD.
@@ -113,6 +122,8 @@ pub enum SignedIn {
 /// What the settings page shows.
 #[derive(Serialize)]
 pub struct Overview {
+    owner: String,
+    instance: String,
     email: String,
     own_password: bool,
     two_step: bool,
@@ -145,14 +156,8 @@ impl Auth {
     /// Opens the account. `chosen` is the password from the environment. Without one, the first start makes a password
     /// and returns it, to be shown once.
     pub fn open(folder: &Path, chosen: Option<&str>) -> io::Result<(Self, Option<String>)> {
-        let path = folder.join("account.json");
-        let mut account: Account = match fs::read(&path) {
-            Ok(text) => {
-                serde_json::from_slice(&text).map_err(|e| refuse(format!("{} is damaged: {e}", path.display())))?
-            }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => Account::default(),
-            Err(e) => return Err(e),
-        };
+        let path = folder.join(FILE);
+        let mut account = read(&path)?.unwrap_or_default();
         let mut made = None;
         if let Some(chosen) = chosen.filter(|_| !account.own_password) {
             if !matches(chosen, &account.password) {
@@ -164,21 +169,87 @@ impl Auth {
             account.password = hash(&password)?;
             made = Some(password);
         }
-        let state = State { account, failures: Vec::new(), wrong_codes: Vec::new(), tickets: HashMap::new() };
-        let auth = Self { path, state: Mutex::new(state) };
+        let auth = Self::with(path, account);
         auth.save(&auth.state.lock().unwrap().account)?;
+        for done in [RESET, "setup.json"] {
+            match fs::remove_file(folder.join(done)) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
         Ok((auth, made))
+    }
+
+    /// Before the owner has set SilentFiles up. Nobody can sign in, and nothing is written.
+    pub fn waiting(folder: &Path) -> Self {
+        Self::with(folder.join(FILE), Account::default())
+    }
+
+    fn with(path: PathBuf, account: Account) -> Self {
+        let state = State { account, failures: Vec::new(), wrong_codes: Vec::new(), tickets: HashMap::new() };
+        Self { path, state: Mutex::new(state) }
+    }
+
+    /// Whether there is an owner. Another process with the same data folder may just have made one.
+    pub fn is_set_up(&self) -> bool {
+        let mut state = self.state.lock().unwrap();
+        if state.account.password.is_empty() {
+            match read(&self.path) {
+                Ok(Some(account)) => state.account = account,
+                Ok(None) => return false,
+                // Whatever is there is not nothing, so no second owner is made.
+                Err(e) => tracing::error!("cannot read {}: {e}", self.path.display()),
+            }
+        }
+        true
+    }
+
+    /// Makes the one account, with its first session. Both are saved in one step or not at all.
+    pub fn register(&self, owner: &str, instance: &str, password: &str) -> io::Result<String> {
+        let (token, session) = new_session("Setup");
+        let account = Account {
+            owner: owner.into(),
+            instance: instance.into(),
+            password: password.into(),
+            own_password: true,
+            sessions: vec![session],
+            ..Account::default()
+        };
+        let mut state = self.state.lock().unwrap();
+        self.save(&account)?;
+        state.account = account;
+        Ok(token)
+    }
+
+    pub fn set_names(&self, owner: &str, instance: &str) -> io::Result<()> {
+        let (owner, instance) = (label(owner, "username")?, label(instance, "name")?);
+        let mut state = self.state.lock().unwrap();
+        (state.account.owner, state.account.instance) = (owner, instance);
+        self.save(&state.account)
+    }
+
+    /// Counts a try with the code of the setup like one with a password.
+    pub fn count_try(&self) -> Result<(), Refused> {
+        self.allow_try().map(|_| ())
+    }
+
+    pub fn forgive_try(&self) {
+        self.state.lock().unwrap().succeed();
     }
 
     /// Forgets the account, so the next start makes a new password. Files are not touched.
     pub fn reset(folder: &Path) -> io::Result<()> {
-        match fs::remove_file(folder.join("account.json")) {
+        write_whole(&folder.join(RESET), b"")?;
+        match fs::remove_file(folder.join(FILE)) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
             _ => Ok(()),
         }
     }
 
     fn save(&self, account: &Account) -> io::Result<()> {
+        if account.password.is_empty() {
+            return Err(refuse("SilentFiles is not set up yet."));
+        }
         write_whole(&self.path, &serde_json::to_vec_pretty(account)?)
     }
 
@@ -247,17 +318,9 @@ impl Auth {
     }
 
     fn start_session(&self, state: &mut State, how: &str) -> String {
-        let token = random_hex(32);
-        let time = now();
-        state.account.sessions.retain(|session| session.since + SESSION.as_secs() > time);
-        state.account.sessions.push(Session {
-            id: random_hex(8),
-            hash: sha256(&token),
-            since: time,
-            seen: time,
-            how: how.into(),
-            visitor: current(),
-        });
+        let (token, session) = new_session(how);
+        state.account.sessions.retain(|known| known.since + SESSION.as_secs() > session.since);
+        state.account.sessions.push(session);
         self.save_or_log(&state.account);
         token
     }
@@ -325,6 +388,8 @@ impl Auth {
             visitor: session.visitor.clone(),
         });
         Overview {
+            owner: account.owner.clone(),
+            instance: account.instance.clone(),
             email: account.email.clone(),
             own_password: account.own_password,
             two_step: account.two_step.is_some(),
@@ -408,7 +473,8 @@ impl Auth {
         let webauthn = site.webauthn()?;
         let mut state = self.unlock(password)?;
         let known = state.account.passkeys.iter().map(|key| key.key.cred_id().clone()).collect();
-        let name = if state.account.email.is_empty() { "owner" } else { &state.account.email };
+        let known_as = [&state.account.email, &state.account.owner];
+        let name = known_as.into_iter().find(|name| !name.is_empty()).map_or("owner", String::as_str);
         // One account, so always the same number: a second passkey in the same manager then replaces the first.
         let (options, waiting) = webauthn
             .start_passkey_registration(Uuid::from_u128(1), name, name, Some(known))
@@ -488,6 +554,24 @@ impl Auth {
     }
 }
 
+/// `None` when there is no account. A damaged file is an error, so that it is never replaced.
+fn read(path: &Path) -> io::Result<Option<Account>> {
+    match fs::read(path) {
+        Ok(text) => {
+            serde_json::from_slice(&text).map(Some).map_err(|e| refuse(format!("{} is damaged: {e}", path.display())))
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The token for the browser, and what the server keeps of it.
+fn new_session(how: &str) -> (String, Session) {
+    let (token, time) = (random_hex(32), now());
+    let hash = sha256(&token);
+    (token, Session { id: random_hex(8), hash, since: time, seen: time, how: how.into(), visitor: current() })
+}
+
 impl State {
     fn succeed(&mut self) {
         let address = current().address;
@@ -560,7 +644,7 @@ pub fn matches(password: &str, hash: &str) -> bool {
     PasswordHash::new(hash).is_ok_and(|hash| Argon2::default().verify_password(password.as_bytes(), &hash).is_ok())
 }
 
-fn sha256(text: &str) -> String {
+pub fn sha256(text: &str) -> String {
     hex(digest::digest(&digest::SHA256, text.as_bytes()).as_ref())
 }
 
@@ -568,7 +652,7 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn random_bytes(count: usize) -> Vec<u8> {
+pub fn random_bytes(count: usize) -> Vec<u8> {
     let mut buffer = vec![0; count];
     getrandom::fill(&mut buffer).expect("the system has no source of randomness");
     buffer
@@ -599,7 +683,7 @@ fn code_at(secret: &[u8], step: u64) -> String {
 
 const BASE32: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
-fn base32(bytes: &[u8]) -> String {
+pub fn base32(bytes: &[u8]) -> String {
     let bit = |at: usize| bytes.get(at / 8).map_or(0, |byte| byte >> (7 - at % 8) & 1);
     let letters = (bytes.len() * 8).div_ceil(5);
     (0..letters)
