@@ -3,7 +3,7 @@
 
 use std::{
     fs,
-    io::{self, BufReader, Cursor, ErrorKind},
+    io::{self, BufRead, BufReader, Cursor, ErrorKind, Read, Seek},
     path::{Path, PathBuf},
     time::SystemTime,
 };
@@ -11,12 +11,16 @@ use std::{
 use image::{
     DynamicImage, ImageDecoder, ImageEncoder, ImageReader, Limits,
     codecs::{jpeg::JpegEncoder, png::PngEncoder},
+    metadata::Orientation,
 };
 
-use crate::storage::OpenFile;
+use crate::{
+    photos::{self, LARGEST_FILE, Photo, is_photo},
+    storage::OpenFile,
+};
 
-/// The sizes a page can ask for: the longest side in pixels.
-const SIZES: [u32; 3] = [240, 480, 960];
+/// The sizes a page can ask for: the longest side in pixels. The last one is for photos that a browser can't show itself.
+const SIZES: [u32; 4] = [240, 480, 960, 3840];
 /// Larger pictures are not opened. This holds a photo of 100 megapixels.
 const LARGEST_SIDE: u32 = 20_000;
 const MEMORY: u64 = 400_000_000;
@@ -41,7 +45,7 @@ impl Stills {
 
     /// `path` is a clean path inside the served folder. Fails with `Unsupported` for what is no picture it knows.
     pub fn of(&self, path: &str, original: OpenFile, side: u32) -> io::Result<Still> {
-        let side = SIZES.into_iter().find(|size| *size >= side).unwrap_or(SIZES[2]);
+        let side = SIZES.into_iter().find(|size| *size >= side).unwrap_or(SIZES[3]);
         let own = self.folder.join(path);
         let version: String =
             original.version.chars().filter(|one| one.is_ascii_alphanumeric() || *one == '-').collect();
@@ -116,12 +120,26 @@ fn keep(own: &Path, side: u32, place: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 fn shrink(file: fs::File, side: u32) -> io::Result<(Still, &'static str)> {
+    let mut file = BufReader::new(file);
+    if !is_photo(file.fill_buf()?) {
+        return shrink_plain(file, side, Orientation::NoTransforms);
+    }
+    let mut bytes = Vec::new();
+    file.take(LARGEST_FILE).read_to_end(&mut bytes)?;
+    match photos::open(&bytes, side)? {
+        Photo::Ready(photo) => encode(&photo, None),
+        Photo::Inside(jpeg, held) => shrink_plain(Cursor::new(jpeg), side, held),
+    }
+}
+
+/// `held` turns a picture that says nothing about it itself.
+fn shrink_plain(file: impl BufRead + Seek, side: u32, held: Orientation) -> io::Result<(Still, &'static str)> {
     let odd = |_| io::Error::from(ErrorKind::Unsupported);
     let mut limits = Limits::default();
     (limits.max_image_width, limits.max_image_height) = (Some(LARGEST_SIDE), Some(LARGEST_SIDE));
     limits.max_alloc = Some(MEMORY);
     // What it is comes from its first bytes, not from its name.
-    let mut reader = ImageReader::new(BufReader::new(file)).with_guessed_format()?;
+    let mut reader = ImageReader::new(file).with_guessed_format()?;
     reader.limits(limits);
     let mut decoder = reader.into_decoder().map_err(odd)?;
     // Phones store photos as the sensor lay and say how to turn them. Their colors need the profile.
@@ -131,8 +149,12 @@ fn shrink(file: fs::File, side: u32) -> io::Result<(Still, &'static str)> {
     if picture.width().max(picture.height()) > side {
         picture = picture.thumbnail(side, side);
     }
-    picture.apply_orientation(turned);
+    picture.apply_orientation(if turned == Orientation::NoTransforms { held } else { turned });
+    encode(&picture, colors)
+}
 
+fn encode(picture: &DynamicImage, colors: Option<Vec<u8>>) -> io::Result<(Still, &'static str)> {
+    let odd = |_| io::Error::from(ErrorKind::Unsupported);
     let mut bytes = Cursor::new(Vec::new());
     let clear = picture.color().has_alpha() && picture.to_rgba8().pixels().any(|pixel| pixel[3] < 255);
     if clear {

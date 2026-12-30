@@ -11,6 +11,7 @@
     "npm:@lezer/highlight@1.2.5": "1.2.5",
     "npm:@lezer/markdown@1.8.3": "1.8.3",
     "npm:codemirror@6.0.2": "6.0.2",
+    "npm:jsqr@1.4.0": "1.4.0",
     "npm:playwright@1.66.1": "1.66.1"
   },
   "npm": {
@@ -473,6 +474,9 @@
     "crelt@1.0.7": {
       "integrity": "sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA=="
     },
+    "jsqr@1.4.0": {
+      "integrity": "sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A=="
+    },
     "playwright-core@1.66.1": {
       "integrity": "sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==",
       "bin": true
@@ -503,6 +507,7 @@
       "npm:@lezer/highlight@1.2.5",
       "npm:@lezer/markdown@1.8.3",
       "npm:codemirror@6.0.2",
+      "npm:jsqr@1.4.0",
       "npm:playwright@1.66.1"
     ]
   }

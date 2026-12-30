@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential};
 
-use super::{App, Error, blocking};
+use super::{App, Error, blocking, squares};
 use crate::{
     auth::{Overview, Refused, SESSION, SignedIn, Site},
     visitor::{Access, VISITOR, current},
@@ -215,12 +215,7 @@ pub async fn start_two_step(State(app): State<App>, Json(body): Json<Unlock>) ->
     let auth = app.auth.clone();
     let (ticket, secret) = working(move || auth.start_two_step(&body.password)).await??;
     let link = format!("otpauth://totp/SilentFiles:owner?secret={secret}&issuer=SilentFiles");
-    let code = qrcode::QrCode::new(&link).map_err(io::Error::other)?;
-    let width = code.width();
-    // Rows of dark and light, drawn by the page itself.
-    let dark: Vec<bool> = code.to_colors().into_iter().map(|color| color == qrcode::Color::Dark).collect();
-    let rows: Vec<String> =
-        dark.chunks(width).map(|row| row.iter().map(|dark| if *dark { '1' } else { '0' }).collect()).collect();
+    let rows = squares(&link)?;
     Ok(Json(json!({ "ticket": ticket, "secret": secret, "link": link, "rows": rows })))
 }
 
@@ -285,5 +280,35 @@ pub async fn list_access(State(app): State<App>) -> Json<Vec<Access>> {
 
 pub async fn install_places(State(app): State<App>) -> Result<StatusCode, Error> {
     app.change("Downloaded the country list", |app| app.places.install()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// Keys for the owner's own programs
+
+pub async fn list_keys(State(app): State<App>) -> Json<Vec<Value>> {
+    let shown = app.keys.list().into_iter().rev().map(|key| {
+        json!({ "id": key.id, "name": key.name, "write": key.write, "made": key.made, "until": key.until, "used": key.used })
+    });
+    Json(shown.collect())
+}
+
+#[derive(Deserialize)]
+pub struct NewKey {
+    password: String,
+    name: String,
+    write: bool,
+    days: Option<u64>,
+}
+
+pub async fn add_key(State(app): State<App>, Json(new): Json<NewKey>) -> Result<Json<Value>, Error> {
+    let work = move |app: App| {
+        app.auth.check(&new.password)?;
+        app.keys.add(&new.name, new.write, new.days)
+    };
+    Ok(Json(json!({ "key": app.change("Made a key for a program", work).await? })))
+}
+
+pub async fn end_key(State(app): State<App>, Query(which): Query<Which>) -> Result<StatusCode, Error> {
+    app.change("Ended a key", move |app| app.keys.end(&which.id.unwrap_or_default())).await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -1004,6 +1004,97 @@ body > .darkroom { position: fixed; z-index: 60; inset: 0; pointer-events: none;
 .darkroom > .fiche { z-index: 2; width: min(11.5rem, 42vw); height: auto; aspect-ratio: 1.41; padding: .5rem; box-shadow: 0 0 0 1px rgb(150 180 240 / .6), 0 14px 22px -4px rgb(0 0 0 / .6); }
 .loose .film-title { width: auto; margin: 0 1.25rem .375rem 0; padding: 0 .375rem; font-size: .6875rem; }
 .loose .frames { display: block; height: 80%; background: repeating-linear-gradient(90deg, #0000 0 calc(100% / 14 - 2px), #111828 calc(100% / 14 - 2px) calc(100% / 14)), repeating-linear-gradient(#0000 0 calc(100% / 7 - 2px), #111828 calc(100% / 7 - 2px) calc(100% / 7)), #5a6f9b; }
+/* The printer: a dot matrix machine with fanfold paper that leaves it at the top */
+.printer { position: relative; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: .875rem; width: min(100%, 78rem); min-height: 0; margin: 0; padding: 1rem 1rem .875rem; }
+.paper-bay { padding: 1.375rem 1.375rem 0; }
+.outfeed { width: 100%; height: 100%; padding-bottom: 3.75rem; overflow: auto; overscroll-behavior: contain; border-radius: 5px 5px 0 0; background: linear-gradient(#0b0c0e, #15181b); box-shadow: 0 0 0 2px #000, 0 0 0 5px #15171a; scrollbar-color: #7b828a transparent; scrollbar-width: thin; user-select: text; -webkit-user-select: text; }
+.outfeed:focus-visible { outline: 3px solid #87dde9; outline-offset: -3px; }
+.sheaf { --hole: #15181b; display: grid; grid-template-columns: 1.875rem auto 1.875rem; justify-content: safe center; width: max-content; min-width: min(100%, 60rem); max-width: none; min-height: 100%; margin: 0 auto; background: #fbfaf5; color: #16171a; box-shadow: 0 0 0 1px rgb(0 0 0 / .5), 0 0 1.5rem rgb(0 0 0 / .7); }
+.sheaf[data-kind="word"], .sheaf[data-kind="powerpoint"] { grid-template-columns: 1.875rem minmax(0, 1fr) 1.875rem; width: min(100%, 60rem); }
+.sheaf[data-kind="powerpoint"] { width: 100%; }
+.sheaf[data-kind="excel"] { grid-template-columns: 1.875rem 1fr 1.875rem; }
+/* The strips that the wheels of the machine pull. They tear off along a row of small cuts. */
+.holes { background: radial-gradient(circle at 50% .75rem, var(--hole) .25rem, rgb(0 0 0 / .18) .28rem .32rem, transparent .34rem) 0 0 / 100% 1.5rem, linear-gradient(90deg, rgb(0 0 0 / .05), transparent 40%); }
+.holes:first-child { border-right: 1px dashed #b9b5a6; }
+.holes:last-child { border-left: 1px dashed #b9b5a6; }
+.printed { min-width: 0; }
+.outfeed .blank { height: 100%; place-content: center; justify-items: start; }
+.outfeed .blank p { font-size: 1.125rem; }
+/* The bar with its rollers keeps the paper flat, and the head runs behind the edge below it. */
+.bail { position: absolute; right: 1.375rem; bottom: 3.75rem; left: 1.375rem; height: .5rem; border-radius: 99px; background: linear-gradient(#f4f5f6, #9ba1a7 45%, #5a6067); box-shadow: 0 0 0 1px #000, 0 4px 6px rgb(0 0 0 / .45); pointer-events: none; }
+.bail i { position: absolute; top: -.25rem; width: 2.25rem; height: 1rem; border-radius: 4px; background: linear-gradient(#4a4f55, #1b1e21 50%, #0c0d0f); box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgb(255 255 255 / .3); }
+.bail i:nth-child(1) { left: 14%; } .bail i:nth-child(2) { left: calc(50% - 1.125rem); } .bail i:nth-child(3) { right: 14%; }
+.carriage { position: absolute; right: .875rem; bottom: 0; left: .875rem; height: 3.375rem; overflow: hidden; border-radius: 6px 6px 0 0; background: linear-gradient(#000 0 .1875rem, #2b3036 .1875rem .375rem, #14171a .375rem 1.5rem, transparent 1.5rem), linear-gradient(#aab0b6, #6c7279 30%, #3c4147) 0 2.125rem / 100% .4375rem no-repeat, #0d0f11; box-shadow: 0 0 0 2px #000, 0 -3px 5px rgb(0 0 0 / .4); pointer-events: none; }
+.ribbon { position: absolute; top: .75rem; right: 0; left: 0; height: .5rem; background: linear-gradient(#1c1f3a, #0c0d1c); }
+.print-head { position: absolute; top: .4375rem; left: .25rem; width: 5rem; height: 2.5rem; border-radius: 5px; background: linear-gradient(90deg, transparent 44%, #c9ced3 44% 56%, transparent 56%) 0 0 / 100% .625rem no-repeat, repeating-linear-gradient(90deg, rgb(0 0 0 / .5) 0 2px, transparent 2px 6px) .75rem 1.25rem / 3.5rem .875rem no-repeat, linear-gradient(#565c63, #262a2f); box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgb(255 255 255 / .35), 0 3px 4px rgb(0 0 0 / .6); }
+/* The knob on the roller. It turns with the paper. */
+.platen-knob { position: absolute; z-index: 1; right: -.625rem; bottom: 7.25rem; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: radial-gradient(circle at 50% 50%, #2a2e33 0 38%, transparent 39%), repeating-conic-gradient(#0d0f11 0 9deg, #474d54 9deg 18deg); box-shadow: 0 0 0 2px #000, 0 4px 0 1px #000, inset 0 2px 2px rgb(255 255 255 / .2); }
+.platen-knob::after { content: ""; position: absolute; top: .1875rem; left: calc(50% - 1.5px); width: 3px; height: .625rem; border-radius: 2px; background: #f5f2e9; }
+.printer .fascia { position: relative; padding-right: 1.25rem; grid-template-columns: minmax(0, 1fr) auto; }
+.printer .pilot { right: 0; bottom: 1.25rem; }
+.printer .lines { align-items: center; min-height: 1.75rem; }
+.printer .lines select { min-width: 0; max-width: 16rem; height: 1.75rem; min-height: 0; padding: 0 1.5rem 0 .5rem; border: 1px solid #4c6b53; border-radius: 4px; background-color: #050a07; color: inherit; font: 600 .8125rem var(--mono); }
+[data-lamp="on"] .printer .lines, [data-lamp="waits"] .printer .lines { visibility: visible; }
+.sheet-flyer { position: absolute; z-index: 3; top: 0; left: 0; width: 80px; height: 80px; pointer-events: none; }
+.sheet-flyer > * { width: 100%; height: 100%; }
+.not-shown { display: inline-grid; place-items: center; max-width: 100%; min-height: 2.5rem; padding: .5rem; border: 2px dashed #8b8f94; background: #eceae2; color: #3d4146; font: 500 .8125rem/1.3 var(--mono); text-align: center; }
+/* Word */
+.typed { width: min(100%, var(--page)); margin: 0 auto; padding: 3rem max(.875rem, var(--edge)) 5rem; font: 11pt/1.3 Arial, Helvetica, sans-serif; overflow-wrap: break-word; }
+.typed :is(p, h1, h2, h3, h4, h5, h6) { position: relative; max-width: none; margin: 0; font: inherit; letter-spacing: normal; text-wrap: wrap; white-space: pre-wrap; }
+.typed :is(h1, h2, h3, h4, h5, h6) { font-weight: 700; }
+.typed img { max-width: 100%; height: auto; vertical-align: bottom; }
+.typed a, .slide-sheet a { color: #0b4fae; text-decoration: underline; }
+.printed .mark { display: inline-block; padding-right: .3em; text-indent: 0; }
+.tab-stop { display: inline-block; min-width: 2.5em; }
+/* The end of a page: the paper is folded here, along cuts that let it come apart. */
+.tear { display: block; height: 0; margin: 2.25rem calc(-1 * max(.875rem, var(--edge))); border-top: 2px dashed #b9b5a6; }
+.table-scroll { max-width: 100%; margin: .5em 0; overflow-x: auto; }
+.printed table { border-collapse: collapse; }
+.typed table { max-width: 100%; }
+.typed td { padding: .25em .5em; vertical-align: top; }
+.printed .ruled td { border: 1px solid #8b8f94; }
+.text-box { padding: .5em; border: 1px solid #b9b5a6; }
+.footnotes { margin-top: 2rem; font-size: .85em; }
+.footnotes > div { display: flex; gap: .5em; }
+/* Excel: bars of three lines, as the paper of computer centers had them */
+.listing table { min-width: 100%; table-layout: fixed; font: 500 .8125rem/1.35 var(--mono); }
+.listing :is(td, th) { height: 1.5rem; padding: 0 .375rem; overflow: hidden; border: 0; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; text-align: left; }
+.listing tbody tr:nth-child(6n + 1), .listing tbody tr:nth-child(6n + 2), .listing tbody tr:nth-child(6n + 3) { background: #dcefdc; }
+.listing th { color: #3f6a4b; font-weight: 600; text-align: center; }
+.listing thead :is(td, th) { position: sticky; z-index: 1; top: 0; background: #fbfaf5; box-shadow: inset 0 -2px 0 #7fb08a; }
+.listing tbody th { position: sticky; left: 0; background: inherit; box-shadow: inset -2px 0 0 #7fb08a; }
+.listing .right { text-align: right; } .listing .center { text-align: center; }
+.sheaf[data-kind="excel"] .printed { background: #fbfaf5; padding-bottom: 5rem; }
+.more-rows { min-height: 2.75rem; margin: 1rem; padding: 0 1rem; border: 2px solid #16171a; border-radius: 6px; background: #fff; color: #16171a; font: 600 1rem var(--text-font, inherit); cursor: pointer; }
+.printed .cut { margin: 1rem; font: 500 .9375rem/1.4 var(--mono); }
+/* PowerPoint: every slide is a card on the paper. */
+.sheaf[data-kind="powerpoint"] .printed { display: grid; gap: 28px; justify-content: center; align-content: start; padding: 28px 0 72px; }
+.slide-place { position: relative; scroll-margin-top: 14px; width: var(--wide); height: var(--high); background: #eceae2; box-shadow: 0 0 0 1px rgb(0 0 0 / .35), 0 6px 14px rgb(0 0 0 / .25); }
+.slide-sheet { position: relative; overflow: hidden; font: 18pt/1.2 Arial, Helvetica, sans-serif; }
+.slide-sheet > :is(div, table) { position: absolute; }
+.slide-sheet svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.slide-sheet .not-shown { box-sizing: border-box; font-size: 14pt; }
+.slide-words { position: absolute; inset: 0; display: flex; flex-direction: column; overflow-wrap: break-word; }
+.slide-sheet td { position: relative; padding: 0; } .slide-sheet td .slide-words { position: static; }
+.slide-words p { max-width: none; margin: 0; white-space: pre-wrap; text-wrap: wrap; }
+@container view (max-width: 52rem) {
+  .printer { gap: .625rem; padding: .75rem .625rem; }
+  .paper-bay { padding: 1.125rem .875rem 0; }
+  .carriage { right: .5rem; left: .5rem; }
+  .bail { right: .875rem; left: .875rem; }
+  .sheaf, .sheaf[data-kind="word"], .sheaf[data-kind="powerpoint"] { grid-template-columns: 1.125rem minmax(0, 1fr) 1.125rem; }
+  .sheaf[data-kind="excel"] { grid-template-columns: 1.125rem 1fr 1.125rem; }
+  .holes { background-size: 100% 1.25rem, auto; background-image: radial-gradient(circle at 50% .625rem, var(--hole) .1875rem, transparent .22rem), none; }
+  .printer .fascia { grid-template-columns: minmax(0, 1fr); padding-right: 0; }
+  .printer .fascia .keys { flex-wrap: wrap; }
+  .printer .fascia .eject { flex: 1; }
+  .printer .pilot { top: .75rem; right: .75rem; bottom: auto; }
+  .platen-knob { display: none; }
+  .typed { padding: 1.75rem min(5%, var(--edge)) 5rem; }
+  .printer .lines { flex-wrap: nowrap; }
+  .printer .lines select { flex: 0 1 auto; max-width: 60%; }
+  .printer .lines > span { flex: 1 1 0; order: 0; min-width: 2.5rem; }
+}
 .vh { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Without pages, locked or damaged, there is nothing to count. */
 .reader .lines:has(.pages:empty) { display: none; }
@@ -1258,6 +1349,16 @@ body > .darkroom { position: fixed; z-index: 60; inset: 0; pointer-events: none;
 .devices li { padding: .75rem 0; }
 svg.qr { display: block; width: min(15rem, 100%); height: auto; aspect-ratio: 1; margin: auto; border-radius: 6px; background: #fff; }
 .qr path { fill: #000; }
+/* The code on a printed label: paper on its backing, held by one strip of tape. */
+.made-link { display: grid; gap: 1.25rem; }
+.qr-label { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1rem 1.25rem; margin: .5rem 0 0; padding: 1rem; border-radius: 4px; background: linear-gradient(168deg, #fffdf6, #f1ecdf); color: #17181b; box-shadow: 0 1px 0 #fff inset, 0 2px 0 #b9b2a0, 0 10px 18px -12px #000a; }
+.qr-label::before { content: ""; position: absolute; top: -.5rem; left: calc(50% - 2.25rem); width: 4.5rem; height: 1.125rem; background: linear-gradient(90deg, #e6d9a2cc, #f3e9c1d9 30%, #e6d9a2cc); box-shadow: 0 1px 2px #0003; rotate: -1.5deg; }
+.qr-label .qr { width: 9rem; border-radius: 2px; }
+.qr-label figcaption { display: grid; gap: .375rem; justify-items: start; min-width: 0; }
+.qr-label strong { overflow-wrap: anywhere; }
+.qr-label span { font-family: var(--mono); font-size: .875rem; color: #55564f; }
+.qr-label .link { color: #17181b; }
+@media (width < 26rem) { .qr-label { grid-template-columns: 1fr; justify-items: center; text-align: center; } .qr-label .qr { width: min(13rem, 100%); } .qr-label figcaption { justify-items: center; } }
 .codes { margin: 0; padding: .875rem 1rem; border: 2px solid var(--field); border-radius: 6px; font-size: 1rem; line-height: 1.7; user-select: all; }
 dialog summary { min-height: 2.75rem; align-content: center; cursor: pointer; }
 dialog code { overflow-wrap: anywhere; }

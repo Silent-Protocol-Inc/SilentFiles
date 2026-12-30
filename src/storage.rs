@@ -65,6 +65,9 @@ pub struct Entry {
     /// Set for links on other servers.
     #[serde(skip)]
     pub link: bool,
+    /// Changes with the content, like the one of an open file. Only known for items on this disk.
+    #[serde(skip)]
+    pub version: String,
 }
 
 impl Entry {
@@ -75,6 +78,7 @@ impl Entry {
             size: meta.len(),
             modified: (since_epoch(meta) / 1_000_000) as u64,
             link: false,
+            version: version(meta),
         }
     }
 }
@@ -91,7 +95,7 @@ pub struct Listing {
 #[derive(Serialize)]
 pub struct Space {
     pub free: u64,
-    total: u64,
+    pub total: u64,
 }
 
 pub struct OpenFile {
@@ -172,6 +176,17 @@ impl Storage {
     pub fn stat(&self, path: &str) -> io::Result<Entry> {
         let path = self.clean(path)?;
         Ok(Entry::new(name_of(&path).into(), &self.root.metadata(or_root(&path))?))
+    }
+
+    pub fn set_modified(&self, path: &str, time: std::time::SystemTime) -> io::Result<()> {
+        let path = self.clean(path)?;
+        let meta = self.root.metadata(or_root(&path))?;
+        if !meta.is_file() && !meta.is_dir() {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        // Windows wants more rights for this than reading. The date is not worth a failed copy there.
+        let done = self.root.open(or_root(&path)).and_then(|file| file.into_std().set_modified(time));
+        if cfg!(windows) { Ok(()) } else { done }
     }
 
     pub fn is_link(&self, path: &str) -> bool {

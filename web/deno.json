@@ -22,6 +22,7 @@
     "@lezer/highlight": "npm:@lezer/highlight@1.2.5",
     "@lezer/markdown": "npm:@lezer/markdown@1.8.3",
     "codemirror": "npm:codemirror@6.0.2",
+    "jsqr": "npm:jsqr@1.4.0",
     "playwright": "npm:playwright@1.66.1"
   }
 }

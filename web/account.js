@@ -2,6 +2,7 @@
 import { face, h, icon, key, plain } from "./dom.js";
 import { Problem, call, postJson } from "./server.js";
 import { createSlot } from "./vcr.js";
+import { qr } from "./qr.js";
 import { ask, toast } from "./ui.js";
 
 const times = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -278,19 +279,6 @@ function securityPart(now, draw) {
   ].filter(Boolean);
 }
 
-function qr(rows) {
-  const path = rows.map((row, y) => [...row].map((dark, x) => (dark === "1" ? `M${x + 4} ${y + 4}h1v1h-1z` : "")).join("")).join("");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", `0 0 ${rows.length + 8} ${rows.length + 8}`);
-  svg.setAttribute("class", "qr");
-  svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "QR code for your authenticator app");
-  const dots = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  dots.setAttribute("d", path);
-  svg.append(dots);
-  return svg;
-}
-
 async function setUpTwoStep(draw, known) {
   let setup;
   const unlocked = known ? (setup = await json(postJson("/api/account/two-step", { password: known }))) : await locked("Set up two-step sign-in", "You need an authenticator app on your phone. Any of them works.", "Continue", async (password) => {
@@ -301,7 +289,7 @@ async function setUpTwoStep(draw, known) {
   const confirmed = await ask({
     title: "Scan this with your app",
     before: [
-      qr(setup.rows),
+      qr(setup.rows, "QR code for your authenticator app"),
       h("details", {}, h("summary", {}, "Can't scan it?"), h("p", {}, "Type this key into the app: ", h("code", {}, setup.secret.match(/.{1,4}/g).join(" "))), h("p", {}, h("a", { href: setup.link }, "Open it in an app on this device"))),
     ],
     field: { label: "Then type the 6 digits it shows", mode: "numeric", autocomplete: "one-time-code" },

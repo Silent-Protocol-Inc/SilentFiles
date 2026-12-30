@@ -2,7 +2,7 @@
 
 import { dropAllDrafts } from "./drafts.js";
 import { h, icon, iconButton, iconKey, face, isCalm, canTransition, transition, key, plain } from "./dom.js";
-import { GROUPS, endingsOf, fileIcon, kindOf, typeOf } from "./files.js";
+import { GROUPS, endingsOf, fileIcon, isDeveloped, kindOf, typeOf } from "./files.js";
 import { aboutSheet } from "./about.js";
 import { roadmapSheet } from "./roadmap.js";
 import { accessSheet, protect, signInWays } from "./account.js";
@@ -23,7 +23,7 @@ import { moreKeys, moreSheet } from "./more.js";
 import { gauge, isPinned, moved, opened, pin, rackUnderTelevision } from "./rack.js";
 import { bay, tell, terminal } from "./terminal.js";
 import {
-  Problem, SERVERS, TRASH, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, onChanges, onServer, onSignedOut, parentOf, pathOfPage, placeOf, stillUrl, titleOf, urlOf,
+  Problem, SERVERS, TRASH, call, fileUrl, inTrash, isFixed, join, listings, load, nameOf, onChanges, onServer, onSignedOut, parentOf, pathOfPage, pictureUrl, placeOf, stillUrl, titleOf, urlOf,
 } from "./server.js";
 import { arriving, letShow } from "./shelve.js";
 import { burst, play, searching, television } from "./sound.js";
@@ -40,6 +40,7 @@ import { ask, openMenu, popUp, route, toast } from "./ui.js";
 import { askForFiles, share, sharesSheet } from "./shares.js";
 import { fromDrop, fromPicker, isUploading, upload } from "./upload.js";
 import { openReader } from "./microfiche.js";
+import { openPrinter } from "./printer.js";
 import { openViewer } from "./viewer.js";
 
 const EDITABLE = 2_000_000; // bytes
@@ -171,7 +172,7 @@ async function freshen(now, listing) {
 
 // The computing terminal
 
-const isReadable = (path, entry) => !entry.dir && entry.size <= EDITABLE && !["image", "video", "audio", "pdf", "archive"].includes(kindOf(path));
+const isReadable = (path, entry) => !entry.dir && entry.size <= EDITABLE && !["image", "video", "audio", "pdf", "office", "archive"].includes(kindOf(path));
 
 /** Opens a text in the terminal, which takes the place of the archive. The archive stays in the page as it is. */
 async function write(item, reading, before, from) {
@@ -242,7 +243,7 @@ pc.connect({
   /** A file from the list beside the text */
   openAny(item, link) {
     if (isPicture(item)) look(item.path, link);
-    else if (isPdf(item)) read(item.path, link);
+    else if (isPaper(item)) read(item.path, link);
     else if (isAudio(item.path)) listen(item.path);
     else if (isVideo(item)) watch(item.path, link);
     else go(item.path, link);
@@ -335,7 +336,7 @@ document.addEventListener("click", (event) => {
   if (link.closest(".deck") && link.matches("[aria-current]") && (link.dataset.page !== "more" || here.page === "more") && !panes.isSplit?.()) return link.matches(".home") ? go("") : go(here.page ? here.path : "");
   if (link.dataset.page) goPage(link.dataset.page, link.getAttribute("href"));
   else if (isPicture(shelf.find((item) => item.path === link.dataset.path)) || (link.matches(".tape") && isPicture(link.dataset))) look(link.dataset.path, link);
-  else if (isPdf(shelf.find((item) => item.path === link.dataset.path)) || (link.matches(".tape") && isPdf(link.dataset))) read(link.dataset.path, link);
+  else if (isPaper(shelf.find((item) => item.path === link.dataset.path)) || (link.matches(".tape") && isPaper(link.dataset))) read(link.dataset.path, link);
   else if (isAudio(link.dataset.path) && !link.closest(".above")) listen(link.dataset.path);
   else if (isVideo(shelf.find((item) => item.path === link.dataset.path))) watch(link.dataset.path, link);
   else go(link.dataset.path, link);
@@ -1142,7 +1143,7 @@ const picture = (item) => {
   const whole = snapshot(item, photo);
   photo.addEventListener("error", () => {
     // A kind the server does not know may be one the browser does.
-    if (large || photo.getAttribute("src") === fileUrl(item.path)) whole.replaceWith(icon);
+    if (large || isDeveloped(item.path) || photo.getAttribute("src") === fileUrl(item.path)) whole.replaceWith(icon);
     else photo.src = fileUrl(item.path);
   });
   return whole;
@@ -1298,7 +1299,8 @@ addEventListener("keydown", (event) => {
 
 // A file
 
-const isPdf = (item) => item && !item.dir && kindOf(item.path) === "pdf";
+/** What is read in a device of its own: PDF files on the microfiche reader, Office files on the printer */
+const isPaper = (item) => item && !item.dir && ["pdf", "office"].includes(kindOf(item.path));
 const isPicture = (item) => item && !item.dir && kindOf(item.path) === "image";
 
 /** Opens a picture above the folder, together with the ones around it. */
@@ -1343,10 +1345,10 @@ async function look(path, link) {
   (rowOf(last.path)?.querySelector("a") ?? app.querySelector(`.tape[data-path="${CSS.escape(last.path)}"]`))?.focus({ preventScroll: true });
 }
 
-/** Reads a PDF in the microfiche reader. */
 async function read(path, link) {
   const shown = () => (link?.isConnected ? link : (rowOf(path)?.querySelector("a") ?? app.querySelector(`.tape[data-path="${CSS.escape(path)}"]`)));
-  await openReader({ path, label: nameOf(path) }, { download: (item) => download([item]), home: shown });
+  const open = kindOf(path) === "pdf" ? openReader : openPrinter;
+  await open({ path, label: nameOf(path) }, { download: (item) => download([item]), home: shown });
   if (here.file) return;
   opened(path);
   shown()?.focus({ preventScroll: true });
@@ -1364,7 +1366,7 @@ function fileSheet(path, entry) {
   const note = (text, ...more) => {
     body.replaceChildren(h("div", { class: "note" }, h("p", {}, text), more));
   };
-  if (kind === "image") body.append(h("button", { type: "button", class: "picture", "aria-label": `Zoom ${entry.name}`, onclick: () => look(path) }, h("img", { src: fileUrl(path), alt: "" })));
+  if (kind === "image") body.append(h("button", { type: "button", class: "picture", "aria-label": `Zoom ${entry.name}`, onclick: () => look(path) }, h("img", { src: pictureUrl(path), alt: "" })));
   else if (kind === "video") {
     const still = h("video", { src: `${fileUrl(path)}#t=1`, muted: true, playsinline: true, preload: "metadata", tabindex: "-1", "aria-hidden": "true" });
     body.append(h("button", { type: "button", class: "picture still", "aria-label": `Play ${entry.name}`, onclick: () => watch(path) }, still, h("span", { class: "key primary" }, face(icon("play")))));
@@ -1372,6 +1374,7 @@ function fileSheet(path, entry) {
   else if (kind === "audio") note("Plays in the cassette player, also while you do something else.", key("Play", () => listen(path), { class: "primary" }));
   else if (kind === "pdf")
     note("Opens in the microfiche reader.", key("Read", () => read(path), { class: "primary" }));
+  else if (kind === "office") note("The printer shows it, read only.", key("Read", () => read(path), { class: "primary" }));
   else if (kind === "archive") note("This is an archive.", key("Extract here", () => extract(item), { class: "primary" }));
   else note("This file can't be shown here. Download it to open it.");
   return [

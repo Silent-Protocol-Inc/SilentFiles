@@ -237,13 +237,16 @@ impl Auth {
         self.state.lock().unwrap().succeed();
     }
 
-    /// Forgets the account, so the next start makes a new password. Files are not touched.
+    /// Forgets the account and the keys, so the next start makes a new password. Files are not touched.
     pub fn reset(folder: &Path) -> io::Result<()> {
         write_whole(&folder.join(RESET), b"")?;
-        match fs::remove_file(folder.join(FILE)) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
+        for gone in [FILE, crate::keys::FILE] {
+            match fs::remove_file(folder.join(gone)) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
         }
+        Ok(())
     }
 
     fn save(&self, account: &Account) -> io::Result<()> {
@@ -410,6 +413,11 @@ impl Auth {
         }
         state.succeed();
         Ok(state)
+    }
+
+    /// Whether this is the owner's password, for changes that are kept elsewhere.
+    pub fn check(&self, password: &str) -> io::Result<()> {
+        self.unlock(password).map(|_| ())
     }
 
     pub fn set_email(&self, password: &str, email: &str) -> io::Result<()> {

@@ -1,5 +1,7 @@
 // Paths and requests: everything the page knows about the server.
 
+import { isDeveloped } from "./files.js";
+
 export const TRASH = ".trash";
 export const SERVERS = ".servers";
 export const join = (folder, name) => (folder ? `${folder}/${name}` : name);
@@ -84,9 +86,11 @@ export async function call(method, url, { body, headers, keepalive } = {}) {
 
 /** Kinds of pictures the server can make a small copy of */
 const SMALL = /\.(jpe?g|png|gif|webp|bmp)$/i;
+const still = (path, side) => `/api/still?path=${encodeURIComponent(path)}&side=${side}`;
+/** The picture itself, as large as a screen needs it */
+export const pictureUrl = (path) => (isDeveloped(path) ? still(path, 3840) : fileUrl(path));
 /** The address of a picture that is at least `side` pixels long, or of the original where a copy would not help. */
-export const stillUrl = (item, side) =>
-  SMALL.test(item.path) && item.size > 60_000 && !onServer(item.path) ? `/api/still?path=${encodeURIComponent(item.path)}&side=${side}` : fileUrl(item.path);
+export const stillUrl = (item, side) => (isDeveloped(item.path) || (SMALL.test(item.path) && item.size > 60_000 && !onServer(item.path)) ? still(item.path, side) : fileUrl(item.path));
 
 /** Creates a file and returns its path. When the name is taken, adds a number to it. */
 export async function putNew(path, body, send = (url) => call("PUT", url, { body })) {

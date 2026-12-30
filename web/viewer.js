@@ -4,7 +4,7 @@ import { lens, zoom as growth } from "./cinema.js";
 import { FINGER, amount, h, icon, iconKey, isCalm, isPhone, key } from "./dom.js";
 import { createScene } from "./optic.js";
 import { swap } from "./player.js";
-import { fileUrl } from "./server.js";
+import { pictureUrl } from "./server.js";
 import { setting } from "./settings.js";
 import { play } from "./sound.js";
 
@@ -158,7 +158,7 @@ export function openViewer(items, at, { download, home }) {
         facts.textContent = [image.naturalWidth && `${image.naturalWidth} × ${image.naturalHeight}`, item.size && amount(item.size)].filter(Boolean).join(", ");
         fit();
         // The neighbour is ready before it is asked for.
-        if (items.length > 1) new Image().src = fileUrl(items[(at + (way || 1) + items.length) % items.length].path);
+        if (items.length > 1) new Image().src = pictureUrl(items[(at + (way || 1) + items.length) % items.length].path);
         // A turn for a picture that was passed quickly may still be going on.
         while (flipping || wants() !== lying) {
           await Promise.all([entered.promise, ...(passing ?? []).map((one) => one.finished.catch(() => {}))]);
@@ -177,7 +177,7 @@ export function openViewer(items, at, { download, home }) {
         room.dataset.lamp = "error";
         facts.textContent = "This picture can't be shown. Download it to open it.";
       });
-      image.src = fileUrl(item.path);
+      image.src = pictureUrl(item.path);
       stage.prepend(plate);
       facts.textContent = percent.textContent = "";
       if (way === undefined) return;

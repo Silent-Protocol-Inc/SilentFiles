@@ -476,6 +476,42 @@ const SOUNDS = {
     },
   },
   viewerOut: { length: 0.42, peak: 0.13, takes: 2, make: (t) => (t.strike(0, "case", 0.2, { size: 0.9, hard: 0.5 }), t.rub(0.01, 0.38, { from: 230, to: 540, level: 0.3, grip: 34, peak: 0.6, width: 0.8 })) },
+  /** A heavy box of plastic on four feet, and the paper that rattles in it */
+  printerIn: {
+    length: 0.62, peak: 0.27, takes: 2,
+    make(t) {
+      t.rub(0, 0.4, { from: 300, to: 720, level: 0.2, grip: 24, peak: 0.6, width: 0.7 });
+      t.strike(0.4, "case", 0.75, { size: 1.1 });
+      t.strike(0.415, "shell", 0.45, { size: 1.6, hard: 0.7 });
+      t.rub(0.42, 0.09, { from: 1900, to: 1200, level: 0.12, grip: 140 });
+      t.strike(0.5, "steel", 0.16, { size: 1.4 });
+    },
+  },
+  /** Nine lines: needles through the ribbon, faster than can be counted, and after each line the paper goes on by one tooth. */
+  printRun: {
+    length: 0.95, peak: 0.2, takes: 3,
+    make(t) {
+      for (let line = 0; line < 9; line++) {
+        const start = line * 0.1;
+        for (let at = 0; at < 0.056; at += 0.0052) t.strike(start + at, "relay", 0.2 + t.random() * 0.16, { size: 1.5 + (line % 2) * 0.12, hard: 0.7 });
+        t.snow(start, 0.058, { level: [0.12, 0.1], low: 900, high: 2800, crackle: 190 });
+        t.motor(start, 0.06, { speed: 44, level: 0.05, edge: 0.01 });
+        t.strike(start + 0.066, "steel", 0.2, { size: 1.6, hard: 0.7 });
+        t.rub(start + 0.064, 0.03, { from: 1300, to: 2000, level: 0.12, grip: 150 });
+      }
+    },
+  },
+  /** The paper tears along the edge of the machine, from one side to the other. */
+  paperTear: {
+    length: 0.34, peak: 0.2, takes: 3,
+    make(t) {
+      t.rub(0, 0.05, { from: 900, to: 1400, level: 0.12, grip: 90 });
+      t.rub(0.04, 0.24, { from: 1500, to: 3400, level: 0.42, grip: 420, peak: 0.8, width: 0.7 });
+      for (let at = 0.05; at < 0.27; at += 0.007 + t.random() * 0.007) t.strike(at, "relay", 0.05 + t.random() * 0.07, { size: 1.2 });
+      t.rub(0.28, 0.05, { from: 1700, to: 800, level: 0.16, grip: 60, peak: 0.2 });
+    },
+  },
+  printerOut: { length: 0.46, peak: 0.14, takes: 2, make: (t) => (t.strike(0, "case", 0.35, { size: 1.1, hard: 0.6 }), t.rub(0.02, 0.4, { from: 640, to: 280, level: 0.2, grip: 24, peak: 0.3, width: 0.7 })) },
   ficheOut: { length: 0.36, peak: 0.16, takes: 2, make: (t) => (t.rub(0, 0.11, { from: 900, to: 1500, level: 0.16, grip: 160, peak: 0.35, width: 2.2 }), t.strike(0.12, "shell", 0.22, { size: 0.7, hard: 0.6 }), t.rub(0.17, 0.17, { from: 1300, to: 850, level: 0.09, grip: 90, peak: 0.4, width: 2 })) }, // A thin sheet leaves its paper sleeve and flexes once.
   readerIn: {
     length: 0.66, peak: 0.27, takes: 2,
@@ -792,7 +828,7 @@ function reel({ speed, second, teeth, level, rough = 1, tone = 1, hiss = 0, flap
 /** Sounds that step back equally far under music. sound.js knows how far. */
 const FAMILIES = {
   controls: "over key confirm back on off tick detent turn pick open menu shut grab panel tune awake letter wipe",
-  hardware: "pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread slideOut viewerIn slideIn lampOn lampOff slideNext slidePrevious slideEject viewerOut ficheOut readerIn ficheIn ficheNext fichePrevious ficheChange ficheBack readerOut diskOut archiveAway archiveBack pcIn diskIn screenOn diskRead diskWrite diskSaved diskFailed diskEject pcOut pcKey setAway setDown lookup scan found missing",
+  hardware: "printerIn printRun paperTear printerOut pull push slot take rackSeat load latch dock door roll autostop stow fetch vhsOut vhsBack vhsIn vhsEject thread slideOut viewerIn slideIn lampOn lampOff slideNext slidePrevious slideEject viewerOut ficheOut readerIn ficheIn ficheNext fichePrevious ficheChange ficheBack readerOut diskOut archiveAway archiveBack pcIn diskIn screenOn diskRead diskWrite diskSaved diskFailed diskEject pcOut pcKey setAway setDown lookup scan found missing",
   transport: "walkey pause resume stop wind rewind change mute unmute spot",
   accessory: "charmIn charmSwing charm",
   work: "glide seat copyStart copyRun copyEnd moveStart moveRun moveEnd uploadStart uploadRun uploadEnd downloadStart downloadRun downloadEnd compressStart compressRun compressEnd extractStart extractRun extractEnd cancel",
@@ -810,6 +846,7 @@ const OBJECTS = {
   rack: "pull push slot take rackSeat",
   slides: "slideOut viewerIn slideIn lampOn lampOff slideNext slidePrevious slideEject viewerOut",
   fiche: "ficheOut readerIn ficheIn ficheNext fichePrevious ficheChange ficheBack readerOut",
+  printer: "printerIn printRun paperTear printerOut",
   pc: "diskOut archiveAway archiveBack pcIn diskIn screenOn diskRead diskWrite diskSaved diskFailed diskEject pcOut pcKey",
   search: "lookup awake letter wipe scan found missing",
 };

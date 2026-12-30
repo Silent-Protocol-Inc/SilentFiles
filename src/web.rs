@@ -16,7 +16,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
-    routing::{delete, get, post, put},
+    routing::{any, delete, get, post, put},
 };
 use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,7 @@ use crate::{
     disk::Disk,
     git::Git,
     github::GitHub,
+    keys::{Key, Keys},
     labels::{Change, Label, Labels},
     problem::{explain, problem, refuse},
     setup::Setup,
@@ -45,10 +46,11 @@ use crate::{
     trash::Keeping,
     updates,
     versions::{Held, Kept, Versions},
-    visitor::{AccessLog, Places, Proxy, VISITOR, Visitor, device},
+    visitor::{AccessLog, Places, Proxy, VISITOR, Visitor, current, device},
 };
 
 mod account;
+mod dav;
 mod git;
 mod live;
 mod servers;
@@ -76,6 +78,8 @@ struct App {
     github: Arc<GitHub>,
     previews: Arc<live::Previews>,
     labels: Arc<Labels>,
+    keys: Arc<Keys>,
+    locks: Arc<dav::Locks>,
     shares: Arc<Shares>,
     door: Arc<shares::Door>,
     versions: Arc<Versions>,
@@ -113,6 +117,8 @@ pub fn router(
         github: Arc::new(GitHub::open(data)),
         previews: Arc::default(),
         labels: Arc::new(Labels::open(data)?),
+        keys: Arc::new(Keys::open(data)?),
+        locks: Arc::default(),
         shares: Arc::new(Shares::open(data)?),
         door: Arc::default(),
         versions: Arc::new(Versions::open(data)?),
@@ -137,6 +143,8 @@ pub fn router(
         .route("/api/file", get(read).put(write))
         .route("/api/still", get(still))
         .route("/api/upload", post(uploads::open).patch(uploads::piece).delete(uploads::stop))
+        .route("/api/keys", get(account::list_keys).post(account::add_key).delete(account::end_key))
+        .route("/api/qr", get(qr))
         .route("/api/shares", get(shares::list).post(shares::add).delete(shares::end))
         .route("/api/folder", put(create_folder))
         .route("/api/move", post(rename))
@@ -213,6 +221,9 @@ pub fn router(
         .route("/api/shared/{id}/send", post(shares::offer).patch(shares::give).delete(shares::take_back))
         .route("/api/shared/{id}/file", get(shares::read))
         .route("/api/shared/{id}/zip", get(shares::pack))
+        .route("/dav", any(dav::answer))
+        .route("/dav/", any(dav::answer))
+        .route("/dav/{*path}", any(dav::answer))
         .route("/health", get(|| async { "ok" }));
     let header = |name, value| SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value));
     let app = private
@@ -279,10 +290,13 @@ fn clear_trash(
 
 // Who may call
 
-/// Changes need a header that other sites cannot send without permission, which stops cross-site requests.
+/// Changes need a header that other sites cannot send without permission, which stops cross-site requests. A key is such a
+/// header too: no browser adds it by itself.
 async fn own_page_only(request: Request, next: Next) -> Response {
     if request.method() != Method::GET
         && request.method() != Method::HEAD
+        && key_of(request.headers()).is_none()
+        && !is_drive(request.uri().path())
         && !request.headers().contains_key("x-silentfiles")
     {
         return (StatusCode::FORBIDDEN, "Missing X-SilentFiles header").into_response();
@@ -302,11 +316,53 @@ async fn know_visitor(
     VISITOR.scope(visitor, next.run(request)).await
 }
 
+/// The drive takes no session at all, only a key with every request.
+fn is_drive(path: &str) -> bool {
+    path == "/dav" || path.starts_with("/dav/")
+}
+
+/// The key a program sends with its request.
+fn key_of(headers: &HeaderMap) -> Option<&str> {
+    let (kind, key) = headers.get(header::AUTHORIZATION)?.to_str().ok()?.split_once(' ')?;
+    kind.eq_ignore_ascii_case("bearer").then_some(key.trim())
+}
+
+/// A request with a key gets what the key may do, even when the browser of the owner sent it.
 async fn signed_in_only(State(app): State<App>, request: Request, next: Next) -> Response {
+    if let Some(key) = key_of(request.headers()) {
+        let Some(key) = app.keys.find(key) else { return StatusCode::UNAUTHORIZED.into_response() };
+        if !key.may(request.method(), request.uri().path(), request.uri().query().unwrap_or_default()) {
+            return (StatusCode::FORBIDDEN, "This key can't do that.").into_response();
+        }
+        return as_key(&key, next.run(request)).await;
+    }
     if !app.auth.is_signed_in(account::session(request.headers())) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     next.run(request).await
+}
+
+/// The history then names the key, not the program that used it.
+async fn as_key<T>(key: &Key, work: impl Future<Output = T>) -> T {
+    let visitor = Visitor { device: format!("Key {}", key.name), ..current() };
+    VISITOR.scope(visitor, work).await
+}
+
+#[derive(Deserialize)]
+struct Text {
+    text: String,
+}
+
+/// A QR code as rows of dark and light, drawn by the page itself.
+async fn qr(Query(Text { text }): Query<Text>) -> Result<Json<Vec<String>>, Error> {
+    Ok(Json(squares(&text)?))
+}
+
+fn squares(text: &str) -> io::Result<Vec<String>> {
+    let code = qrcode::QrCode::new(text).map_err(|_| refuse("This is too long for a QR code."))?;
+    let dark: Vec<char> =
+        code.to_colors().into_iter().map(|color| if color == qrcode::Color::Dark { '1' } else { '0' }).collect();
+    Ok(dark.chunks(code.width()).map(|row| row.iter().collect()).collect())
 }
 
 // Files
@@ -374,12 +430,16 @@ struct Print {
     side: u32,
 }
 
-/// A small copy of a picture. The browser asks each time whether it is still right, so nothing is seen after signing out.
 async fn still(
     State(app): State<App>,
     Query(Print { path, side }): Query<Print>,
     headers: HeaderMap,
 ) -> Result<Response, Error> {
+    Ok(show_still(app, path, side, &headers).await?)
+}
+
+/// A small copy of a picture. The browser asks each time whether it is still right, so nothing is seen after signing out.
+async fn show_still(app: App, path: String, side: u32, headers: &HeaderMap) -> io::Result<Response> {
     let _turn = app.darkroom.clone().acquire_owned().await.map_err(io::Error::other)?;
     let known = headers.get(header::IF_NONE_MATCH).cloned();
     let made = blocking(move || {
@@ -445,16 +505,7 @@ async fn rename(State(app): State<App>, Json(Move { from, to }): Json<Move>) -> 
 
 async fn trash(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Trashed>, Error> {
     let path = at.path.clone();
-    let path = app.record("trash", &path, None, move |app| {
-        let place = app.storage.trash(&at.path)?;
-        app.keeping.arrived(place.rsplit('/').next().unwrap_or_default(), &at.path)?;
-        app.labels.follow(&at.path, Some(&place))?;
-        app.versions.follow(&at.path, Some(&place))?;
-        app.stills.forget(&at.path);
-        app.shares.follow(&at.path, None)?; // Nobody expects a link to show what is in the trash.
-        Ok(place)
-    });
-    let path = path.await?;
+    let path = app.record("trash", &path, None, move |app| app.throw_away(&at.path)).await?;
     Ok(Json(Trashed { path }))
 }
 
@@ -714,6 +765,17 @@ impl App {
             tracing::warn!("cannot keep the earlier version of {path:?}: {e}");
             None
         })
+    }
+
+    /// Moves an item to the trash and returns its place there.
+    fn throw_away(&self, path: &str) -> io::Result<String> {
+        let place = self.storage.trash(path)?;
+        self.keeping.arrived(place.rsplit('/').next().unwrap_or_default(), path)?;
+        self.labels.follow(path, Some(&place))?;
+        self.versions.follow(path, Some(&place))?;
+        self.stills.forget(path);
+        self.shares.follow(path, None)?; // Nobody expects a link to show what is in the trash.
+        Ok(place)
     }
 
     /// What is known about an item goes where the item goes.
@@ -991,6 +1053,8 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("floppy.js", "text/javascript", include_bytes!("../web/floppy.js")),
     ("about.js", "text/javascript", include_bytes!("../web/about.js")),
     ("microfiche.js", "text/javascript", include_bytes!("../web/microfiche.js")),
+    ("office.js", "text/javascript", include_bytes!("../web/office.js")),
+    ("printer.js", "text/javascript", include_bytes!("../web/printer.js")),
     ("pdf.tar", "application/x-tar", PDF_ENGINE),
     ("send.js", "text/javascript", include_bytes!("../web/send.js")),
     ("inbox.js", "text/javascript", include_bytes!("../web/inbox.js")),
@@ -1003,6 +1067,8 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("viewer.js", "text/javascript", include_bytes!("../web/viewer.js")),
     ("git.js", "text/javascript", include_bytes!("../web/git.js")),
     ("account.js", "text/javascript", include_bytes!("../web/account.js")),
+    ("keys.js", "text/javascript", include_bytes!("../web/keys.js")),
+    ("qr.js", "text/javascript", include_bytes!("../web/qr.js")),
     ("activity.js", "text/javascript", include_bytes!("../web/activity.js")),
     ("server.js", "text/javascript", include_bytes!("../web/server.js")),
     ("ui.js", "text/javascript", include_bytes!("../web/ui.js")),
