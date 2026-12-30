@@ -8,6 +8,7 @@ browser ── web/*.js, style.css ──┐
                                  │ HTTP
 src/web.rs ── routes, sign-in check, headers
   ├── web/account.rs   sign-in, two-step, passkeys, devices
+  ├── web/setup.rs     the first setup, open until there is an owner
   ├── web/git.rs       Git and GitHub
   ├── web/live.rs      preview of HTML files
   ├── web/servers.rs   other servers
@@ -15,6 +16,7 @@ src/web.rs ── routes, sign-in check, headers
   └── web/uploads.rs   large files in pieces
         │
         ├── auth.rs      the account, one JSON file
+        ├── setup.rs     the setup code and the one moment when an account is made
         ├── activity.rs  long work, its progress and the log
         ├── disk.rs      one tree over the folder and other servers
         │     ├── storage.rs  the served folder, through cap-std

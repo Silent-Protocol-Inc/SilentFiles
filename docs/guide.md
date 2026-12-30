@@ -216,6 +216,8 @@ Items on other servers have no trash. A folder with links in it can't be moved a
 
 ## Account and security
 
+**Names** in Settings are labels: yours, and one for this SilentFiles, which the browser tab shows.
+
 In Settings you set an email, change the password, turn on two-step sign-in with any authenticator app, and add passkeys. Keep the
 recovery codes somewhere safe. Passkeys need HTTPS and a name, or `http://localhost`.
 

@@ -12,6 +12,9 @@ Fixes go into the latest version.
 - **Strangers.** Every address except the pages themselves, sign-in, previews and share links with
   their secret ids, and `/health` needs a session.
   Ten wrong passwords in a minute stop an address, a hundred stop everyone. Fifty wrong two-step codes stop codes for a day.
+- **Strangers during the first setup.** The page takes a code of 128 bits that only the terminal shows, for 15 minutes and one use.
+  It works at `127.0.0.1` and `localhost`, or at one address that you name before the start. Nothing is saved before the last
+  step, and the setup never opens again once there is an owner ([ADR-012](docs/decisions/ADR-012-first-setup.md)).
 - **Other websites.** Changes need a header that other sites can't send, and the cookie is `SameSite=Strict`.
 - **Paths that lead out.** The served folder is an open handle ([ADR-002](docs/decisions/ADR-002-capability-folder.md)).
 - **Visitors with a share link.** They can only read, only the shared item, without hidden names, and only until the link ends

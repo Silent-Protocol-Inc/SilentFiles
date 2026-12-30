@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml"><img src="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/Silent-Protocol-Inc/SilentFiles/stargazers"><img src="https://img.shields.io/github/stars/Silent-Protocol-Inc/SilentFiles?style=flat" alt="GitHub stars"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.0.1-d7ff3e?labelColor=101114" alt="Version 1.0.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.1.0-d7ff3e?labelColor=101114" alt="Version 1.1.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-86c5d8?labelColor=101114" alt="License: Apache 2.0"></a>
   <a href="rust-toolchain.toml"><img src="https://img.shields.io/badge/Rust-1.100-f5743d?labelColor=101114" alt="Rust 1.100"></a>
   <a href="docs/install.md"><img src="https://img.shields.io/badge/runs_on-Linux_|_macOS_|_Windows_|_Termux_|_Docker-f5f2e9?labelColor=101114" alt="Runs on Linux, macOS, Windows, Termux and Docker"></a>
@@ -42,7 +42,8 @@ docker logs silentfiles
 silentfiles ~/Documents
 ```
 
-It prints an address and, the first time, a password. Open <http://127.0.0.1:8097> and sign in. To reach your files from
+The first time, it prints an address and a setup code. Open the address, type the code, and the page takes you through the rest:
+your password, the folder and, if you want, a passkey or an authenticator app. After that, open <http://127.0.0.1:8097> and sign in. To reach your files from
 another device, put it [behind a reverse proxy with HTTPS](docs/install.md#open-it-from-other-devices).
 
 ## What it does

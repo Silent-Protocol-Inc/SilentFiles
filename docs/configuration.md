@@ -5,6 +5,7 @@ SilentFiles takes one argument, the folder to open, and reads these environment 
 | Variable | Default | Meaning |
 |---|---|---|
 | `SILENTFILES_PASSWORD` | made at the first start | At least 12 characters. A password that you choose in Settings wins over this one. |
+| `SILENTFILES_SETUP` | the page in a terminal, a printed password elsewhere | How the first start goes. `no` always prints a password, `yes` always waits for the setup page, and an address such as `https://files.example.com` also allows the setup there. It has no effect once there is an owner. |
 | `SILENTFILES_ADDR` | `127.0.0.1:8097` | The address and port to listen on. |
 | `SILENTFILES_PROXY` | not set | `yes` behind a reverse proxy on another computer or outside the container, `cloudflare` behind Cloudflare. |
 | `SILENTFILES_DATA` | see below | The folder for what SilentFiles remembers. |
@@ -20,7 +21,7 @@ guesses counts by this address.
 silentfiles --reset-sign-in ~/Documents
 ```
 
-This resets how you sign in; your files stay as they are. Name the same folder that you serve, because every folder has its own
+This resets how you sign in; your files stay as they are. The setup page does not come back: the next start prints a new password. Name the same folder that you serve, because every folder has its own
 data.
 
 ## Files on disk
@@ -35,7 +36,8 @@ On Linux, macOS and Termux only your user can read it. When it lies inside the f
 
 | File | Content |
 |---|---|
-| `account.json` | Password hash (Argon2id), email, two-step secret, public keys of passkeys, hashes of sign-ins |
+| `account.json` | Password hash (Argon2id), your name and the one of this SilentFiles, email, two-step secret, public keys of passkeys, hashes of sign-ins |
+| `setup.json` | A hash of the setup code, until the setup is finished |
 | `activity.jsonl` | The latest changes |
 | `access.jsonl` | The latest sign-ins and account events |
 | `labels.json` | Colors, flags and tags |

@@ -19,6 +19,7 @@ touched and no signal changes, there is silence.
 | Machine | Material | What is heard |
 |---|---|---|
 | Video recorder (sign-in and videos) | Heavy tape, flap, gears | The tape leaves the pile or its row, goes in, the flap falls, the tape is threaded. With a wrong password it is pushed back. After a video the television gives it back. |
+| Sleeve and owner tape (first setup) | Cardboard, the same recorder | The sleeve lands after its turn, the code opens the set or is refused, the tape slides out of its sleeve. The recorder takes it in only after the server has saved the owner; without that it is pushed back. The flight is silent. |
 | Television | Tube, relay, coil; raised buttons, rotary knob | Static, its own kind for each event. See below. |
 | Cassette player | Thin hollow plastic, small springs | The cassette lands, the door shuts, the play key goes down. The flight is silent. |
 | Keychain charm | Strap, ring, links, small cassette | It appears, swings out with a contact at each turn, then hangs in silence. |

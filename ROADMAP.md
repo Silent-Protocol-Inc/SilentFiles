@@ -1,11 +1,11 @@
 # Roadmap
 
-What may come after version 1.0, most useful first. The order can change, and nothing here has a date.
+What may come after version 1.1, most useful first. The order can change, and nothing here has a date.
 [CHANGELOG.md](CHANGELOG.md) lists what is already in the program.
 
 Impact is how much a feature helps somebody who uses SilentFiles every day. Difficulty is how much has to be built and kept safe.
 
-## Priority 2: planned for 1.1
+## Priority 2: planned for 1.2
 
 | Feature | What it gives you | Impact | Difficulty |
 |---|---|---|---|
@@ -15,7 +15,7 @@ Impact is how much a feature helps somebody who uses SilentFiles every day. Diff
 | API keys | Let your own scripts work with files, with a key you can end | Medium | Easy |
 | QR code for share links | Pass a link to a phone without typing | Medium | Easy |
 
-## Priority 3: planned for 1.2
+## Priority 3: planned for 1.3
 
 | Feature | What it gives you | Impact | Difficulty |
 |---|---|---|---|

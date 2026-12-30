@@ -4,7 +4,7 @@ Where every feature of SilentFiles lives. Read this first, then the named file. 
 same change that makes it wrong. Rules and reasons are in [docs/architecture.md](docs/architecture.md) and
 [docs/decisions](docs/decisions/README.md).
 
-Scope: the whole repository, read from the source on 25 December 2026 (version 1.0.1). "Tested by" names a part of
+Scope: the whole repository, read from the source on 30 December 2026 (version 1.1.0). "Tested by" names a part of
 `web/tests/e2e.mjs` unless it names another file.
 
 ## Entry points
@@ -22,6 +22,7 @@ Scope: the whole repository, read from the source on 25 December 2026 (version 1
 
 | Page | Drawn by | Server | Tested by |
 |---|---|---|---|
+| First setup | `web/setup.js#createSetup` (sleeve, forms, owner tape), `web/app.js#showSignIn` (chooses between the two pages), `web/vcr.js#hold`, `#takeIn` (open bay), `web/account.js#protect` (passkey or app afterwards) | `/api/setup*` | `setup`, `finish` |
 | Sign-in | `web/app.js#showSignIn`, `web/door.js#createDoor`, `web/account.js#signInForm` | `/api/login*` | `write`, `account` |
 | `/`, `/browse/…` folder | `web/app.js#folderSheet` | `/api/list`, `/api/search` | `write`, `look`, `act` |
 | `/browse/…` file | `web/app.js#fileSheet` | `/api/file` | `write`, `look` |
@@ -111,6 +112,7 @@ Scope: the whole repository, read from the source on 25 December 2026 (version 1
 
 | Part | File | Notes |
 |---|---|---|
+| First setup: code, limits, one owner | `src/setup.rs`, routes in `src/web/setup.rs`, options in `src/main.rs`; `the_first_start_makes_one_owner_from_this_computer_only` in `src/web.rs` | `setup.json`, `setup.lock` |
 | Sign-in, sessions, two-step, passkeys, limits on guesses | `src/auth.rs`, routes in `src/web/account.rs` | `account.json` |
 | Addresses, devices, countries, access log | `src/visitor.rs` | `access.jsonl`, `countries.mmdb` |
 | Long work, progress, log | `src/activity.rs` | `activity.jsonl` |

@@ -2,6 +2,18 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## [1.1.0]
+
+- **First setup in the browser.** The first start in a terminal prints a setup code and opens a page that asks for it. The sleeve on
+  the shelf turns and carries the forms: your name and password, the folder, and a passkey or an authenticator app. Your owner tape
+  goes into the recorder when the server has saved everything.
+- The installer for Linux, macOS and Termux offers to start SilentFiles in a folder you choose. `--install-only` leaves that out.
+- `--setup-code` prints a new code while SilentFiles runs, and `--open` opens the page in your browser.
+- `SILENTFILES_SETUP` decides whether the first start uses the page. Docker, services and scripts get a printed password, as
+  before. Existing accounts change nothing.
+- Settings has names for you and for this SilentFiles. The second one is shown in the browser tab.
+- When another program uses the port, the message says how to choose a different one.
+
 ## [1.0.1]
 
 - When the folder can't be read again after an upload, the page says so. Before, the upload itself looked as if it had failed.
