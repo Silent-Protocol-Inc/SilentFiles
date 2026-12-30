@@ -276,9 +276,11 @@ fn writable(folder: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::LazyLock;
+
     use super::*;
 
-    const PASSWORD: &str = "a long password";
+    static PASSWORD: LazyLock<String> = LazyLock::new(|| auth::random_hex(8));
 
     fn folders() -> (tempfile::TempDir, PathBuf) {
         let tmp = tempfile::tempdir().unwrap();
@@ -334,7 +336,7 @@ mod tests {
         assert_eq!(setup.progress(&token), Some(None));
         assert!(setup.progress("made up").is_none());
         let second = issue_again(&data).unwrap();
-        assert!(setup.progress(&token).is_none() && setup.stage(&token, "me", PASSWORD).is_err());
+        assert!(setup.progress(&token).is_none() && setup.stage(&token, "me", &PASSWORD).is_err());
         let mut kept = setup.kept().unwrap();
         kept.until = now() - 1;
         write_whole(&data.join(FILE), &serde_json::to_vec(&kept).unwrap()).unwrap();
@@ -352,23 +354,25 @@ mod tests {
         let ((auth, setup), (other, late)) = (server(&data), server(&data));
         let token = setup.enter(&auth, &code).unwrap().unwrap();
         assert!(setup.finish(&auth, &token, "").is_err(), "there is no owner yet");
-        assert!(setup.stage(&token, " ", PASSWORD).is_err() && setup.stage(&token, "me", "short").is_err());
-        assert!(setup.stage(&token, "a\nb", PASSWORD).is_err());
-        setup.stage(&token, " Sans ", PASSWORD).unwrap();
+        assert!(setup.stage(&token, " ", &PASSWORD).is_err() && setup.stage(&token, "me", &PASSWORD[..5]).is_err());
+        assert!(setup.stage(&token, "a\nb", &PASSWORD).is_err());
+        setup.stage(&token, " Sans ", &PASSWORD).unwrap();
         assert_eq!(setup.progress(&token), Some(Some("Sans".into())));
         assert!(setup.place(&token).unwrap().writable);
         assert!(
-            !data.join(auth::FILE).exists() && auth.sign_in("", PASSWORD).is_err() && auth.sign_in("", "").is_err()
+            !data.join(auth::FILE).exists()
+                && auth.sign_in("", &PASSWORD).is_err()
+                && auth.sign_in("", &PASSWORD[..0]).is_err()
         );
         let session = setup.finish(&auth, &token, "Home").unwrap();
         assert!(auth.is_signed_in(&session));
         assert_eq!(setup.finish(&auth, &token, "").unwrap_err().kind(), ErrorKind::AlreadyExists);
         // Another process that still waits hears of it, and lets the owner in.
         assert_eq!(late.enter(&other, &code).unwrap_err().kind(), ErrorKind::AlreadyExists);
-        assert!(other.sign_in("", PASSWORD).is_ok());
+        assert!(other.sign_in("", &PASSWORD).is_ok());
         assert!(issue_again(&data).is_err() && !data.join(FILE).exists());
-        let (again, made) = Auth::open(&data, Some("from the environment")).unwrap();
-        assert!(made.is_none() && again.is_signed_in(&session) && again.sign_in("", PASSWORD).is_ok());
+        let (again, made) = Auth::open(&data, Some(&auth::random_hex(8))).unwrap();
+        assert!(made.is_none() && again.is_signed_in(&session) && again.sign_in("", &PASSWORD).is_ok());
     }
 
     #[test]
@@ -377,7 +381,7 @@ mod tests {
         let code = issue(&data).unwrap();
         let (auth, setup) = server(&data);
         let token = setup.enter(&auth, &code).unwrap().unwrap();
-        setup.stage(&token, "me", PASSWORD).unwrap();
+        setup.stage(&token, "me", &PASSWORD).unwrap();
         let made = std::thread::scope(|scope| {
             let all: Vec<_> = (0..8).map(|_| scope.spawn(|| setup.finish(&auth, &token, "").is_ok())).collect();
             all.into_iter().map(|one| one.join().unwrap()).filter(|ok| *ok).count()
@@ -392,7 +396,7 @@ mod tests {
         let code = issue(&data).unwrap();
         let (auth, setup) = server(&data);
         let token = setup.enter(&auth, &code).unwrap().unwrap();
-        setup.stage(&token, "me", PASSWORD).unwrap();
+        setup.stage(&token, "me", &PASSWORD).unwrap();
         fs::create_dir(data.join("account.new")).unwrap(); // The file can't be written.
         assert!(setup.finish(&auth, &token, "").is_err());
         assert!(!auth.is_set_up() && setup.progress(&token).is_some());
