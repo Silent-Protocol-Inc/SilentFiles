@@ -23,7 +23,8 @@ The editor themes follow the palettes of One Dark, Dracula, Monokai, Nord, Tokyo
 ## In the program
 
 The Rust packages and their versions are in [Cargo.lock](Cargo.lock). `deny.toml` lists the licenses that are allowed.
-Small copies of pictures are made with [image](https://github.com/image-rs/image) (MIT or Apache 2.0).
+Small copies of pictures are made with [image](https://github.com/image-rs/image) (MIT or Apache 2.0), and HEIC photos are read with
+[Heifer](https://github.com/HarpeLm/Heifer) (MIT or Apache 2.0). HEIC uses HEVC, which is covered by patents in some countries.
 
 ## Downloaded only when you ask
 

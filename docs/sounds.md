@@ -19,6 +19,7 @@ touched and no signal changes, there is silence.
 | Machine | Material | What is heard |
 |---|---|---|
 | Video recorder (sign-in and videos) | Heavy tape, flap, gears | The tape leaves the pile or its row, goes in, the flap falls, the tape is threaded. With a wrong password it is pushed back. After a video the television gives it back. |
+| Sleeve and owner tape (first setup) | Cardboard, the same recorder | The sleeve lands after its turn, the code opens the set or is refused, the tape slides out of its sleeve. The recorder takes it in only after the server has saved the owner; without that it is pushed back. The flight is silent. |
 | Television | Tube, relay, coil; raised buttons, rotary knob | Static, its own kind for each event. See below. |
 | Cassette player | Thin hollow plastic, small springs | The cassette lands, the door shuts, the play key goes down. The flight is silent. |
 | Keychain charm | Strap, ring, links, small cassette | It appears, swings out with a contact at each turn, then hangs in silence. |
@@ -26,6 +27,7 @@ touched and no signal changes, there is silence.
 | Rack ("Opened lately" and pinned items) | Cassettes in slots, lighter and drier than the player | A cassette is pulled by the pointer, pressed, pinned, or passes while scrolling. The history itself changes in silence. |
 | Slide viewer | Dry plastic, card and film, a spring, a relay | The slide comes loose, the viewer brakes on its rubber feet, the slide locks, the lamp clicks on. No static: it has no tube. The move to the glass and through it is silent. |
 | Microfiche reader | Thin film, cast iron, a pane of glass, a tray on rails | The film leaves its sleeve, the reader comes to rest on its feet, the pane shuts on the film. For another page the tray glides and catches. No static: it has no tube. |
+| Printer (Word, Excel, PowerPoint) | Hollow plastic, needles, a ribbon, paper | The printer comes down on its feet. The needles print line by line while the paper moves up, and the paper is torn off at the end. Scrolling is silent. |
 | Computing terminal | Rubber rollers, a steel frame, a floppy drive | The disk comes loose, the archive rolls away, the terminal brakes in its place, the disk drops onto its spindle, the glass lights up. The drive is heard only while a file is read or written. Going closer to the glass is silent. |
 | Files | Keycaps, light ticks | Buttons, selections, folders, drag and drop. |
 
@@ -69,6 +71,7 @@ Static is the voice of the set. It comes with a change of the picture, never wit
 | `rack` | Cassettes and rack |
 | `slides` | Slide viewer |
 | `fiche` | Microfiche reader |
+| `printer` | Printer |
 | `pc` | Computing terminal |
 | `search` | File search |
 | `work` | Copying, moving and other work |
@@ -267,6 +270,15 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `ficheChange` | Another film | coil, friction, hollow plastic shell | fiche | hardware | 0.50 s | 0.24 | 3 |
 | `ficheBack` | The film leaves the tray | coil, friction | fiche | hardware | 0.36 s | 0.16 | 2 |
 | `readerOut` | The reader leaves | cabinet, friction | fiche | hardware | 0.46 s | 0.14 | 2 |
+
+### Printer
+
+| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|---|
+| `printerIn` | The printer comes up | friction, cabinet, hollow plastic shell, steel catch | printer | hardware | 0.62 s | 0.27 | 2 |
+| `printRun` | A document is printed | relay, static, motor, steel catch, friction | printer | hardware | 0.95 s | 0.20 | 3 |
+| `paperTear` | The paper is torn off | friction, hollow plastic shell | printer | hardware | 0.36 s | 0.20 | 3 |
+| `printerOut` | The printer leaves | cabinet, friction | printer | hardware | 0.46 s | 0.14 | 2 |
 
 ### Slide viewer
 

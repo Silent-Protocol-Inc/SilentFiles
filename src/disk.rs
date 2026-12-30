@@ -164,7 +164,7 @@ fn version(entry: &Entry) -> String {
 }
 
 fn folder(name: &str) -> Entry {
-    Entry { name: name.into(), dir: true, size: 0, modified: 0, link: false }
+    Entry { name: name.into(), dir: true, size: 0, modified: 0, link: false, version: String::new() }
 }
 
 impl Disk {
@@ -236,6 +236,21 @@ impl Disk {
                 entries.retain(|entry| !is_part(&entry.name));
                 Ok(Listing { entry, entries: Some(entries) })
             }),
+        }
+    }
+
+    /// One item on this disk.
+    pub fn entry(&self, path: &str) -> io::Result<Entry> {
+        match self.find(path)? {
+            Some(Place::Here(storage, path)) => storage.stat(&path),
+            _ => Err(ErrorKind::NotFound.into()),
+        }
+    }
+
+    pub fn set_modified(&self, path: &str, time: std::time::SystemTime) -> io::Result<()> {
+        match self.find(path)? {
+            Some(Place::Here(storage, path)) => storage.set_modified(&path, time),
+            _ => Err(ErrorKind::NotFound.into()),
         }
     }
 

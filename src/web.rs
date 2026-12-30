@@ -16,7 +16,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
-    routing::{delete, get, post, put},
+    routing::{any, delete, get, post, put},
 };
 use http_body_util::BodyExt;
 use serde::{Deserialize, Serialize};
@@ -33,8 +33,10 @@ use crate::{
     disk::Disk,
     git::Git,
     github::GitHub,
+    keys::{Key, Keys},
     labels::{Change, Label, Labels},
     problem::{explain, problem, refuse},
+    setup::Setup,
     shares::Shares,
     stills::{Still, Stills},
     storage::{
@@ -44,13 +46,15 @@ use crate::{
     trash::Keeping,
     updates,
     versions::{Held, Kept, Versions},
-    visitor::{AccessLog, Places, Proxy, VISITOR, Visitor, device},
+    visitor::{AccessLog, Places, Proxy, VISITOR, Visitor, current, device},
 };
 
 mod account;
+mod dav;
 mod git;
 mod live;
 mod servers;
+mod setup;
 mod shares;
 mod uploads;
 
@@ -65,6 +69,7 @@ const CHUNK: usize = 256 * 1024;
 struct App {
     storage: Arc<Disk>,
     auth: Arc<Auth>,
+    setup: Arc<Setup>,
     activity: Arc<Activity>,
     access: Arc<AccessLog>,
     places: Arc<Places>,
@@ -73,6 +78,8 @@ struct App {
     github: Arc<GitHub>,
     previews: Arc<live::Previews>,
     labels: Arc<Labels>,
+    keys: Arc<Keys>,
+    locks: Arc<dav::Locks>,
     shares: Arc<Shares>,
     door: Arc<shares::Door>,
     versions: Arc<Versions>,
@@ -93,6 +100,7 @@ pub fn router(
     storage: Disk,
     git: Git,
     auth: Auth,
+    setup: Setup,
     activity: Arc<Activity>,
     data: &Path,
     proxy: Proxy,
@@ -100,6 +108,7 @@ pub fn router(
     let app = App {
         storage: Arc::new(storage),
         auth: Arc::new(auth),
+        setup: Arc::new(setup),
         activity,
         access: Arc::new(AccessLog::open(data)?),
         places: Arc::new(Places::open(data)),
@@ -108,6 +117,8 @@ pub fn router(
         github: Arc::new(GitHub::open(data)),
         previews: Arc::default(),
         labels: Arc::new(Labels::open(data)?),
+        keys: Arc::new(Keys::open(data)?),
+        locks: Arc::default(),
         shares: Arc::new(Shares::open(data)?),
         door: Arc::default(),
         versions: Arc::new(Versions::open(data)?),
@@ -132,6 +143,8 @@ pub fn router(
         .route("/api/file", get(read).put(write))
         .route("/api/still", get(still))
         .route("/api/upload", post(uploads::open).patch(uploads::piece).delete(uploads::stop))
+        .route("/api/keys", get(account::list_keys).post(account::add_key).delete(account::end_key))
+        .route("/api/qr", get(qr))
         .route("/api/shares", get(shares::list).post(shares::add).delete(shares::end))
         .route("/api/folder", put(create_folder))
         .route("/api/move", post(rename))
@@ -160,6 +173,7 @@ pub fn router(
         .route("/api/live", post(live::open).put(live::draft))
         .route("/api/logout", post(account::sign_out))
         .route("/api/account", get(account::account))
+        .route("/api/account/names", post(account::set_names))
         .route("/api/account/email", post(account::set_email))
         .route("/api/account/password", post(account::set_password))
         .route("/api/account/two-step", post(account::start_two_step))
@@ -173,6 +187,7 @@ pub fn router(
         .layer(middleware::from_fn_with_state(app.clone(), signed_in_only));
     let public = Router::new()
         .route("/", get(page))
+        .route("/setup", get(page))
         .route("/settings", get(page))
         .route("/about", get(page))
         .route("/roadmap", get(page))
@@ -196,11 +211,19 @@ pub fn router(
         .route("/api/login/code", post(account::sign_in_code))
         .route("/api/login/passkey", post(account::passkey_options))
         .route("/api/login/passkey/confirm", post(account::sign_in_passkey))
+        .route("/api/setup", get(setup::state))
+        .route("/api/setup/code", post(setup::enter))
+        .route("/api/setup/owner", post(setup::owner))
+        .route("/api/setup/storage", get(setup::storage))
+        .route("/api/setup/finish", post(setup::finish))
         .route("/live/{id}/{*path}", get(live::read))
         .route("/api/shared/{id}", get(shares::look).post(shares::unlock))
         .route("/api/shared/{id}/send", post(shares::offer).patch(shares::give).delete(shares::take_back))
         .route("/api/shared/{id}/file", get(shares::read))
         .route("/api/shared/{id}/zip", get(shares::pack))
+        .route("/dav", any(dav::answer))
+        .route("/dav/", any(dav::answer))
+        .route("/dav/{*path}", any(dav::answer))
         .route("/health", get(|| async { "ok" }));
     let header = |name, value| SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value));
     let app = private
@@ -267,10 +290,13 @@ fn clear_trash(
 
 // Who may call
 
-/// Changes need a header that other sites cannot send without permission, which stops cross-site requests.
+/// Changes need a header that other sites cannot send without permission, which stops cross-site requests. A key is such a
+/// header too: no browser adds it by itself.
 async fn own_page_only(request: Request, next: Next) -> Response {
     if request.method() != Method::GET
         && request.method() != Method::HEAD
+        && key_of(request.headers()).is_none()
+        && !is_drive(request.uri().path())
         && !request.headers().contains_key("x-silentfiles")
     {
         return (StatusCode::FORBIDDEN, "Missing X-SilentFiles header").into_response();
@@ -290,11 +316,53 @@ async fn know_visitor(
     VISITOR.scope(visitor, next.run(request)).await
 }
 
+/// The drive takes no session at all, only a key with every request.
+fn is_drive(path: &str) -> bool {
+    path == "/dav" || path.starts_with("/dav/")
+}
+
+/// The key a program sends with its request.
+fn key_of(headers: &HeaderMap) -> Option<&str> {
+    let (kind, key) = headers.get(header::AUTHORIZATION)?.to_str().ok()?.split_once(' ')?;
+    kind.eq_ignore_ascii_case("bearer").then_some(key.trim())
+}
+
+/// A request with a key gets what the key may do, even when the browser of the owner sent it.
 async fn signed_in_only(State(app): State<App>, request: Request, next: Next) -> Response {
+    if let Some(key) = key_of(request.headers()) {
+        let Some(key) = app.keys.find(key) else { return StatusCode::UNAUTHORIZED.into_response() };
+        if !key.may(request.method(), request.uri().path(), request.uri().query().unwrap_or_default()) {
+            return (StatusCode::FORBIDDEN, "This key can't do that.").into_response();
+        }
+        return as_key(&key, next.run(request)).await;
+    }
     if !app.auth.is_signed_in(account::session(request.headers())) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     next.run(request).await
+}
+
+/// The history then names the key, not the program that used it.
+async fn as_key<T>(key: &Key, work: impl Future<Output = T>) -> T {
+    let visitor = Visitor { device: format!("Key {}", key.name), ..current() };
+    VISITOR.scope(visitor, work).await
+}
+
+#[derive(Deserialize)]
+struct Text {
+    text: String,
+}
+
+/// A QR code as rows of dark and light, drawn by the page itself.
+async fn qr(Query(Text { text }): Query<Text>) -> Result<Json<Vec<String>>, Error> {
+    Ok(Json(squares(&text)?))
+}
+
+fn squares(text: &str) -> io::Result<Vec<String>> {
+    let code = qrcode::QrCode::new(text).map_err(|_| refuse("This is too long for a QR code."))?;
+    let dark: Vec<char> =
+        code.to_colors().into_iter().map(|color| if color == qrcode::Color::Dark { '1' } else { '0' }).collect();
+    Ok(dark.chunks(code.width()).map(|row| row.iter().collect()).collect())
 }
 
 // Files
@@ -362,12 +430,16 @@ struct Print {
     side: u32,
 }
 
-/// A small copy of a picture. The browser asks each time whether it is still right, so nothing is seen after signing out.
 async fn still(
     State(app): State<App>,
     Query(Print { path, side }): Query<Print>,
     headers: HeaderMap,
 ) -> Result<Response, Error> {
+    Ok(show_still(app, path, side, &headers).await?)
+}
+
+/// A small copy of a picture. The browser asks each time whether it is still right, so nothing is seen after signing out.
+async fn show_still(app: App, path: String, side: u32, headers: &HeaderMap) -> io::Result<Response> {
     let _turn = app.darkroom.clone().acquire_owned().await.map_err(io::Error::other)?;
     let known = headers.get(header::IF_NONE_MATCH).cloned();
     let made = blocking(move || {
@@ -433,16 +505,7 @@ async fn rename(State(app): State<App>, Json(Move { from, to }): Json<Move>) -> 
 
 async fn trash(State(app): State<App>, Query(at): Query<At>) -> Result<Json<Trashed>, Error> {
     let path = at.path.clone();
-    let path = app.record("trash", &path, None, move |app| {
-        let place = app.storage.trash(&at.path)?;
-        app.keeping.arrived(place.rsplit('/').next().unwrap_or_default(), &at.path)?;
-        app.labels.follow(&at.path, Some(&place))?;
-        app.versions.follow(&at.path, Some(&place))?;
-        app.stills.forget(&at.path);
-        app.shares.follow(&at.path, None)?; // Nobody expects a link to show what is in the trash.
-        Ok(place)
-    });
-    let path = path.await?;
+    let path = app.record("trash", &path, None, move |app| app.throw_away(&at.path)).await?;
     Ok(Json(Trashed { path }))
 }
 
@@ -704,6 +767,17 @@ impl App {
         })
     }
 
+    /// Moves an item to the trash and returns its place there.
+    fn throw_away(&self, path: &str) -> io::Result<String> {
+        let place = self.storage.trash(path)?;
+        self.keeping.arrived(place.rsplit('/').next().unwrap_or_default(), path)?;
+        self.labels.follow(path, Some(&place))?;
+        self.versions.follow(path, Some(&place))?;
+        self.stills.forget(path);
+        self.shares.follow(path, None)?; // Nobody expects a link to show what is in the trash.
+        Ok(place)
+    }
+
     /// What is known about an item goes where the item goes.
     fn follow(&self, from: &str, to: Option<&str>) -> io::Result<()> {
         self.labels.follow(from, to)?;
@@ -932,6 +1006,7 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("idle.js", "text/javascript", include_bytes!("../web/idle.js")),
     ("landing.js", "text/javascript", include_bytes!("../web/landing.js")),
     ("shelve.js", "text/javascript", include_bytes!("../web/shelve.js")),
+    ("setup.js", "text/javascript", include_bytes!("../web/setup.js")),
     ("vcr.js", "text/javascript", include_bytes!("../web/vcr.js")),
     ("knob.js", "text/javascript", include_bytes!("../web/knob.js")),
     ("cinema.js", "text/javascript", include_bytes!("../web/cinema.js")),
@@ -978,6 +1053,8 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("floppy.js", "text/javascript", include_bytes!("../web/floppy.js")),
     ("about.js", "text/javascript", include_bytes!("../web/about.js")),
     ("microfiche.js", "text/javascript", include_bytes!("../web/microfiche.js")),
+    ("office.js", "text/javascript", include_bytes!("../web/office.js")),
+    ("printer.js", "text/javascript", include_bytes!("../web/printer.js")),
     ("pdf.tar", "application/x-tar", PDF_ENGINE),
     ("send.js", "text/javascript", include_bytes!("../web/send.js")),
     ("inbox.js", "text/javascript", include_bytes!("../web/inbox.js")),
@@ -990,6 +1067,8 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("viewer.js", "text/javascript", include_bytes!("../web/viewer.js")),
     ("git.js", "text/javascript", include_bytes!("../web/git.js")),
     ("account.js", "text/javascript", include_bytes!("../web/account.js")),
+    ("keys.js", "text/javascript", include_bytes!("../web/keys.js")),
+    ("qr.js", "text/javascript", include_bytes!("../web/qr.js")),
     ("activity.js", "text/javascript", include_bytes!("../web/activity.js")),
     ("server.js", "text/javascript", include_bytes!("../web/server.js")),
     ("ui.js", "text/javascript", include_bytes!("../web/ui.js")),
@@ -1170,6 +1249,16 @@ mod tests {
 
     impl Browser {
         async fn new() -> Self {
+            let mut browser = Self::at(|data| Auth::open(data, Some(PASSWORD)).unwrap().0);
+            let answer = browser.send("POST", "/api/login", &[], json!({ "password": PASSWORD }).to_string()).await;
+            assert_eq!(answer.status, 204);
+            let cookie = answer.headers[header::SET_COOKIE].to_str().unwrap();
+            assert!(cookie.contains("HttpOnly; SameSite=Strict"));
+            browser.cookie = cookie.split(';').next().unwrap().into();
+            browser
+        }
+
+        fn at(auth: impl Fn(&Path) -> Auth) -> Self {
             let tmp = tempfile::tempdir().unwrap();
             let root = tmp.path().join("root");
             fs::create_dir_all(root.join("docs/deep")).unwrap();
@@ -1184,19 +1273,22 @@ mod tests {
             let data = tmp.path().join("data");
             fs::create_dir(&data).unwrap();
             let activity = Activity::open(&data).unwrap();
-            let auth = Auth::open(&data, Some(PASSWORD)).unwrap().0;
+            let auth = auth(&data);
             let servers = Servers::open(&data, tokio::runtime::Handle::current()).unwrap();
             let disk = Disk::new(Storage::open(&root).unwrap(), servers, &data).unwrap();
-            let router = router(disk, Git::new(&root, &data).unwrap(), auth, activity, &data, Proxy::Any).unwrap();
+            let router = router(
+                disk,
+                Git::new(&root, &data).unwrap(),
+                auth,
+                Setup::new(&data, &root, None),
+                activity,
+                &data,
+                Proxy::Any,
+            )
+            .unwrap();
             let router =
                 router.layer(axum::extract::connect_info::MockConnectInfo(SocketAddr::from(([127, 0, 0, 1], 9))));
-            let mut browser = Self { tmp, router, cookie: String::new() };
-            let answer = browser.send("POST", "/api/login", &[], json!({ "password": PASSWORD }).to_string()).await;
-            assert_eq!(answer.status, 204);
-            let cookie = answer.headers[header::SET_COOKIE].to_str().unwrap();
-            assert!(cookie.contains("HttpOnly; SameSite=Strict"));
-            browser.cookie = cookie.split(';').next().unwrap().into();
-            browser
+            Self { tmp, router, cookie: String::new() }
         }
 
         fn path(&self, path: &str) -> std::path::PathBuf {
@@ -1221,6 +1313,60 @@ mod tests {
         async fn get(&self, uri: &str) -> Answer {
             self.send("GET", uri, &[], "").await
         }
+    }
+
+    #[tokio::test]
+    async fn the_first_start_makes_one_owner_from_this_computer_only() {
+        let mut browser = Browser::at(Auth::waiting);
+        let code = crate::setup::issue(&browser.tmp.path().join("data")).unwrap();
+        let (host, origin) = (("host", "127.0.0.1:18097"), ("origin", "http://127.0.0.1:18097"));
+        let state = async |browser: &Browser| browser.send("GET", "/api/setup", &[host], "").await.json();
+        assert_eq!(browser.get("/api/login").await.json()["setup"], true);
+        assert_eq!(state(&browser).await, json!({ "step": "code", "here": true }));
+        for closed in ["/api/list?path=", "/api/account", "/api/setup/storage"] {
+            assert!([401, 403].contains(&browser.send("GET", closed, &[host], "").await.status), "{closed}");
+        }
+
+        // Neither another name nor another page may use the code, even a right one.
+        let right = json!({ "code": code }).to_string();
+        let elsewhere = [("host", "files.example.com"), ("origin", "http://files.example.com")];
+        for from in [&elsewhere[..], &[host, ("origin", "http://evil.example")], &[host]] {
+            assert_eq!(browser.send("POST", "/api/setup/code", from, right.clone()).await.status, 403);
+        }
+        let wrong = json!({ "code": "nope" }).to_string();
+        let answer = browser.send("POST", "/api/setup/code", &[host, origin], wrong).await;
+        assert_eq!(answer.status, 400);
+        assert!(!answer.body.contains("root"));
+
+        let answer = browser.send("POST", "/api/setup/code", &[host, origin], right).await;
+        assert_eq!(answer.status, 200);
+        let cookie = answer.headers[header::SET_COOKIE].to_str().unwrap();
+        assert!(cookie.contains("Path=/api/setup; Max-Age=900; HttpOnly; SameSite=Strict"));
+        browser.cookie = cookie.split(';').next().unwrap().into();
+        assert_eq!(state(&browser).await["step"], "owner");
+        let owner = |password: &str| json!({ "name": "Sans", "password": password }).to_string();
+        assert_eq!(browser.send("POST", "/api/setup/owner", &[host, origin], owner("short")).await.status, 400);
+        assert_eq!(browser.send("POST", "/api/setup/owner", &[host, origin], owner(PASSWORD)).await.status, 204);
+        assert_eq!(state(&browser).await["owner"], "Sans");
+        let place = browser.send("GET", "/api/setup/storage", &[host], "").await.json();
+        assert!(place["writable"] == true && place["folder"].as_str().unwrap().ends_with("root"));
+
+        let finish =
+            async || browser.send("POST", "/api/setup/finish", &[host, origin], r#"{"instance":"Home"}"#).await;
+        let answer = finish().await;
+        assert_eq!(answer.status, 204);
+        let cookies: Vec<_> =
+            answer.headers.get_all(header::SET_COOKIE).iter().map(|it| it.to_str().unwrap()).collect();
+        assert!(cookies.len() == 2 && cookies[1].starts_with("silentfiles-setup=; "));
+        assert_eq!(finish().await.status, 409);
+        browser.cookie = cookies[0].split(';').next().unwrap().into();
+        let account = browser.get("/api/account").await.json();
+        assert_eq!((&account["owner"], &account["instance"]), (&json!("Sans"), &json!("Home")));
+        assert_eq!(state(&browser).await, json!({ "step": "done" }));
+        assert_eq!(browser.get("/api/login").await.json()["setup"], false);
+        let names = json!({ "owner": "Me", "instance": "" }).to_string();
+        assert_eq!(browser.send("POST", "/api/account/names", &[], names).await.status, 204);
+        assert_eq!(browser.get("/api/account").await.json()["owner"], "Me");
     }
 
     #[tokio::test]

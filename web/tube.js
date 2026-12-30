@@ -281,10 +281,11 @@ export function createTube(canvas, tooSlow = () => {}) {
       tunedAt = performance.now();
       again();
     },
-    /** full: moving signal; static: still lines; off: clean picture; standby: dark glass. */
-    setSignal(next) {
+    /** full: moving signal; static: still lines; off: clean picture; standby: dark glass. At once: without the change being seen. */
+    setSignal(next, atOnce = false) {
       const on = next === "standby" ? 0 : 1;
       if (on !== powerTo) [powerFrom, powerTo, poweredAt] = [powerTo, on, performance.now()];
+      if (atOnce) powerFrom = powerTo;
       signal = next;
       again();
     },

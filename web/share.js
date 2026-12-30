@@ -1,6 +1,6 @@
 // The page behind a share link. People see it without an account, so it knows nothing of the file manager.
 import { amount, face, h, icon } from "./dom.js";
-import { fileIcon, kindOf } from "./files.js";
+import { fileIcon, isDeveloped, kindOf } from "./files.js";
 
 const app = document.getElementById("app");
 const [, , id, ...rest] = location.pathname.split("/");
@@ -23,7 +23,7 @@ const sheet = (...children) =>
   );
 
 function look(kind, name) {
-  if (kind === "image") return h("img", { src: file(path), alt: name });
+  if (kind === "image") return h("img", { src: `${file(path)}${isDeveloped(path) ? "&side=3840" : ""}`, alt: name });
   if (kind === "video") return h("video", { src: file(path), controls: true, playsinline: true, preload: "metadata" });
   if (kind === "audio") return h("audio", { src: file(path), controls: true, preload: "metadata" });
 }

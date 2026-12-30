@@ -142,7 +142,14 @@ pub trait Link: Send {
 
     fn stat(&mut self, path: &str) -> io::Result<Entry> {
         if path.is_empty() {
-            return Ok(Entry { name: String::new(), dir: true, size: 0, modified: 0, link: false });
+            return Ok(Entry {
+                name: String::new(),
+                dir: true,
+                size: 0,
+                modified: 0,
+                link: false,
+                version: String::new(),
+            });
         }
         let found = self.list(parent_of(path))?.into_iter().find(|entry| entry.name == name_of(path));
         found.ok_or_else(|| ErrorKind::NotFound.into())
@@ -480,7 +487,7 @@ fn from_sftp(e: russh_sftp::client::error::Error) -> io::Error {
 
 fn from_metadata(name: String, meta: &russh_sftp::client::fs::Metadata) -> Entry {
     let modified = meta.mtime.map_or(0, |seconds| u64::from(seconds) * 1000);
-    Entry { name, dir: meta.is_dir(), size: meta.size.unwrap_or(0), modified, link: false }
+    Entry { name, dir: meta.is_dir(), size: meta.size.unwrap_or(0), modified, link: false, version: String::new() }
 }
 
 impl Link for Sftp {
@@ -846,6 +853,7 @@ impl Link for Ftp {
                 size: if file.is_directory() { 0 } else { file.size() as u64 },
                 modified: millis(file.modified()),
                 link: file.is_symlink(),
+                version: String::new(),
             })
             .collect())
     }

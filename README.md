@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml"><img src="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/Silent-Protocol-Inc/SilentFiles/stargazers"><img src="https://img.shields.io/github/stars/Silent-Protocol-Inc/SilentFiles?style=flat" alt="GitHub stars"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.0.1-d7ff3e?labelColor=101114" alt="Version 1.0.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.1.0-d7ff3e?labelColor=101114" alt="Version 1.1.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-86c5d8?labelColor=101114" alt="License: Apache 2.0"></a>
   <a href="rust-toolchain.toml"><img src="https://img.shields.io/badge/Rust-1.100-f5743d?labelColor=101114" alt="Rust 1.100"></a>
   <a href="docs/install.md"><img src="https://img.shields.io/badge/runs_on-Linux_|_macOS_|_Windows_|_Termux_|_Docker-f5f2e9?labelColor=101114" alt="Runs on Linux, macOS, Windows, Termux and Docker"></a>
@@ -42,7 +42,8 @@ docker logs silentfiles
 silentfiles ~/Documents
 ```
 
-It prints an address and, the first time, a password. Open <http://127.0.0.1:8097> and sign in. To reach your files from
+The first time, it prints an address and a setup code. Open the address, type the code, and the page takes you through the rest:
+your password, the folder and, if you want, a passkey or an authenticator app. After that, open <http://127.0.0.1:8097> and sign in. To reach your files from
 another device, put it [behind a reverse proxy with HTTPS](docs/install.md#open-it-from-other-devices).
 
 ## What it does
@@ -51,12 +52,13 @@ another device, put it [behind a reverse proxy with HTTPS](docs/install.md#open-
 |---|---|
 | **Files** | Upload files and whole folders, which goes on after a broken connection. Download, copy, move, rename, duplicate, and a trash that puts things back where they were. List, compact and two icon views with photo previews, folder sizes, sorting, grouping and filters. Tabs, colors, flags and tags. |
 | **Search** | All files or one folder: names, and the text inside files. Filters for type, size and time. A result opens at its line. |
-| **Links for others** | A file or folder for someone without an account, or a folder that they can put files into. Each link has an end date and, if you want one, a password. |
+| **Links for others** | A file or folder for someone without an account, or a folder that they can put files into. Each link has an end date, a QR code and, if you want one, a password. |
+| **As a drive** | Open your files in Finder, Windows Explorer, phone apps or rclone over WebDAV. Programs and scripts use a key that you can end. |
 | **Archives** | Makes ZIP, 7Z, RAR and TAR (GZ, BZ2, XZ, ZST, LZ4) and opens them. Folders download as any of ten kinds. |
 | **Code** | A computing terminal with an editor in ten themes, for code, writing, Markdown, settings files, tables and logs. Several files stay open. Unsaved text survives a crash, and earlier versions can be brought back. HTML files open with a live preview and a console beside them. |
 | **Git** | Changes, differences, commits, branches, pull, push and clone, with a GitHub account if you connect one. |
 | **Split screen** | Up to four panes that you drag, resize and drop files between. |
-| **Pictures, PDF, music, video** | A slide viewer, a microfiche reader for PDF files, a cassette player that goes on while you browse, and a video player with subtitles. |
+| **Pictures, documents, music, video** | A slide viewer that also shows iPhone and camera photos, a microfiche reader for PDF files, a printer for Word, Excel and PowerPoint files, a cassette player that goes on while you browse, and a video player with subtitles. |
 | **On your phone** | Goes on the home screen and opens like an app. |
 | **Permissions** | For files, folders with everything in them, and archives. One key looks for wrong permissions and owners, and repairs what it can. |
 | **Other servers** | SFTP, FTP and FTPS servers appear as folders. Copy between them and here. |

@@ -34,14 +34,17 @@ function connection(now) {
   }
 }
 
+let soon;
 /** Asks for a page that needs no session, so that looking does not keep anybody signed in. */
 async function look() {
+  clearTimeout(soon);
   if (document.hidden) return;
   try {
     const { status, headers } = await fetch("/shortcuts", { method: "HEAD", cache: "no-store" });
     connection(!isStopped(headers.get("cf-mitigated")) && status < 500);
   } catch {
     connection(false);
+    if (navigator.onLine) soon = setTimeout(look, 3000); // The first request after a break often fails too.
   }
 }
 

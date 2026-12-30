@@ -2,7 +2,7 @@
 // pushed in from the right, takes the slide through the slot on its front, and the eye moves up to it.
 import { cue, h } from "./dom.js";
 import { zoom } from "./cinema.js";
-import { fileUrl } from "./server.js";
+import { pictureUrl } from "./server.js";
 import { play } from "./sound.js";
 
 export const TILT = 56; // Degrees. How far the slide lies back when it goes into the slot
@@ -13,7 +13,7 @@ const ARRIVE = 110, ALIGN = 390, INSERT = 690, SEATED = 900, NEARER = 1010, NEAR
 
 /** A mounted slide. The picture itself is the film in it. */
 export function createSlide({ path, label }) {
-  const film = h("img", { src: fileUrl(path), alt: "", draggable: "false" });
+  const film = h("img", { src: pictureUrl(path), alt: "", draggable: "false" });
   const slide = h("div", { class: "slide", "aria-hidden": "true" }, h("div", { class: "film" }, film), h("span", {}, label));
   const shape = () => film.naturalWidth && slide.style.setProperty("--shape", Math.min(1.5, Math.max(0.67, film.naturalWidth / film.naturalHeight)));
   film.addEventListener("load", shape);

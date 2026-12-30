@@ -122,6 +122,12 @@ export const GROUPS = {
     ficheBack: [undefined, "The film leaves the tray", "The pane lets go, and the sheet goes back into its sleeve."],
     readerOut: [undefined, "The reader leaves", "Its weight goes down again."],
   },
+  "Printer": {
+    printerIn: [undefined, "The printer comes up", "Plastic and paper, down onto four feet."],
+    printRun: [undefined, "A document is printed", "Nine lines: needles through a ribbon, and the paper goes on by one tooth after each."],
+    paperTear: [undefined, "The paper is torn off", "One rip from side to side."],
+    printerOut: [undefined, "The printer leaves", "Its weight goes down again."],
+  },
   "Slide viewer": {
     slideOut: [undefined, "A picture becomes a slide", "Dry plastic comes loose, then card and film."],
     viewerIn: [undefined, "The viewer is pushed in", "Rubber feet that brake, and the weight of the housing."],

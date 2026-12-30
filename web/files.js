@@ -152,6 +152,8 @@ ics|ICS|#ff9d8f|calendar
 vcf|VCF|#a8d8c9|person`;
 
 const IMAGE = `
+heic heif hif|HEI|#e0b8d8|picture
+cr2 cr3 nef nrw arw sr2 dng raf orf rw2 pef srw|RAW|#c9b8a0|eye
 png|PNG|#87dde9|picture
 jpg jpeg|JPG|#9fd0ff|picture
 gif|GIF|#c7a5ff|picture
@@ -162,8 +164,7 @@ const DRAWING = `
 svg|SVG|#ffc15c|nodes
 ico icns|ICO|#b6cbe8|star
 bmp tif tiff|BMP|#b7c6cf|picture
-heic heif|HEI|#e0b8d8|picture
-raw cr2 cr3 nef arw dng|RAW|#c9b8a0|eye
+raw|RAW|#c9b8a0|eye
 psd psb|PSD|#6fb7ff|layers
 ai eps|AI|#ffab4d|mouse
 fig sketch xd|UI|#f59ad8|mouse
@@ -184,6 +185,10 @@ wav|WAV|#a0d8ef|wave
 flac|FLC|#d7a8f0|wave`;
 
 const PDF = "pdf|PDF|#ff7a70|page";
+const OFFICE = `
+docx docm|DOC|#7fb0ff|page
+xlsx xlsm|XLS|#79d08f|grid
+pptx pptm ppsx|PPT|#ff9a66|bars`;
 
 const ARCHIVE = `
 zip|ZIP|#e5c07b|zip
@@ -200,9 +205,9 @@ aac wma aiff mid midi|AUD|#cf95b0|wave
 exe com app|EXE|#a5b8e8|play
 dll so dylib o a lib|LIB|#b3b3c6|gear
 bin dat|BIN|#acb1b8|chip
-doc docx odt rtf pages|DOC|#7fb0ff|page
-xls xlsx ods numbers|XLS|#79d08f|grid
-ppt pptx odp key|PPT|#ff9a66|bars
+doc odt rtf pages|DOC|#7fb0ff|page
+xls ods numbers|XLS|#79d08f|grid
+ppt odp key|PPT|#ff9a66|bars
 epub mobi azw3|EPB|#a7dba0|book
 db sqlite sqlite3 mdb|DB|#c6a7e8|drum
 parquet avro arrow feather|DAT|#87c5d6|drum
@@ -251,12 +256,13 @@ fill(types, "file", "Images", DRAWING);
 fill(types, "video", "Videos", VIDEO);
 fill(types, "audio", "Audio", AUDIO);
 fill(types, "pdf", "Documents", PDF);
+fill(types, "office", "Documents", OFFICE);
 fill(types, "archive", "Archives", ARCHIVE);
 fill(types, "file", "Other files", FILE);
 fill(names, "code", "Code", NAMES);
 for (const name of ["mkv", "avi", "wmv", "flv", "mpg", "mpeg"]) types.get(name).group = "Videos";
 for (const name of ["aac", "wma", "aiff", "mid", "midi"]) types.get(name).group = "Audio";
-for (const name of "doc docx odt rtf pages xls xlsx ods numbers ppt pptx odp epub mobi azw3".split(" ")) types.get(name).group = "Documents";
+for (const name of "doc odt rtf pages xls ods numbers ppt odp epub mobi azw3".split(" ")) types.get(name).group = "Documents";
 
 const UNKNOWN = { kind: "file", group: "Other files", label: "", color: "#acb1b8", symbol: "page" };
 const FOLDER = { kind: "folder", group: "Folders", label: "", color: "#e0a83f", symbol: "" };
@@ -279,6 +285,10 @@ export function endingsOf(group) {
   const list = (test) => known.filter(([, type]) => test(type.group)).map(([key]) => key).join(",");
   return group === UNKNOWN.group ? `!${list((other) => other !== group)}` : list((other) => other === group);
 }
+
+/** Photos that only some browsers show, or none. The server makes a picture of them that all can. */
+const DEVELOPED = /\.(heic|heif|hif|cr2|cr3|nef|nrw|arw|sr2|dng|raf|orf|rw2|pef|srw)$/i;
+export const isDeveloped = (path) => DEVELOPED.test(path);
 
 export const kindOf = (name) => typeOf(name).kind;
 

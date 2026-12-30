@@ -15,3 +15,7 @@ Why SilentFiles is built the way it is. A decision that changes gets a new recor
 | [ADR-009](ADR-009-share-links.md) | Share links |
 | [ADR-010](ADR-010-videos-play-on-the-television.md) | Videos play on the television |
 | [ADR-011](ADR-011-pdf-in-a-microfiche-reader.md) | PDF files open in a microfiche reader, drawn by PDF.js |
+| [ADR-012](ADR-012-first-setup.md) | The first setup is a page that needs a code from the terminal |
+| [ADR-013](ADR-013-the-drive-and-its-keys.md) | The drive speaks WebDAV, and programs have keys of their own |
+| [ADR-014](ADR-014-photos-become-pictures-on-the-server.md) | HEIC and RAW photos become pictures on the server |
+| [ADR-015](ADR-015-office-files-are-printed.md) | Office files are read in the browser and printed |

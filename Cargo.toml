@@ -1,6 +1,6 @@
 [package]
 name = "silentfiles"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.100"
 description = "A self-hosted file manager in one binary"
@@ -11,11 +11,13 @@ publish = false
 [dependencies]
 argon2 = "0.6.0"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+base64 = "0.23.1"
 bzip2 = "0.6.1"
 cap-std = "4.0.3"
 flate2 = "1.1.11"
 fs4 = "1.1.1"
 getrandom = "0.4.4"
+heifer = { version = "1.12.1", default-features = false, features = ["heic"] }
 http-body-util = "0.1.5"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 lz4_flex = { version = "0.14.2", default-features = false, features = ["frame", "safe-decode", "std"] }
@@ -28,12 +30,13 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 russh = { version = "0.67.1", default-features = false, features = ["cipher-aes-ctr", "cipher-aes-gcm", "flate2", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-encryption", "key-rsa", "ring"] }
 russh-sftp = "4.0.0"
+roxmltree = "0.21.3"
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 sevenz-rust2 = { version = "0.30.0", default-features = false, features = ["aes256", "brotli", "bzip2", "compress", "deflate", "lz4", "ppmd"] }
 subtle = "2.6.1"
 suppaftp = { version = "13.1.0", default-features = false, features = ["secure", "deprecated"] }
 tar = { version = "0.4.47", default-features = false }
-time = "0.3"
+time = { version = "0.3", features = ["formatting", "parsing"] }
 tokio = { version = "1.55.0", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { version = "0.7.20", features = ["io"] }
 tower-http = { version = "0.7.1", features = ["compression-gzip", "set-header"] }

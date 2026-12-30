@@ -2,6 +2,7 @@
 import { face, h, icon, key, plain } from "./dom.js";
 import { Problem, call, postJson } from "./server.js";
 import { createSlot } from "./vcr.js";
+import { qr } from "./qr.js";
 import { ask, toast } from "./ui.js";
 
 const times = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -12,7 +13,7 @@ const json = async (response) => (await response).json();
 
 // Passkeys: the server speaks JSON, the browser turns it into keys and back.
 
-const canPasskey = () => Boolean(window.PublicKeyCredential?.parseCreationOptionsFromJSON);
+export const canPasskey = () => Boolean(window.PublicKeyCredential?.parseCreationOptionsFromJSON);
 
 async function withPasskey(how, options) {
   try {
@@ -176,7 +177,23 @@ function accountPart(now, draw, signOut) {
       },
     });
   };
+  const changeNames = () => {
+    const owner = h("input", { value: now.owner, maxlength: 40, autocomplete: "off" });
+    const instance = h("input", { value: now.instance, maxlength: 40, autocomplete: "off", placeholder: "SilentFiles" });
+    return ask({
+      title: "Change names",
+      text: "They are only labels. Signing in stays the same.",
+      content: [h("label", {}, "Your name", owner), h("label", {}, "Name of this SilentFiles, shown in the browser tab", instance)],
+      action: "Save",
+      async run() {
+        await postJson("/api/account/names", { owner: owner.value, instance: instance.value });
+        dispatchEvent(new CustomEvent("named", { detail: instance.value.trim() }));
+        draw();
+      },
+    });
+  };
   return [
+    setting("Names", [now.owner, now.instance].filter(Boolean).join(", ") || "Not set.", key("Change names", changeNames)),
     setting("Email", now.email || "Not set. Signing in asks only for the password.", key(now.email ? "Change email" : "Add email", changeEmail)),
     setting("Password", "Forgot it? Run silentfiles --reset-sign-in on the server.", key("Change password", changePassword)),
     setting("This device", "End your session in this browser.", key("Sign out", signOut)),
@@ -262,22 +279,9 @@ function securityPart(now, draw) {
   ].filter(Boolean);
 }
 
-function qr(rows) {
-  const path = rows.map((row, y) => [...row].map((dark, x) => (dark === "1" ? `M${x + 4} ${y + 4}h1v1h-1z` : "")).join("")).join("");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", `0 0 ${rows.length + 8} ${rows.length + 8}`);
-  svg.setAttribute("class", "qr");
-  svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "QR code for your authenticator app");
-  const dots = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  dots.setAttribute("d", path);
-  svg.append(dots);
-  return svg;
-}
-
-async function setUpTwoStep(draw) {
+async function setUpTwoStep(draw, known) {
   let setup;
-  const unlocked = await locked("Set up two-step sign-in", "You need an authenticator app on your phone. Any of them works.", "Continue", async (password) => {
+  const unlocked = known ? (setup = await json(postJson("/api/account/two-step", { password: known }))) : await locked("Set up two-step sign-in", "You need an authenticator app on your phone. Any of them works.", "Continue", async (password) => {
     setup = await json(postJson("/api/account/two-step", { password }));
   });
   if (!unlocked) return;
@@ -285,7 +289,7 @@ async function setUpTwoStep(draw) {
   const confirmed = await ask({
     title: "Scan this with your app",
     before: [
-      qr(setup.rows),
+      qr(setup.rows, "QR code for your authenticator app"),
       h("details", {}, h("summary", {}, "Can't scan it?"), h("p", {}, "Type this key into the app: ", h("code", {}, setup.secret.match(/.{1,4}/g).join(" "))), h("p", {}, h("a", { href: setup.link }, "Open it in an app on this device"))),
     ],
     field: { label: "Then type the 6 digits it shows", mode: "numeric", autocomplete: "one-time-code" },
@@ -316,11 +320,12 @@ async function setUpTwoStep(draw) {
   });
 }
 
-async function addPasskey(draw) {
+async function addPasskey(draw, known) {
   let setup;
-  const unlocked = await locked("Add a passkey", "Your browser then asks where to keep it.", "Continue", async (password) => {
-    setup = await json(postJson("/api/account/passkey", { password }));
-  });
+  const open = async (password) => (setup = await json(postJson("/api/account/passkey", { password })));
+  const text = "Your browser then asks where to keep it.";
+  // A press has to come first: some browsers make no passkey without one.
+  const unlocked = known ? await ask({ title: "Add your passkey", text, action: "Continue", run: () => open(known) }) : await locked("Add a passkey", text, "Continue", open);
   if (!unlocked) return;
   try {
     const credential = await withPasskey("create", setup.options);
@@ -333,6 +338,10 @@ async function addPasskey(draw) {
   }
   draw();
 }
+
+/** What the owner chose during the setup, with the password they typed a moment ago */
+export const protect = ({ first, password: known }) =>
+  (first === "passkey" ? addPasskey : setUpTwoStep)(() => {}, known).catch((problem) => toast(problem.message, undefined, "error"));
 
 // The access log
 

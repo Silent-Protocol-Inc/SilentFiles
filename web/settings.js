@@ -1,5 +1,6 @@
 // The owner's choices, kept in this browser, and the page to change them.
 import { accountSections } from "./account.js";
+import { keysSection } from "./keys.js";
 import { canTransition, face, h, isCalm, isPhone, transition } from "./dom.js";
 import { checkUp } from "./details.js";
 import { githubSection } from "./git.js";
@@ -8,7 +9,7 @@ import { sizeChoices } from "./set.js";
 import { toast } from "./ui.js";
 
 const KEY = "silentfiles";
-const SECTIONS = ["Appearance", "Files", "Code editor", "Account", "Security", "GitHub", "Server"];
+const SECTIONS = ["Appearance", "Files", "Code editor", "Account", "Security", "Drives", "GitHub", "Server"];
 
 /** The keys above the settings. They stay in view, bring their section up, and the one whose section is read is pressed in. */
 function chapters() {
@@ -105,6 +106,7 @@ const OBJECTS = [
   ["rack", "Cassettes and rack"],
   ["slides", "Slide viewer"],
   ["fiche", "Microfiche reader"],
+  ["printer", "Printer"],
   ["pc", "Computing terminal"],
   ["search", "File search"],
   ["work", "Copying, moving and other work"],
@@ -401,6 +403,7 @@ export function settingsSheet({ version, signOut }) {
       preview,
     ),
     accountSections({ signOut }),
+    keysSection(),
     githubSection(),
     h(
       "section",

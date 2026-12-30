@@ -1,6 +1,7 @@
 // Share links, for the owner: making one for a file or folder, and the page that lists and ends them.
 import { amount, face, h, iconKey, key } from "./dom.js";
 import { call, nameOf, placeOf, postJson, urlOf } from "./server.js";
+import { pictureOf, qr, rowsOf } from "./qr.js";
 import { picker } from "./settings.js";
 import { ask, toast } from "./ui.js";
 
@@ -27,6 +28,20 @@ const field = (share) => {
   return h("div", { class: "address" }, input, iconKey("copy", "Copy link", () => copy(share)));
 };
 
+/** The link as a printed label, for a phone nearby or a sheet of paper. The code is made on this server. */
+const label = (share, rows) =>
+  h(
+    "figure",
+    { class: "qr-label" },
+    qr(rows, `QR code of the link to ${nameOf(share.path)}`),
+    h("figcaption", {}, h("strong", {}, nameOf(share.path)), h("span", {}, `Until ${when(share.until)}`), h("a", { class: "link", href: pictureOf(rows), download: `QR code ${nameOf(share.path)}.png` }, "Save as a picture")),
+  );
+
+async function showCode(share) {
+  const rows = await rowsOf(addressOf(share));
+  await ask({ title: "Scan to open the link", text: share.locked ? "It asks for the password after that." : undefined, content: label(share, rows), action: "Done", only: true });
+}
+
 /** Asks how long, then shows the link. */
 export const share = (item) => makeLink(item, false);
 /** A link through which others put files into a folder, without seeing what is in it. */
@@ -52,10 +67,12 @@ async function makeLink(item, takes) {
     run: async () => (made = await (await postJson("/api/shares", { path: item.path, hours: Number(hours), password: password.value, inbox: takes ? [Number(files), Number(bytes)] : undefined })).json()),
   });
   if (!done) return;
+  // The link is made. Without its code it still works.
+  const rows = local ? undefined : await rowsOf(addressOf(made)).catch(() => undefined);
   await ask({
     title: "The link is ready",
     text: `It works until ${when(made.until)}${made.locked ? " and asks for the password you chose. The password isn't shown again" : ""}. You can end it earlier under Shared links.`,
-    content: h("div", {}, field(made), local && h("p", { class: "hint" }, "You opened SilentFiles on this computer itself, so this link works only here. Open SilentFiles under its address in your network to make links for others.")),
+    content: h("div", { class: "made-link" }, field(made), rows && label(made, rows), local && h("p", { class: "hint" }, "You opened SilentFiles on this computer itself, so this link works only here. Open SilentFiles under its address in your network to make links for others.")),
     action: "Done",
     only: true,
   });
@@ -83,7 +100,7 @@ export async function sharesSheet({ refresh }) {
         share.inbox && h("p", { class: "hint" }, `Takes files. ${share.inbox.files.toLocaleString()} of ${share.inbox.most_files.toLocaleString()} arrived, ${amount(share.inbox.bytes)} of ${amount(share.inbox.most_bytes)}.`),
         h("p", { class: "hint" }, share.opened ? `Opened ${share.opened === 1 ? "once" : `${share.opened.toLocaleString()} times`}, last on ${when(share.last)}.` : "Not opened yet."),
       ),
-      h("div", { class: "actions" }, h("a", { class: "key", href: addressOf(share), target: "_blank", rel: "noopener" }, face("Look")), key("Copy link", () => copy(share)), key("End link", () => end(share), { class: "danger" })),
+      h("div", { class: "actions" }, h("a", { class: "key", href: addressOf(share), target: "_blank", rel: "noopener" }, face("Look")), key("Copy link", () => copy(share)), !local && key("QR code", () => showCode(share).catch((problem) => toast(problem.message, undefined, "error"))), key("End link", () => end(share), { class: "danger" })),
     );
   return [
     h("header", {}, h("h1", { tabindex: "-1" }, "Shared links")),

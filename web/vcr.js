@@ -1,5 +1,5 @@
 // The slot of a video recorder, on the sign-in page and on the television, and the tapes that go in and out of it.
-import { cue, h } from "./dom.js";
+import { cue, h, isCalm } from "./dom.js";
 import { play } from "./sound.js";
 
 const EASE = "cubic-bezier(.16, 1, .3, 1)";
@@ -97,4 +97,40 @@ export async function exchange(slot, tape) {
   );
   await wait(flap, 780);
   old?.remove();
+}
+
+// The open bay of the first start. The tape waits in it, and is taken in only once the server has saved the owner.
+
+const CAUGHT = { transform: "scale(.955)", opacity: 0.86 };
+
+/** Lays the tape into the opening, where it can still be read. */
+export function hold(bay, tape) {
+  tape.getAnimations().forEach((old) => old.cancel());
+  bay.replaceChildren(tape);
+}
+
+/** A push as far as the first catch. It stays there until the answer comes. */
+export function catchTape(bay) {
+  const tape = bay.querySelector(".video");
+  if (isCalm()) return;
+  tape.animate([{ transform: "none", opacity: 1 }, CAUGHT], { duration: 80, easing: EASE, fill: "forwards" });
+}
+
+/** Back out to where it can be read. */
+export function letGo(bay) {
+  const tape = bay.querySelector(".video");
+  play("vhsEject");
+  if (isCalm()) return;
+  tape.getAnimations().forEach((old) => old.cancel());
+  tape.animate([CAUGHT, { offset: 0.7, transform: "scale(1.012)", opacity: 1 }, { transform: "none", opacity: 1 }], { duration: 260, easing: EASE });
+}
+
+/** The machine takes the tape in. */
+export async function takeIn(bay) {
+  const tape = bay.querySelector(".video");
+  play("vhsIn");
+  if (isCalm()) return void Object.assign(tape.style, DEEP);
+  tape.animate([CAUGHT, { offset: 0.55, transform: "scale(.955)", opacity: 0.86, easing: "cubic-bezier(.4, 0, .6, 1)" }, DEEP], { duration: 620, fill: "forwards" });
+  await wait(tape, 620);
+  play("thread");
 }

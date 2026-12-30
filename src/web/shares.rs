@@ -18,7 +18,7 @@ use axum::{
 use ring::hmac;
 use serde::{Deserialize, Serialize};
 
-use super::{App, Error, SHARE_PAGE, account, blocking, forget_old_packs, send, uploads, viewable};
+use super::{App, Error, SHARE_PAGE, account, blocking, forget_old_packs, send, show_still, uploads, viewable};
 use crate::{
     activity::Progress,
     archive::Format,
@@ -102,6 +102,8 @@ pub struct At {
     path: String,
     #[serde(default)]
     download: bool,
+    /// A picture of the file that every browser can show, this many pixels long at most.
+    side: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -343,12 +345,16 @@ pub async fn read(
         Ok(share) => share,
         Err(answer) => return Ok(answer),
     };
+    let shelf = app.clone();
     let (path, open) = blocking(move || {
-        let path = app.storage.for_guest(&share.path, &at.path)?;
-        let open = app.storage.read(&path)?;
+        let path = shelf.storage.for_guest(&share.path, &at.path)?;
+        let open = shelf.storage.read(&path)?;
         Ok((path, open))
     })
     .await?;
+    if let Some(side) = at.side.filter(|_| !at.download) {
+        return Ok(show_still(app, path, side, &headers).await?);
+    }
     let kind = viewable(&path).filter(|_| !at.download);
     let name = path.rsplit('/').next().unwrap_or_default();
     Ok(send(open.file, open.size, open.version, kind, name, &headers).await?)

@@ -2,11 +2,14 @@
 // Arguments pick sizes and parts, such as "phone account"; without any, everything runs.
 import assert from "node:assert/strict";
 import { mkdir, open, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { execFile } from "node:child_process";
+import { networkInterfaces } from "node:os";
 import { promisify } from "node:util";
-import { crc32, deflateSync } from "node:zlib";
+import { crc32, deflateRawSync, deflateSync } from "node:zlib";
+import jsQR from "jsqr";
 import * as engines from "playwright";
-import { startServer } from "./server.mjs";
+import { built, startServer } from "./server.mjs";
 import { codeNow } from "./codes.mjs";
 
 const engine = process.env.ENGINE ?? "chromium";
@@ -15,7 +18,9 @@ const browser = await engines[engine].launch({ executablePath: process.env.CHROM
 async function walk(name, part) {
   const started = performance.now();
   const options = sizes[name];
-  const server = await startServer();
+  // Links are looked at from another computer, as far as the program can tell.
+  const outside = part === "keys" && Object.values(networkInterfaces()).flat().find((one) => one.family === "IPv4" && !one.internal)?.address;
+  const server = await startServer(outside ? { env: { SILENTFILES_ADDR: `${outside}:0` } } : {});
   const { password } = server;
   const url = server.url.replace("127.0.0.1", "localhost"); // Passkeys need a name.
   const context = await browser.newContext({ ...options, baseURL: url });
@@ -119,6 +124,122 @@ async function walk(name, part) {
   });
   const sounds = () => page.evaluate(() => window.sounds);
   const parts = {
+    /** The first start, on a program of its own that knows no password yet */
+    async setup() {
+      const fresh = await startServer({ env: { SILENTFILES_PASSWORD: undefined, SILENTFILES_SETUP: "yes" } });
+      try {
+        const code = async () => {
+          const env = { ...process.env, SILENTFILES_DATA: join(fresh.outside, "data") };
+          return /code: (\S+)/.exec((await promisify(execFile)(built, ["--setup-code", fresh.folder], { env })).stdout)[1];
+        };
+        const old = await code();
+        await page.goto(fresh.url.replace("127.0.0.1", "localhost") + "/");
+        await press("Begin setup");
+        assert.equal(new URL(page.url()).pathname, "/setup");
+        const field = page.getByLabel("Setup code");
+        await field.fill(old.replace(/.$/, (last) => (last === "A" ? "B" : "A")));
+        await press("Verify code");
+        await page.getByText("That code is invalid or has expired.").waitFor();
+        // A newer code ends the one before it.
+        const now = await code();
+        await field.fill(old);
+        await press("Verify code");
+        await page.locator(".error").filter({ hasText: "invalid" }).waitFor();
+        await fits("setup-code");
+        await field.fill(now.toLowerCase());
+        await press("Verify code");
+        await page.getByRole("heading", { name: "Create your owner" }).waitFor();
+        await press("Continue");
+        await page.getByText("Enter a username.").waitFor();
+        await page.getByLabel("Username").fill("Sans");
+        await page.getByLabel("Password", { exact: true }).fill("short");
+        await page.getByText("7 more characters").waitFor();
+        await page.getByLabel("Password", { exact: true }).fill(password);
+        await page.getByLabel("Confirm password").fill(`${password}!`);
+        await press("Continue");
+        await page.getByText("The two passwords are not the same.").waitFor();
+        assert.equal(await page.evaluate(() => document.activeElement.name), "confirm");
+        await fits("setup-owner");
+        await page.getByLabel("Confirm password").fill(password);
+        await press("Continue");
+        // The page can be left and opened again. The code is not asked for twice, but the password is.
+        await page.getByRole("heading", { name: "Check your storage" }).waitFor();
+        await page.reload();
+        await press("Begin setup");
+        await page.getByRole("heading", { name: "Create your owner" }).waitFor();
+        assert.equal(await page.getByLabel("Username").inputValue(), "Sans");
+        await page.getByLabel("Password", { exact: true }).fill(password);
+        await page.getByLabel("Confirm password").fill(password);
+        await press("Continue");
+        await page.getByText("Read and write").waitFor();
+        await page.getByText(fresh.folder).waitFor();
+        await page.getByLabel("Name of this SilentFiles").fill("Attic");
+        await fits("setup-storage");
+        await press("Continue");
+        await page.getByText("Authenticator app").click();
+        await fits("setup-protect");
+        await press("Review");
+        await page.getByText("Password, then an app").waitFor();
+        await fits("setup-review");
+        // The answer gets lost after the server has saved the owner. Nothing may be made twice.
+        await page.route("**/api/setup/finish", async (route) => (await route.fetch(), await context.clearCookies(), route.abort()));
+        const kept = context.waitForEvent("requestfailed", { predicate: (request) => request.url().endsWith("/finish") });
+        await press("Finish setup");
+        await kept;
+        await page.unroute("**/api/setup/finish");
+        // The lost answer held the session, so this browser signs in.
+        await page.locator("input[type=password]").waitFor();
+        await page.locator("input[type=password]").fill(password);
+        await press("Sign in");
+        await page.locator(".desk").waitFor();
+        await page.waitForFunction(() => document.title.endsWith("· Attic"));
+        // The setup is closed for good, also after the sign-in was reset.
+        const answer = (path, body) => page.evaluate(async ([path, body]) => {
+          const response = await fetch(path, { method: "POST", headers: { "X-SilentFiles": "1", "Content-Type": "application/json" }, body });
+          return response.status;
+        }, [path, body]);
+        assert.equal(await answer("/api/setup/code", JSON.stringify({ code: now })), 409);
+        assert.equal(await answer("/api/setup/owner", JSON.stringify({ name: "Eve", password: "another long one" })), 403);
+        await page.goto(`${new URL(page.url()).origin}/setup`);
+        await page.locator(".desk").waitFor();
+      } finally {
+        await page.goto("about:blank"); // It may still be fetching a sound.
+        await fresh.stop();
+      }
+    },
+
+    /** The first start without a hitch, up to the second way to sign in that was chosen */
+    async finish() {
+      const fresh = await startServer({ env: { SILENTFILES_PASSWORD: undefined, SILENTFILES_SETUP: "yes" } });
+      try {
+        const env = { ...process.env, SILENTFILES_DATA: join(fresh.outside, "data") };
+        const code = /code: (\S+)/.exec((await promisify(execFile)(built, ["--setup-code", fresh.folder], { env })).stdout)[1];
+        await page.goto(fresh.url.replace("127.0.0.1", "localhost") + "/setup");
+        await press("Begin setup");
+        await page.getByLabel("Setup code").fill(code);
+        await press("Verify code");
+        await page.getByLabel("Username").fill("Sans");
+        await page.getByLabel("Password", { exact: true }).fill(password);
+        await page.getByLabel("Confirm password").fill(password);
+        await press("Continue");
+        await page.getByText("Read and write").waitFor();
+        await press("Continue");
+        await page.getByText("Authenticator app").click();
+        await press("Review");
+        await press("Finish setup");
+        await page.locator(".desk").waitFor();
+        await dialog.getByText("Scan this with your app").waitFor();
+        const secret = (await dialog.locator("details code").textContent()).replace(/\s/g, "");
+        await dialog.getByRole("textbox").fill(await codeNow(secret));
+        await control("Turn on");
+        await dialog.getByText("Save your recovery codes").waitFor();
+        await control("I saved them");
+        await dialog.waitFor({ state: "detached" });
+      } finally {
+        await fresh.stop();
+      }
+    },
+
     async write() {
       if (options.viewport.width < 720) await page.goto("/settings");
       await page.getByRole("button", { name: "Sign out", exact: true }).first().click();
@@ -1272,8 +1393,15 @@ async function walk(name, part) {
       await drag("dragEnter", trash, one);
       await drag("dragOver", trash, one);
       await sign.getByText("The trash takes no new files").waitFor();
-      for (let i = 0; i < 6; i++) await drag("dragOver", trash, one), await page.waitForTimeout(80); // A hand that rests
-      assert.equal(await sign.evaluate((node) => getComputedStyle(node).opacity), "1");
+      // A hand that rests, until the sign has come up
+      await assert.doesNotReject(async () => {
+        for (let i = 0; i < 20; i++) {
+          await drag("dragOver", trash, one);
+          if ((await sign.evaluate((node) => getComputedStyle(node).opacity)) === "1") return;
+          await page.waitForTimeout(80);
+        }
+        throw new Error("the sign stays pale");
+      });
       await shot("drop-refused");
       if (real) await cdp.detach();
       await page.locator(".above").getByRole("link", { name: "Files" }).click();
@@ -2308,6 +2436,8 @@ async function walk(name, part) {
       assert.equal(await lamp.textContent(), "Connected");
       await page.context().setOffline(true);
       await page.locator('.desk .contact[data-state="off"]').waitFor({ state: "attached" });
+      // Also when the first request after the break fails.
+      await page.route("**/shortcuts", (route) => route.abort(), { times: 1 });
       await page.context().setOffline(false);
       await page.locator('.desk .contact[data-state="on"]').waitFor({ state: "attached" });
       // Cloudflare wants to check the visitor again. A page that is only looked at loads anew, one that plays or writes does not.
@@ -2500,6 +2630,152 @@ async function walk(name, part) {
       assert.equal(await page.evaluate(() => localStorage.getItem("silentfiles-set")), null, "the screen decides again");
       await page.goto("/");
     },
+    async keys() {
+      /** What a camera reads from the picture that can be saved */
+      const read = async () => {
+        const { data, width, height } = await dialog.getByRole("link", { name: "Save as a picture" }).evaluate(async (link) => {
+          const image = Object.assign(new Image(), { src: link.href });
+          await image.decode();
+          const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+          const pen = canvas.getContext("2d");
+          pen.drawImage(image, 0, 0);
+          const { data, width, height } = pen.getImageData(0, 0, image.width, image.height);
+          return { data: [...data].filter((_, i) => i % 4 === 0), width, height };
+        });
+        const pixels = new Uint8ClampedArray(data.length * 4);
+        data.forEach((grey, i) => pixels.set([grey, grey, grey, 255], i * 4));
+        return jsQR(pixels, width, height)?.data;
+      };
+      await menu("photo.png", "Share link");
+      await press("Create link", dialog);
+      const address = await dialog.getByLabel("Link to photo.png", { exact: true }).inputValue();
+      assert.equal(await read(), address);
+      assert.equal(await dialog.locator(".qr").evaluate((node) => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)");
+      await fits("qr-label");
+      await press("Done", dialog);
+      await page.goto("/shares");
+      await press("QR code");
+      assert.equal(await read(), address);
+      await fits("qr-again");
+      await press("Done", dialog);
+
+      // A key for a drive
+      await page.goto("/settings#drives");
+      await press("Make a key");
+      await dialog.getByLabel("Where you will use it").fill("Laptop");
+      await dialog.getByLabel("Your password").fill("a wrong password");
+      await press("Make key", dialog);
+      await dialog.getByText("That password isn't right").waitFor();
+      await dialog.getByLabel("Your password").fill(password);
+      await fits("key-make");
+      await press("Make key", dialog);
+      const secret = await dialog.getByRole("textbox", { name: "Key" }).inputValue();
+      const drive = await dialog.getByRole("textbox", { name: "Address of the drive" }).inputValue();
+      await fits("key-made");
+      await press("I saved it", dialog);
+      const open = () => fetch(drive, { method: "PROPFIND", headers: { Depth: "1", Authorization: `Basic ${btoa(`me:${secret}`)}` } });
+      await page.getByText("Not used yet.").waitFor();
+      const answer = await open();
+      assert.equal(answer.status, 207);
+      assert.ok((await answer.text()).includes("Trip%20photos"));
+      await dialog.waitFor({ state: "detached" });
+      await page.waitForFunction((secret) => ![document.body.innerHTML, ...[...document.querySelectorAll("input")].map((one) => one.value)].join().includes(secret), secret);
+      await page.reload();
+      await page.getByText(/^Reads and changes files\. Works until .+ Last used /).waitFor();
+      await page.locator("#drives").scrollIntoViewIfNeeded();
+      await fits("keys");
+      await press("End Laptop");
+      await press("End key", dialog);
+      await page.getByText("Last used").waitFor({ state: "detached" });
+      assert.equal((await open()).status, 401);
+    },
+
+    async photos() {
+      // The first list of a RAW file says how the camera was held: here on its side.
+      const raw = Buffer.concat([Buffer.from("49492a00080000000100120103000100000006000000000000000000", "hex"), Buffer.from(JPEG, "base64")]);
+      await writeFile(`${server.folder}/${folder}/IMG 1.HEIC`, Buffer.from(HEIC, "base64"));
+      await writeFile(`${server.folder}/${folder}/DSC 2.NEF`, raw);
+      await writeFile(`${server.folder}/${folder}/DSC 3.arw`, "no photo");
+      await page.reload();
+      const shown = async (label, wide, high) => {
+        await link(label).click();
+        await page.waitForFunction(([label, wide, high]) => {
+          const image = document.querySelector(".darkroom .plate img");
+          return document.querySelector(".darkroom h2")?.textContent === label && image?.naturalWidth === wide && image.naturalHeight === high;
+        }, [label, wide, high]);
+        await fits(`photo-${label.slice(-4)}`);
+        await control("Eject");
+        await page.locator(".darkroom").waitFor({ state: "detached" });
+      };
+      await shown("IMG 1.HEIC", 160, 120);
+      await shown("DSC 2.NEF", 120, 160);
+      await link("DSC 3.arw").click();
+      await dialog.getByText("This picture can't be shown. Download it to open it.").waitFor();
+      await page.waitForFunction(() => !document.querySelector(".darkroom[data-scene]"));
+      await control("Eject");
+      await page.locator(".darkroom").waitFor({ state: "detached" });
+      const kept = await page.request.get(`/api/file?download=true&path=${encodeURIComponent(`${folder}/IMG 1.HEIC`)}`);
+      assert.deepEqual(await kept.body(), Buffer.from(HEIC, "base64"));
+    },
+
+    async print() {
+      const files = office();
+      for (const [file, content] of Object.entries(files)) await writeFile(`${server.folder}/${folder}/${file}`, content);
+      await page.reload();
+      const asked = [];
+      page.on("request", (request) => new URL(request.url()).host !== new URL(url).host && !request.url().startsWith("data:") && asked.push(request.url()));
+      const paper = dialog.getByRole("region", { name: "Document" });
+      const print = async (file) => {
+        await link(file).click();
+        await page.locator(".darkroom:not([data-scene]):is([data-lamp=on], [data-lamp=error])").waitFor();
+      };
+      const eject = async () => {
+        await control("Eject");
+        await page.locator(".darkroom").waitFor({ state: "detached" });
+        await page.waitForFunction(() => !document.querySelector("[data-out]"));
+      };
+      await print("letter.docx");
+      await paper.getByRole("heading", { name: "Dear reader" }).waitFor();
+      assert.equal(await paper.getByText("bold", { exact: true }).evaluate((node) => getComputedStyle(node).fontWeight), "700");
+      assert.equal(await paper.getByRole("link", { name: "our site" }).getAttribute("href"), "https://example.com/");
+      assert.equal(await paper.getByRole("link").count(), 1, "a link that runs a script is only text");
+      assert.ok((await paper.textContent()).includes("<img src=x onerror=alert(1)>"));
+      assert.equal(await paper.locator("img, script, iframe").count(), 0);
+      assert.deepEqual(await paper.locator(".mark").allTextContents(), ["1.", "2."]);
+      await fits("print-letter");
+      await control("Zoom in");
+      await dialog.getByText("120%").waitFor();
+      await eject();
+      await page.waitForFunction(() => document.activeElement?.dataset.path?.endsWith("letter.docx"));
+
+      await print("table.xlsx");
+      const cell = (row, column) => paper.locator(`tbody tr:nth-child(${row}) td:nth-of-type(${column})`).textContent();
+      assert.deepEqual([await cell(1, 1), await cell(1, 2), await cell(1, 3), await cell(3, 1)], ["Tapes", "1,234.50", "2024-03-05", "TRUE"]);
+      assert.deepEqual(await paper.locator("tbody td").evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth).map((one) => one.textContent)), [], "no number is cut off");
+      assert.ok((await page.locator(".printer select").boundingBox()).width > 70, "the choice of sheets can be read");
+      await fits("print-table");
+      await control("Next");
+      await paper.getByText("Second sheet").waitFor();
+      assert.equal(await dialog.getByLabel("Part of the document").inputValue(), "More");
+      await eject();
+
+      await print("talk.pptx");
+      await paper.getByText("First slide").waitFor();
+      await fits("print-talk");
+      await control("Next");
+      await paper.getByText("Last slide").waitFor();
+      await page.waitForFunction(() => document.querySelector(".printer select").selectedIndex === 1);
+      await eject();
+
+      for (const [file, text] of [["locked.docx", "locked with a password"], ["damaged.xlsx", "This file is damaged"], ["cut.pptx", "This file is damaged"], ["bomb.docx", "too large to show"]]) {
+        await print(file);
+        await dialog.getByRole("alert").filter({ hasText: text }).waitFor();
+        if (file === "locked.docx") await fits("print-locked");
+        await eject();
+      }
+      assert.deepEqual(asked, [], "nothing in a document is fetched from outside");
+    },
+
     async account() {
       // Account and security
       const signIn = async (secret) => {
@@ -2804,14 +3080,14 @@ async function walk(name, part) {
     await page.getByLabel("Password").fill(password);
     await press("Sign in");
     await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
-    if (["look", "act", "labels", "deck", "music", "video", "slides"].includes(part)) {
+    if (["look", "act", "labels", "deck", "music", "video", "slides", "keys", "photos", "print"].includes(part)) {
       await fillFolder();
       await page.goto(`/browse/${encodeURIComponent(folder)}`);
       await link("backup.sh").waitFor();
     }
     await parts[part]();
     // The previewed page and the uploads are broken on purpose.
-    const expected = part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "ways" ? /404 .*(nothing-here|Desk)/ : part === "machine" ? /403 .*\/shortcuts/ : /^$/;
+    const expected = part === "setup" ? /api\/setup\/(finish|owner)/ : part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "ways" ? /404 .*(nothing-here|Desk)/ : part === "machine" ? /ERR_FAILED .*shortcuts|403 .*\/shortcuts/ : /^$/;
     assert.deepEqual(problems.filter((text) => !expected.test(text)), []);
   }
 
@@ -2882,7 +3158,91 @@ function paper(pages) {
 /** One page that says "Secret", locked with the password "sesame" */
 const LOCKED = "JVBERi0xLjcKJcfsj6IKJSVJbnZvY2F0aW9uOiBncyAtcSAtZE5PUEFVU0UgLWRCQVRDSCAtc0RFVklDRT1wZGZ3cml0ZSAtZEVtYmVkQWxsRm9udHM9ZmFsc2UgLXNPd25lclBhc3N3b3JkPT8gLXNVc2VyUGFzc3dvcmQ9PyAtZEVuY3J5cHRpb25SPTMgLWRLZXlMZW5ndGg9MTI4IC1zT3V0cHV0RmlsZT0/ID8KNSAwIG9iago8PC9MZW5ndGggNiAwIFIvRmlsdGVyIC9GbGF0ZURlY29kZT4+CnN0cmVhbQowz9/Er1Vm/qr2E9pO3i4Qk0efvsLUlfvFFM/PTu1bsU0YgVzN4kQru2T7dK3yS5xMcHTZ2Czh7eGO7n6mL7ebDtvdmljriUwY15uXRHK0ZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjc5CmVuZG9iago0IDAgb2JqCjw8L1R5cGUvUGFnZS9NZWRpYUJveCBbMCAwIDU5NSA4NDJdCi9Sb3RhdGUgMC9QYXJlbnQgMyAwIFIKL1Jlc291cmNlczw8L1Byb2NTZXRbL1BERiAvVGV4dF0KL0ZvbnQgOCAwIFIKPj4KL0NvbnRlbnRzIDUgMCBSCj4+CmVuZG9iagozIDAgb2JqCjw8IC9UeXBlIC9QYWdlcyAvS2lkcyBbCjQgMCBSCl0gL0NvdW50IDEKPj4KZW5kb2JqCjEgMCBvYmoKPDwvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMyAwIFIKL01ldGFkYXRhIDkgMCBSCj4+CmVuZG9iago4IDAgb2JqCjw8L1I3CjcgMCBSPj4KZW5kb2JqCjcgMCBvYmoKPDwvQmFzZUZvbnQvSGVsdmV0aWNhL1R5cGUvRm9udAovU3VidHlwZS9UeXBlMT4+CmVuZG9iago5IDAgb2JqCjw8L1R5cGUvTWV0YWRhdGEKL1N1YnR5cGUvWE1ML0xlbmd0aCAxMTgzPj5zdHJlYW0KPD94cGFja2V0IGJlZ2luPSfvu78nIGlkPSdXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQnPz4KPD9hZG9iZS14YXAtZmlsdGVycyBlc2M9IkNSTEYiPz4KPHg6eG1wbWV0YSB4bWxuczp4PSdhZG9iZTpuczptZXRhLycgeDp4bXB0az0nWE1QIHRvb2xraXQgMi45LjEtMTMsIGZyYW1ld29yayAxLjYnPgo8cmRmOlJERiB4bWxuczpyZGY9J2h0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMnIHhtbG5zOmlYPSdodHRwOi8vbnMuYWRvYmUuY29tL2lYLzEuMC8nPgo8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIiB4bWxuczpwZGY9J2h0dHA6Ly9ucy5hZG9iZS5jb20vcGRmLzEuMy8nIHBkZjpQcm9kdWNlcj0nR1BMIEdob3N0c2NyaXB0IDEwLjAwLjAnLz4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSdodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvJz48eG1wOk1vZGlmeURhdGU+MjAyNi0xMi0yNVQxNToyNToyNSswNzowMDwveG1wOk1vZGlmeURhdGU+Cjx4bXA6Q3JlYXRlRGF0ZT4yMDI2LTEyLTI1VDE1OjI1OjI1KzA3OjAwPC94bXA6Q3JlYXRlRGF0ZT4KPHhtcDpDcmVhdG9yVG9vbD5Vbmtub3duQXBwbGljYXRpb248L3htcDpDcmVhdG9yVG9vbD48L3JkZjpEZXNjcmlwdGlvbj4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eGFwTU09J2h0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8nIHhhcE1NOkRvY3VtZW50SUQ9J3V1aWQ6NDhhOGFhMmYtMzg1OS0xMWZkLTAwMDAtYjEzMTNhOTc5OTVmJy8+CjxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOmRjPSdodHRwOi8vcHVybC5vcmcvZGMvZWxlbWVudHMvMS4xLycgZGM6Zm9ybWF0PSdhcHBsaWNhdGlvbi9wZGYnPjxkYzp0aXRsZT48cmRmOkFsdD48cmRmOmxpIHhtbDpsYW5nPSd4LWRlZmF1bHQnPlVudGl0bGVkPC9yZGY6bGk+PC9yZGY6QWx0PjwvZGM6dGl0bGU+PC9yZGY6RGVzY3JpcHRpb24+CjwvcmRmOlJERj4KPC94OnhtcG1ldGE+CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKPD94cGFja2V0IGVuZD0ndyc/PgplbmRzdHJlYW0KZW5kb2JqCjIgMCBvYmoKPDwvUHJvZHVjZXIoXDAwM2Q/XDAxM1wzMjZcMjAzXDI2M1wyMTNcMjc0XDAzNlwyNzA6XDM2M1wzNDBcMzA3XDMyMVwyNTI+VVwwMDNcMjYydlwwMjApCi9DcmVhdGlvbkRhdGUoXDAwMFwwMTZBXDAzM1wyNDNcMzM1XDM1NVwzMTJcMzcyWFwzNTJ9XDI1MFwyNDVcMjAxXDMwNFwyNjA+TFwwMjRcMjYyaFwwMDcpCi9Nb2REYXRlKFwwMDBcMDE2QVwwMzNcMjQzXDMzNVwzNTVcMzEyXDM3MlhcMzUyfVwyNTBcMjQ1XDIwMVwzMDRcMjYwPkxcMDI0XDI2MmhcMDA3KT4+ZW5kb2JqCjEwIDAgb2JqCjw8L0ZpbHRlciAvU3RhbmRhcmQgL1YgMiAvTGVuZ3RoIDEyOCAvUiAzIC9QIDQyOTQ5NjcyOTIgL08gKFxytZVMzSNlaedlkGyvZORCmkwg1umW/e+WPptQgPnggykKL1UgKEJBIKBb1KpYz3wfAs3odohcKL9OXk51ikFkAE5W//oBCCk+PgplbmRvYmoKeHJlZgowIDExCjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDU0NCAwMDAwMCBuIAowMDAwMDAxOTYwIDAwMDAwIG4gCjAwMDAwMDA0ODUgMDAwMDAgbiAKMDAwMDAwMDM0NCAwMDAwMCBuIAowMDAwMDAwMTc3IDAwMDAwIG4gCjAwMDAwMDAzMjYgMDAwMDAgbiAKMDAwMDAwMDYzNyAwMDAwMCBuIAowMDAwMDAwNjA4IDAwMDAwIG4gCjAwMDAwMDA3MDEgMDAwMDAgbiAKMDAwMDAwMjIzOSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDExIC9Sb290IDEgMCBSIC9JbmZvIDIgMCBSCi9JRCBbPDQwNTlCNzM2NTZFMUY3NTc4QzgxQzVBQTk2OTIwOEIxPjw0MDU5QjczNjU2RTFGNzU3OEM4MUM1QUE5NjkyMDhCMT5dCi9FbmNyeXB0IDEwIDAgUiA+PgpzdGFydHhyZWYKMjM5MQolJUVPRgo=";
 
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "ways", "chapters", "next", "narrow", "sizes", "subs", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
+/** A ZIP file. A part given as {size} is that many zeros, which pack to nearly nothing. */
+function zipped(parts) {
+  const [files, list] = [[], []];
+  let at = 0;
+  for (const [name, content] of Object.entries(parts)) {
+    const plain = content.size ? Buffer.alloc(content.size, 32) : Buffer.from(content);
+    const body = deflateRawSync(plain);
+    const head = Buffer.alloc(30);
+    head.writeUInt32LE(0x04034b50);
+    head.writeUInt16LE(8, 8);
+    const about = Buffer.alloc(16);
+    about.writeUInt32LE(crc32(plain), 4);
+    about.writeUInt32LE(body.length, 8);
+    about.writeUInt32LE(plain.length, 12);
+    about.copy(head, 14, 4, 16);
+    head.writeUInt16LE(name.length, 26);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50);
+    entry.writeUInt16LE(8, 10);
+    about.copy(entry, 16, 4, 16);
+    entry.writeUInt16LE(name.length, 28);
+    entry.writeUInt32LE(at, 42);
+    files.push(head, Buffer.from(name), body);
+    list.push(entry, Buffer.from(name));
+    at += 30 + name.length + body.length;
+  }
+  const index = Buffer.concat(list);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(Object.keys(parts).length, 8);
+  end.writeUInt16LE(Object.keys(parts).length, 10);
+  end.writeUInt32LE(index.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...files, index, end]);
+}
+/** Small Office files, honest ones and others */
+function office() {
+  const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const links = (list) => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list.map(([id, type, target, outside]) => `<Relationship Id="${id}" Type="${R}/${type}" Target="${target}"${outside ? ' TargetMode="External"' : ""}/>`).join("")}</Relationships>`;
+  const W = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${R}"`;
+  const S = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${R}"`;
+  const P = `xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${R}"`;
+  const line = (text, about = "", more = "") => `<w:p><w:pPr>${about}</w:pPr><w:r>${more}<w:t>${text}</w:t></w:r></w:p>`;
+  const item = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>';
+  const word = (body) => ({
+    "_rels/.rels": links([["a", "officeDocument", "word/document.xml"]]),
+    "word/document.xml": `<w:document ${W}><w:body>${body}</w:body></w:document>`,
+  });
+  const slide = (text) => `<p:sld ${P}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="a"/></p:nvSpPr><p:spPr><a:xfrm><a:off x="500000" y="500000"/><a:ext cx="8000000" cy="1000000"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="4000"/><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`;
+  const table = zipped({
+    "_rels/.rels": links([["a", "officeDocument", "xl/workbook.xml"]]),
+    "xl/workbook.xml": `<workbook ${S}><sheets><sheet name="Stock" sheetId="1" r:id="a"/><sheet name="More" sheetId="2" r:id="b"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": links([["a", "worksheet", "worksheets/one.xml"], ["b", "worksheet", "worksheets/two.xml"], ["c", "sharedStrings", "strings.xml"], ["d", "styles", "styles.xml"]]),
+    "xl/strings.xml": `<sst ${S}><si><r><t>Ta</t></r><r><t>pes</t></r></si></sst>`,
+    "xl/styles.xml": `<styleSheet ${S}><cellXfs><xf numFmtId="0"/><xf numFmtId="4"/><xf numFmtId="14"/></cellXfs></styleSheet>`,
+    "xl/worksheets/one.xml": `<worksheet ${S}><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" s="1"><v>1234.5</v></c><c r="C1" s="2"><v>45356</v></c></row><row r="3"><c r="A3" t="b"><v>1</v></c></row></sheetData></worksheet>`,
+    "xl/worksheets/two.xml": `<worksheet ${S}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Second sheet</t></is></c></row></sheetData></worksheet>`,
+  });
+  const talk = zipped({
+    "_rels/.rels": links([["a", "officeDocument", "ppt/presentation.xml"]]),
+    "ppt/presentation.xml": `<p:presentation ${P}><p:sldIdLst><p:sldId id="256" r:id="a"/><p:sldId id="257" r:id="b"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`,
+    "ppt/_rels/presentation.xml.rels": links([["a", "slide", "slides/one.xml"], ["b", "slide", "slides/two.xml"]]),
+    "ppt/slides/one.xml": slide("First slide"),
+    "ppt/slides/two.xml": slide("Last slide"),
+  });
+  return {
+    "letter.docx": zipped({
+      ...word(`${line("Dear reader", '<w:outlineLvl w:val="0"/>')}${line("bold", "", "<w:rPr><w:b/></w:rPr>")}${line("&lt;img src=x onerror=alert(1)&gt;")}<w:p><w:hyperlink r:id="a"><w:r><w:t>our site</w:t></w:r></w:hyperlink><w:hyperlink r:id="b"><w:r><w:t> a trap</w:t></w:r></w:hyperlink></w:p>${line("one", item)}${line("two", item)}<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml"><v:imagedata r:id="c"/></w:pict></w:r></w:p>`),
+      "word/_rels/document.xml.rels": links([["a", "hyperlink", "https://example.com/", true], ["b", "hyperlink", "javascript:alert(1)", true], ["c", "image", "https://example.com/spy.png", true], ["d", "numbering", "numbering.xml"]]),
+      "word/numbering.xml": `<w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`,
+    }),
+    "table.xlsx": table,
+    "talk.pptx": talk,
+    "locked.docx": Buffer.from("d0cf11e0a1b11ae1", "hex"),
+    "damaged.xlsx": "no table",
+    "cut.pptx": talk.subarray(0, talk.length / 2),
+    "bomb.docx": zipped({ ...word(""), "word/document.xml": { size: 90e6 } }),
+  };
+}
+
+/** A photo as an iPhone stores it, and the picture that a camera puts into its RAW file, both 160 by 120 */
+const HEIC = "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAVRtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAAA5waXRtAAAAAAABAAAAImlsb2MAAAAAREAAAQABAAAAAAF4AAEAAAAAAAAAYwAAACNpaW5mAAAAAAABAAAAFWluZmUCAAAAAAEAAGh2YzEAAAAA1GlwcnAAAAC1aXBjbwAAAHZodmNDAQQIAAAAAAAAAAAAHvAA/P36+gAADwMgAAEAF0ABDAH//wQIAAADAJ24AAADAAAeugJAIQABACpCAQEECAAAAwCduAAAAwAAHqAUIHk2W6kkprm4CGgwIAAAAwAgAAADACEiAAEAB0QBwXKwYkAAAAAUaXNwZQAAAAAAAACgAAAAeAAAABNjb2xybmNseAABAA0ABoAAAAAQcGl4aQAAAAADCgoKAAAAF2lwbWEAAAAAAAAAAQABBIECAwQAAABrbWRhdAAAAF8oAa9UamD5How7b/G3e4ru53cXaWi2f2FChzk27AvX/Tok8ec5Zel9yzwDgVebboCtdUenqWpzoircVnN5obqxyDArJM1RtoTUaRY6BgiVzsqd3jwAXgAAAwAADJAUEA==";
+const JPEG = "/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAB4AKADASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAMF/8QAFRABAQAAAAAAAAAAAAAAAAAAABL/xAAYAQEBAQEBAAAAAAAAAAAAAAAAAwQFBv/EABgRAQEBAQEAAAAAAAAAAAAAAAASExEB/9oADAMBAAIRAxEAPwDZopCy3jc3fpeikLLMyl6KQsszKXopCyzMpeikLLMyl6KQsszKXopCyzMpeikLLMyl6KQsszKXopCyzMpGikKKbM0ur0UhRRmdXopCijM6vRSFFGZ1eikKKMzq9FIUUZnV6KQoozOr0UhRRmdXopCijM6vRSFFGZ1Gy0KKbYRpey0KKIKXstCiiCl7LQoogpey0KKIKXstCiiCl7LQoogpey0KKIKXstCiiCl7LQoogpGikKKbM0qXopCijMpeikKKMyl6KQoozKXopCijMpeikKKMyl6KQoozKXopCijMpeikKKMyl6KQoozKRopCim3NKl6KQoozKXopCijMpeikKKMyl6KQoozKXopCijMpeikKKMyl6KQoozKXopCijMpeikKKMykKKRstszR6tRSNlmZ1aikbLMzq1FI2WZnVqKRsszOrUUjZZmdWopGyzM6tRSNlmZ1aikbLMzq1FI2WZnUKKRstszSpaikbLMylqKRsszKWopGyzMpaikbLMylqKRsszKWopGyzMpaikbLMylqKRsszKWopGyzMpCiga58T6UUBPh0ooCfDpRQE+HSigJ8OlFAT4dKKAnw6UUBPh0ooCfDpRQE+HX//2Q==";
+
+const PARTS = ["setup", "finish", "write", "look", "keys", "photos", "print", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "ways", "chapters", "next", "narrow", "sizes", "subs", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

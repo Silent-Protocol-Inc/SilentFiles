@@ -9,6 +9,32 @@ curl -fsSL https://github.com/Silent-Protocol-Inc/SilentFiles/releases/latest/do
 The script picks the build for your processor (x86_64 or arm64), compares its checksum with `SHA256SUMS` from the same
 release and puts one file into `~/.local/bin`. It needs no administrator rights.
 
+In a terminal it then offers to start SilentFiles. Say yes, choose a folder (`~/SilentFiles` if you just press Enter), and the
+setup page opens in your browser. It asks for the code from the terminal. An update, a script, or a sign-in as root gets no
+such question. To only install:
+
+```sh
+curl -fsSL https://github.com/Silent-Protocol-Inc/SilentFiles/releases/latest/download/install.sh | sh -s -- --install-only
+```
+
+### Setup on a server
+
+The setup page opens only on the computer that runs SilentFiles, or through a tunnel to it. Over SSH, the first start prints the
+command for the tunnel. Run it on your own computer, then open the address that it names:
+
+```sh
+ssh -N -L 18097:127.0.0.1:8097 you@your-server
+```
+
+A code works once, for 15 minutes. For a new one, run this on the server with the same folder. SilentFiles goes on running:
+
+```sh
+silentfiles --setup-code ~/Documents
+```
+
+If a proxy with HTTPS is ready already, name its address to allow the setup there:
+`SILENTFILES_SETUP=https://files.example.com`.
+
 ## Termux (Android)
 
 The same command, in Termux. Run `termux-setup-storage` once if you want to open the shared storage:
@@ -51,6 +77,7 @@ docker compose run --rm --user root --cap-add CHOWN --entrypoint chown silentfil
 | `SILENTFILES_VERSION` | A version such as `v1.0.0`. Without it, the latest. |
 | `SILENTFILES_BIN` | The folder to install into. |
 | `SILENTFILES_DOWNLOAD` | Another place to download from: an address, or a folder with the files of a release. |
+| `SILENTFILES_START` | `no` installs without the question about the first start (Linux, macOS and Termux). |
 
 ## From source
 
@@ -95,6 +122,8 @@ server {
     }
 }
 ```
+
+For the drive, the proxy also has to pass on every method, such as `PROPFIND` and `MOVE`. Caddy and nginx do that by themselves.
 
 The proxy has to send `X-Forwarded-Proto` and the original `Host`, so that the cookie is marked as secure and passkeys work. If
 the proxy runs on another computer or outside the container, also set `SILENTFILES_PROXY=yes`, or every visitor counts as the
@@ -147,9 +176,9 @@ journalctl --user -u silentfiles   # shows the first password
 </plist>
 ```
 
-Start it once by hand to see the password, then `launchctl load ~/Library/LaunchAgents/silentfiles.plist`.
+Start it once by hand and finish the setup, then `launchctl load ~/Library/LaunchAgents/silentfiles.plist`.
 
-**Windows**: start it once by hand to see the password, then in PowerShell:
+**Windows**: start it once by hand and finish the setup, then in PowerShell:
 
 ```powershell
 $run = New-ScheduledTaskAction -Execute (Get-Command silentfiles).Source -Argument "`"$HOME\Documents`""

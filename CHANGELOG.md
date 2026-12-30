@@ -2,6 +2,28 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## [1.1.0]
+
+- **Your files as a drive.** Finder, Windows Explorer, phone apps, rclone and other programs open the folder over WebDAV, at `/dav/`.
+  What they replace or delete goes to the trash.
+- **Keys for programs and scripts.** Settings, Drives makes a key that reads, or reads and changes, your files, until a day you
+  choose. A key never reaches the account or the settings, and you can end it at once.
+- **Word, Excel and PowerPoint files** open read only on a dot matrix printer: documents on fanfold paper, tables on paper with
+  green bars, slides as cards. Nothing in a file runs, and nothing is loaded from other websites.
+- **Photos from iPhones and cameras.** HEIC photos open in every browser. For RAW files the slide viewer shows the picture that the
+  camera put inside. Both have previews in the list, and a download is always the original.
+- **A QR code for every share link**, to scan or to save as a picture.
+- **First setup in the browser.** The first start in a terminal prints a setup code and opens a page that asks for it. The sleeve on
+  the shelf turns and carries the forms: your name and password, the folder, and a passkey or an authenticator app. Your owner tape
+  goes into the recorder when the server has saved everything.
+- The installer for Linux, macOS and Termux offers to start SilentFiles in a folder you choose. `--install-only` leaves that out.
+- `--setup-code` prints a new code while SilentFiles runs, and `--open` opens the page in your browser.
+- `SILENTFILES_SETUP` decides whether the first start uses the page. Docker, services and scripts get a printed password, as
+  before. Existing accounts change nothing.
+- Settings has names for you and for this SilentFiles. The second one is shown in the browser tab.
+- When another program uses the port, the message says how to choose a different one.
+- After a break in the network, "Connected" comes back within seconds. It could take half a minute.
+
 ## [1.0.1]
 
 - When the folder can't be read again after an upload, the page says so. Before, the upload itself looked as if it had failed.

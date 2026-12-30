@@ -5,6 +5,7 @@
 # SILENTFILES_VERSION   a version such as v1.0.0 (default: the latest)
 # SILENTFILES_BIN       the folder to install into (default: ~/.local/bin, in Termux its own bin folder)
 # SILENTFILES_DOWNLOAD  another place to download from: an address or a folder
+# SILENTFILES_START     `no` only installs. The option --install-only does the same: ... | sh -s -- --install-only
 #
 # For a private copy of the repository, the GitHub command line program `gh` fetches the files, signed in to an account with access.
 set -eu
@@ -17,6 +18,12 @@ has() { command -v "$1" >/dev/null 2>&1; }
 
 # Everything is in a function that is called on the last line, so half a download never runs.
 main() {
+  start_after=${SILENTFILES_START:-ask}
+  case "${1:-}" in
+    "") ;;
+    --install-only) start_after=no ;;
+    *) fail "the only option is --install-only." ;;
+  esac
   bin=${SILENTFILES_BIN:-$HOME/.local/bin}
   case "$(uname -s)" in
     Linux) system=unknown-linux-musl ;;
@@ -50,6 +57,8 @@ main() {
 
   tar -xzf "$work/$package" -C "$work" silentfiles
   mkdir -p "$bin"
+  # An update is no first start: whoever has SilentFiles already runs it in their own way.
+  if [ -e "$bin/silentfiles" ]; then start_after=no; fi
   # Moved into place in one step, so a running SilentFiles is not disturbed.
   cp "$work/silentfiles" "$bin/.silentfiles.new"
   chmod 755 "$bin/.silentfiles.new"
@@ -65,9 +74,50 @@ main() {
       say "  export PATH=\"$bin:\$PATH\""
       ;;
   esac
+  if [ "$start_after" != no ] && offer_start; then return; fi
   say
   say "Start it with the folder you want to open:"
   say "  $start ~/Documents"
+}
+
+# Offers the first start, when a person sits at a terminal. The script itself comes through standard input, so the
+# answers are read from the terminal.
+offer_start() {
+  [ -z "${CI:-}" ] || return 1
+  [ "$(id -u)" != 0 ] || return 1
+  (: </dev/tty >/dev/tty) 2>/dev/null || return 1
+  say
+  printf 'Start SilentFiles and set it up now? [Y/n] ' >/dev/tty
+  read -r answer </dev/tty || return 1
+  case "$answer" in "" | [Yy]*) ;; *) return 1 ;; esac
+  while :; do
+    printf 'Folder to open in SilentFiles [%s]: ' "$HOME/SilentFiles" >/dev/tty
+    read -r folder </dev/tty || return 1
+    # shellcheck disable=SC2088 # The tilde that somebody typed is only text here.
+    case "$folder" in
+      "") folder=$HOME/SilentFiles ;;
+      "~/"*) folder=$HOME/${folder#"~/"} ;;
+      /*) ;;
+      *) folder=$PWD/$folder ;;
+    esac
+    # The place behind links and dots, as far as it exists
+    if [ -d "$folder" ]; then folder=$(cd "$folder" && pwd -P); fi
+    case "$folder" in
+      / | "$HOME" | "$HOME/" | "$(cd "$HOME" && pwd -P)") say "That would open everything. Choose a folder inside your home folder." ;;
+      *) break ;;
+    esac
+  done
+  if [ -d "$folder" ]; then say "SilentFiles will open $folder."; else say "SilentFiles will make the folder $folder and open it."; fi
+  printf 'Continue? [Y/n] ' >/dev/tty
+  read -r answer </dev/tty || return 1
+  case "$answer" in "" | [Yy]*) ;; *) return 1 ;; esac
+  if [ ! -d "$folder" ]; then (umask 077 && mkdir -p "$folder") || fail "$folder can't be made, but the program is installed."; fi
+  rm -rf "$work"
+  say
+  say "SilentFiles runs until you close this terminal or press Ctrl+C. To start it again:"
+  say "  $start \"$folder\""
+  say
+  exec "$bin/silentfiles" --open "$folder" </dev/tty
 }
 
 download() {
@@ -92,4 +142,4 @@ download() {
   fail "$1 could not be downloaded from $place."
 }
 
-main
+main "$@"

@@ -17,16 +17,17 @@ export async function startServer({ program = built, env = {} } = {}) {
   const started = performance.now();
   let child, url;
   const run = async () => {
+    const all = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_CONFIG_NOSYSTEM: "1",
+      SILENTFILES_PASSWORD: password,
+      SILENTFILES_ADDR: "127.0.0.1:0",
+      SILENTFILES_DATA: join(outside, "data"),
+      ...env,
+    };
     child = spawn(program, [folder], {
-      env: {
-        ...process.env,
-        GIT_CONFIG_GLOBAL: "/dev/null",
-        GIT_CONFIG_NOSYSTEM: "1",
-        SILENTFILES_PASSWORD: password,
-        SILENTFILES_ADDR: "127.0.0.1:0",
-        SILENTFILES_DATA: join(outside, "data"),
-        ...env,
-      },
+      env: Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined)),
       stdio: ["ignore", "pipe", "inherit"],
     });
     url = await new Promise((ready, failed) => {

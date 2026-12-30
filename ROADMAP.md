@@ -1,21 +1,11 @@
 # Roadmap
 
-What may come after version 1.0, most useful first. The order can change, and nothing here has a date.
+What may come after version 1.1, most useful first. The order can change, and nothing here has a date.
 [CHANGELOG.md](CHANGELOG.md) lists what is already in the program.
 
 Impact is how much a feature helps somebody who uses SilentFiles every day. Difficulty is how much has to be built and kept safe.
 
-## Priority 2: planned for 1.1
-
-| Feature | What it gives you | Impact | Difficulty |
-|---|---|---|---|
-| WebDAV | Open your files as a drive in Finder, Windows Explorer and phone apps | High | Hard |
-| HEIC and RAW photos | See pictures from iPhones and cameras in every browser | High | Hard |
-| Word, Excel and PowerPoint | Read office documents without a download | High | Hard |
-| API keys | Let your own scripts work with files, with a key you can end | Medium | Easy |
-| QR code for share links | Pass a link to a phone without typing | Medium | Easy |
-
-## Priority 3: planned for 1.2
+## Priority 2: planned for 1.2
 
 | Feature | What it gives you | Impact | Difficulty |
 |---|---|---|---|
@@ -28,7 +18,7 @@ Impact is how much a feature helps somebody who uses SilentFiles every day. Diff
 Accounts for other people would change a decision: version 1.0 has one owner. It needs a new
 [decision record](docs/decisions/README.md) before any code.
 
-## Priority 4: later, or never
+## Priority 3: later, or never
 
 | Feature | What it gives you | Impact | Difficulty |
 |---|---|---|---|
@@ -42,7 +32,7 @@ Accounts for other people would change a decision: version 1.0 has one owner. It
 
 - **Shell commands from the browser.** One mistake there gives away the whole server.
 - **Editing office documents.** That is a program of its own size.
-- **A sync client.** WebDAV covers part of it.
+- **A sync client.** The drive covers part of it.
 
 ## Have a say
 
