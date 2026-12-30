@@ -13,6 +13,7 @@ This project follows [semantic versioning](https://semver.org).
   before. Existing accounts change nothing.
 - Settings has names for you and for this SilentFiles. The second one is shown in the browser tab.
 - When another program uses the port, the message says how to choose a different one.
+- After a break in the network, "Connected" comes back within seconds. It could take half a minute.
 
 ## [1.0.1]
 

@@ -199,6 +199,7 @@ async function walk(name, part) {
         await page.goto(`${new URL(page.url()).origin}/setup`);
         await page.locator(".desk").waitFor();
       } finally {
+        await page.goto("about:blank"); // It may still be fetching a sound.
         await fresh.stop();
       }
     },
@@ -2431,6 +2432,8 @@ async function walk(name, part) {
       assert.equal(await lamp.textContent(), "Connected");
       await page.context().setOffline(true);
       await page.locator('.desk .contact[data-state="off"]').waitFor({ state: "attached" });
+      // Also when the first request after the break fails.
+      await page.route("**/shortcuts", (route) => route.abort(), { times: 1 });
       await page.context().setOffline(false);
       await page.locator('.desk .contact[data-state="on"]').waitFor({ state: "attached" });
       // Cloudflare wants to check the visitor again. A page that is only looked at loads anew, one that plays or writes does not.
@@ -2934,7 +2937,7 @@ async function walk(name, part) {
     }
     await parts[part]();
     // The previewed page and the uploads are broken on purpose.
-    const expected = part === "setup" ? /api\/setup\/(finish|owner)/ : part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "ways" ? /404 .*(nothing-here|Desk)/ : part === "machine" ? /403 .*\/shortcuts/ : /^$/;
+    const expected = part === "setup" ? /api\/setup\/(finish|owner)/ : part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "ways" ? /404 .*(nothing-here|Desk)/ : part === "machine" ? /ERR_FAILED .*shortcuts|403 .*\/shortcuts/ : /^$/;
     assert.deepEqual(problems.filter((text) => !expected.test(text)), []);
   }
 
