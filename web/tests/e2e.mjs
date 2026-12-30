@@ -28,8 +28,14 @@ async function walk(name, part) {
   page.setDefaultTimeout(process.env.CI ? 10_000 : 5000);
   page.setDefaultNavigationTimeout(20_000);
   const problems = [];
+  // The previewed page and the uploads are broken on purpose.
+  const onPurpose = part === "setup" ? /api\/setup\/(finish|owner)/ : part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "ways" ? /404 .*(nothing-here|Desk)/ : part === "machine" ? /ERR_FAILED .*shortcuts|403 .*\/shortcuts|ERR_INTERNET_DISCONNECTED .*\/api\/account/ : /^$/;
   let broken = false;
-  page.on("pageerror", (error) => (broken = problems.push(error.stack ?? error.message) > 0));
+  page.on("pageerror", (error) => {
+    const text = error.stack ?? error.message;
+    problems.push(text);
+    broken ||= !onPurpose.test(text);
+  });
   page.on("console", (message) => {
     // The preview may ask for an item in the moment it is deleted or renamed.
     const gone = /status of 404/.test(message.text()) && /\/api\/(list|file)\?path=.+\.(sh|png|log|zip|txt)$/.test(message.location().url);
@@ -2540,17 +2546,11 @@ async function walk(name, part) {
       const preview = page.frameLocator("iframe.page");
       const lines = page.locator(".log-lines");
       await preview.getByRole("heading", { name: "Hello" }).waitFor();
-      // The heading can render before the iframe's external stylesheet finishes loading.
-      await preview.getByRole("heading", { name: "Hello" }).evaluate((heading) => new Promise((resolve, reject) => {
-        const deadline = performance.now() + 5000;
-        const check = () => {
-          const color = getComputedStyle(heading).color;
-          if (color === "rgb(1, 2, 3)") resolve();
-          else if (performance.now() >= deadline) reject(new Error(`Preview stylesheet did not apply. Heading color: ${color}`));
-          else requestAnimationFrame(check);
-        };
-        check();
-      }));
+      // The heading can be there before its stylesheet, and the preview may load once more meanwhile.
+      const shade = () => preview.getByRole("heading", { name: "Hello" }).evaluate((heading) => getComputedStyle(heading).color).catch(() => "");
+      let color = await shade();
+      for (const until = performance.now() + 5000; color !== "rgb(1, 2, 3)" && performance.now() < until; color = await shade()) await page.waitForTimeout(50);
+      assert.equal(color, "rgb(1, 2, 3)", "the preview has no stylesheet");
       await fits("live-page");
       const phone = options.viewport.width < 720;
       const turn = () => page.locator(".pane[data-active]").getByRole("button", { name: "Show the next pane" }).click();
@@ -3127,9 +3127,7 @@ async function walk(name, part) {
       await link("backup.sh").waitFor();
     }
     await parts[part]();
-    // The previewed page and the uploads are broken on purpose.
-    const expected = part === "setup" ? /api\/setup\/(finish|owner)/ : part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "ways" ? /404 .*(nothing-here|Desk)/ : part === "machine" ? /ERR_FAILED .*shortcuts|403 .*\/shortcuts|ERR_INTERNET_DISCONNECTED .*\/api\/account/ : /^$/;
-    assert.deepEqual(problems.filter((text) => !expected.test(text)), []);
+    assert.deepEqual(problems.filter((text) => !onPurpose.test(text)), []);
   }
 
   /** What `write` makes by hand, for the parts that only look at it. */
