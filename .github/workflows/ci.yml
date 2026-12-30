@@ -106,7 +106,7 @@ jobs:
       - name: Get the browser
         timeout-minutes: 6
         run: |
-          echo 'Acquire { Retries "3"; http::Timeout "20"; https::Timeout "20"; }' | sudo tee /etc/apt/apt.conf.d/80patience > /dev/null
+          ../.github/apt.sh
           deno run -A npm:playwright install --with-deps "$ENGINE"
         working-directory: web
       - name: Every feature, on every screen size
@@ -152,7 +152,7 @@ jobs:
       - name: Get the browser
         timeout-minutes: 6
         run: |
-          echo 'Acquire { Retries "3"; http::Timeout "20"; https::Timeout "20"; }' | sudo tee /etc/apt/apt.conf.d/80patience > /dev/null
+          ../.github/apt.sh
           deno run -A npm:playwright install --with-deps chromium
         working-directory: web
       - run: deno task test:press
@@ -202,9 +202,7 @@ jobs:
         working-directory: web
       - name: Get litmus
         timeout-minutes: 5
-        run: |
-          echo 'Acquire { Retries "3"; http::Timeout "20"; https::Timeout "20"; }' | sudo tee /etc/apt/apt.conf.d/80patience > /dev/null
-          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends litmus
+        run: .github/apt.sh litmus
       - name: Use the drive as other programs do
         run: deno task test:drive
         working-directory: web
