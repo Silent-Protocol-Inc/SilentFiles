@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { crc32, deflateRawSync, deflateSync } from "node:zlib";
 import jsQR from "jsqr";
 import * as engines from "playwright";
-import { built, startServer } from "./server.mjs";
+import { built, shareOf, startServer } from "./server.mjs";
 import { codeNow } from "./codes.mjs";
 
 const engine = process.env.ENGINE ?? "chromium";
@@ -3245,7 +3245,7 @@ const JPEG = "/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHh
 const PARTS = ["setup", "finish", "write", "look", "keys", "photos", "print", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "ways", "chapters", "next", "narrow", "sizes", "subs", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
-const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));
+const queue = shareOf(pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part])));
 const worker = async () => {
   for (let next = queue.shift(); next; next = queue.shift()) await walk(...next);
 };

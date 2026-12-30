@@ -28,7 +28,7 @@ jobs:
           - { target: aarch64-unknown-linux-musl, system: ubuntu-24.04 }
           - { target: aarch64-linux-android, system: ubuntu-24.04 }
           - { target: aarch64-apple-darwin, system: macos-15 }
-          - { target: x86_64-apple-darwin, system: macos-15-intel }
+          - { target: x86_64-apple-darwin, system: macos-15 } # Runners with an Intel chip are few and slow.
           - { target: x86_64-pc-windows-msvc, system: windows-2025 }
     env:
       TARGET: ${{ matrix.target }}
@@ -68,9 +68,6 @@ jobs:
       - name: macOS 11 and newer
         if: runner.os == 'macOS'
         run: echo MACOSX_DEPLOYMENT_TARGET=11.0 >> "$GITHUB_ENV"
-      - name: Tests on this system
-        if: runner.os != 'Linux'
-        run: cargo test --locked
       - run: cargo build --release --locked --target "$TARGET"
       - name: Pack
         run: |
@@ -89,6 +86,29 @@ jobs:
           name: package-${{ matrix.target }}
           path: dist
           retention-days: 3
+
+  test:
+    name: Test ${{ matrix.target }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: # Linux is tested by ci.yml. The Intel tests run in Rosetta.
+          - { target: aarch64-apple-darwin, system: macos-15 }
+          - { target: x86_64-apple-darwin, system: macos-15 }
+          - { target: x86_64-pc-windows-msvc, system: windows-2025 }
+    env:
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup target add "$TARGET"
+      - run: cargo test --locked --target "$TARGET"
 
   package:
     name: Checksums
@@ -209,7 +229,7 @@ jobs:
   publish:
     name: Publish
     if: github.ref_type == 'tag'
-    needs: [install, docker]
+    needs: [test, install, docker]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

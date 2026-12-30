@@ -10,6 +10,12 @@ export const built = resolve(process.env.SILENTFILES_BIN ?? join(root, "target/r
 export const password = "correct horse battery";
 
 /** `outside` is next to the served folder: nothing in it may ever be reachable. */
+/** The part of the work that falls to this machine: SHARD=2/5 takes the second of five, and all five together take everything. */
+export function shareOf(all) {
+  const [mine, of] = (process.env.SHARD ?? "1/1").split("/").map(Number);
+  return all.filter((_, at) => at % of === mine - 1);
+}
+
 export async function startServer({ program = built, env = {} } = {}) {
   const outside = await mkdtemp(join(tmpdir(), "silentfiles-"));
   const folder = join(outside, "files");
