@@ -2126,6 +2126,106 @@ async function walk(name, part) {
       await page.getByRole("heading", { name: "Roadmap", exact: true }).waitFor();
     },
 
+    async pocket() {
+      // An app on the home screen of an iPhone. It has no way back from a download, so files go to the share sheet.
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "standalone", { value: true });
+        Object.defineProperty(navigator, "canShare", { value: () => true });
+        window.shared = [];
+        Object.defineProperty(navigator, "share", {
+          value: async ({ files: [file] }) => {
+            if (window.refuse) throw ((window.refuse = false), new DOMException("No press", "NotAllowedError"));
+            window.shared.push([file.name, file.size, await file.slice(0, 40).text()]);
+          },
+        });
+      });
+      await mkdir(`${server.folder}/Desk`);
+      for (let i = 10; i < 45; i++) await writeFile(`${server.folder}/Desk/note ${i}.txt`, `note ${i}`);
+      await mkdir(`${server.folder}/Desk/Sub`);
+      await writeFile(`${server.folder}/Desk/Sub/in.txt`, "inside");
+      const small = name === "phone" || name === "small";
+
+      // Rows are as wide as their list, whatever the view and the groups
+      for (const view of ["list", "compact", "icons", "gallery"])
+        for (const group of ["none", "type", "modified", "size"]) {
+          await page.evaluate((wanted) => localStorage.setItem("silentfiles", JSON.stringify({ ...JSON.parse(localStorage.getItem("silentfiles") ?? "{}"), ...wanted })), { view, group });
+          await page.goto("/browse/Desk");
+          await link("Sub").waitFor();
+          assert.equal((await page.locator("tr.group").count()) > 0, group !== "none", `${view} by ${group}`);
+          if (view === "icons" || view === "gallery") continue;
+          const [list, ...ends] = await page.evaluate(() => [document.querySelector(".rows table").offsetWidth, ...[...document.querySelectorAll("thead tr > :last-child, tr[data-path] > .more, tr.group > :last-child")].map((cell) => cell.offsetLeft + cell.offsetWidth)]);
+          assert.deepEqual([...new Set(ends)], [list], `the rows of ${view} by ${group} end somewhere else than their list`);
+        }
+      await page.evaluate(() => localStorage.setItem("silentfiles", JSON.stringify({ view: "list", group: "type" })));
+
+      // The keys for a selection: on a phone they stand outside the list, which would cut them off
+      await page.goto("/browse/Desk");
+      await link("Sub").waitFor();
+      await press("Select");
+      const keys = page.locator(".chosen");
+      await keys.getByText("Nothing selected").waitFor();
+      assert.equal(await page.locator(small ? ".sheet .chosen" : ".under-list .chosen").count(), 0, "the keys of the selection are in the wrong place");
+      await link("note 10.txt").click();
+      await keys.getByText("1 selected").waitFor();
+      await fits("pocket-chosen");
+      // A change elsewhere draws the list again. The keys stay, once.
+      await writeFile(`${server.folder}/Desk/new.txt`, "new");
+      await page.evaluate(() => dispatchEvent(new Event("focus")));
+      await keys.getByRole("button", { name: "Done" }).click();
+      assert.equal(await keys.count(), 1);
+      // The same after sorting, which draws the list in its place, and for a search without a result
+      await press("Select");
+      await link("note 11.txt").click();
+      await keys.getByText("1 selected").waitFor();
+      await press("Name"); // The head of the column
+      assert.equal(await keys.count(), 1, "sorting left the keys of the earlier selection");
+      const said = await keys.innerText();
+      const marked = await page.locator("tr[data-path] input:checked").count();
+      assert.ok(said.startsWith(marked ? `${marked} selected` : "Nothing selected"), `${marked} selected, the keys say ${said}`);
+      await page.getByRole("searchbox").fill("zzzz");
+      await page.getByText("Nothing found").first().waitFor({ state: "attached" });
+      assert.equal(await keys.count(), 0, "keys of a selection stand over an empty list");
+      await page.goto("/browse/Desk/note%2010.txt");
+
+      // One file. The first share comes too late after the press, so it is offered again.
+      await page.goto("/browse/Desk");
+      await link("Sub").waitFor();
+      await page.evaluate(() => (window.refuse = true));
+      await menu("note 12.txt", "Download");
+      await dialog.getByText("note 12.txt is ready").waitFor();
+      await fits("pocket-ready");
+      await control("Save or share");
+      await dialog.waitFor({ state: "detached" });
+      assert.deepEqual(await page.evaluate(() => window.shared), [["note 12.txt", 7, "note 12"]]);
+      // A folder is packed, then shared at once.
+      await menu("Sub", "Download");
+      await control("Download");
+      await page.waitForFunction(() => window.shared.length === 2);
+      const [, [archive, bytes, start]] = await page.evaluate(() => window.shared);
+      assert.ok(archive === "Sub.zip" && bytes > 100 && start.startsWith("PK"), `${archive}, ${bytes} bytes`);
+      assert.equal(new URL(page.url()).pathname, "/browse/Desk", "the download led away from the app");
+
+      // Windows start at their beginning and stay clear of the clock and the home bar
+      if (engine === "chromium" && small) {
+        const devtools = await page.context().newCDPSession(page);
+        await devtools.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, topMax: 59, bottom: 34, bottomMax: 34 } });
+        const height = page.viewportSize().height;
+        const clear = async (part, what) => {
+          await part.waitFor();
+          await page.waitForTimeout(500);
+          const { y, height: tall } = await part.boundingBox();
+          assert.ok(y >= 59 && y + tall <= height - 34, `${what} goes from ${y} to ${y + tall} of ${height}`);
+          assert.equal(await part.evaluate((node) => node.scrollTop), 0, `${what} doesn't start at its beginning`);
+          await page.keyboard.press("Escape");
+          await part.waitFor({ state: "detached" });
+        };
+        await press("View");
+        await clear(page.locator(".view-panel"), "the view panel");
+        await menu("Sub", "Details and permissions…");
+        await clear(page.locator("dialog[open]"), "the details");
+        await devtools.detach();
+      }
+    },
     async narrow() {
       // Searching by kind, size and date, with and without a word, in all folders
       await mkdir(`${server.folder}/${folder}/Deep/Deeper`, { recursive: true });
@@ -3120,7 +3220,7 @@ async function walk(name, part) {
     await page.getByLabel("Password").fill(password);
     // The first press of a run meets a browser that is still starting. How fast keys answer is measured by press.mjs.
     await page.getByRole("button", { name: "Sign in", exact: true }).click({ timeout: 30_000 });
-    await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Files", exact: true }).waitFor({ timeout: 30_000 });
     if (["look", "act", "labels", "deck", "music", "video", "slides", "keys", "photos", "print"].includes(part)) {
       await fillFolder();
       await page.goto(`/browse/${encodeURIComponent(folder)}`);
@@ -3282,7 +3382,7 @@ function office() {
 const HEIC = "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAVRtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAAA5waXRtAAAAAAABAAAAImlsb2MAAAAAREAAAQABAAAAAAF4AAEAAAAAAAAAYwAAACNpaW5mAAAAAAABAAAAFWluZmUCAAAAAAEAAGh2YzEAAAAA1GlwcnAAAAC1aXBjbwAAAHZodmNDAQQIAAAAAAAAAAAAHvAA/P36+gAADwMgAAEAF0ABDAH//wQIAAADAJ24AAADAAAeugJAIQABACpCAQEECAAAAwCduAAAAwAAHqAUIHk2W6kkprm4CGgwIAAAAwAgAAADACEiAAEAB0QBwXKwYkAAAAAUaXNwZQAAAAAAAACgAAAAeAAAABNjb2xybmNseAABAA0ABoAAAAAQcGl4aQAAAAADCgoKAAAAF2lwbWEAAAAAAAAAAQABBIECAwQAAABrbWRhdAAAAF8oAa9UamD5How7b/G3e4ru53cXaWi2f2FChzk27AvX/Tok8ec5Zel9yzwDgVebboCtdUenqWpzoircVnN5obqxyDArJM1RtoTUaRY6BgiVzsqd3jwAXgAAAwAADJAUEA==";
 const JPEG = "/9j/4AAQSkZJRgABAQAAAAAAAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAB4AKADASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAAAAMF/8QAFRABAQAAAAAAAAAAAAAAAAAAABL/xAAYAQEBAQEBAAAAAAAAAAAAAAAAAwQFBv/EABgRAQEBAQEAAAAAAAAAAAAAAAASExEB/9oADAMBAAIRAxEAPwDZopCy3jc3fpeikLLMyl6KQsszKXopCyzMpeikLLMyl6KQsszKXopCyzMpeikLLMyl6KQsszKXopCyzMpGikKKbM0ur0UhRRmdXopCijM6vRSFFGZ1eikKKMzq9FIUUZnV6KQoozOr0UhRRmdXopCijM6vRSFFGZ1Gy0KKbYRpey0KKIKXstCiiCl7LQoogpey0KKIKXstCiiCl7LQoogpey0KKIKXstCiiCl7LQoogpGikKKbM0qXopCijMpeikKKMyl6KQoozKXopCijMpeikKKMyl6KQoozKXopCijMpeikKKMyl6KQoozKRopCim3NKl6KQoozKXopCijMpeikKKMyl6KQoozKXopCijMpeikKKMyl6KQoozKXopCijMpeikKKMykKKRstszR6tRSNlmZ1aikbLMzq1FI2WZnVqKRsszOrUUjZZmdWopGyzM6tRSNlmZ1aikbLMzq1FI2WZnUKKRstszSpaikbLMylqKRsszKWopGyzMpaikbLMylqKRsszKWopGyzMpaikbLMylqKRsszKWopGyzMpCiga58T6UUBPh0ooCfDpRQE+HSigJ8OlFAT4dKKAnw6UUBPh0ooCfDpRQE+HX//2Q==";
 
-const PARTS = ["setup", "finish", "write", "look", "keys", "photos", "print", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "ways", "chapters", "next", "narrow", "sizes", "subs", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
+const PARTS = ["setup", "finish", "write", "look", "keys", "photos", "print", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "ways", "chapters", "next", "pocket", "narrow", "sizes", "subs", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = shareOf(pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part])), ([size, part]) => durations[engine][part]?.[size]);

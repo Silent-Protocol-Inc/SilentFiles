@@ -65,10 +65,10 @@ let signedOut = () => {};
 export const onSignedOut = (run) => (signedOut = run);
 export const signedOutNow = () => signedOut();
 
-export async function call(method, url, { body, headers, keepalive } = {}) {
+export async function call(method, url, { body, headers, keepalive, signal } = {}) {
   let response;
   try {
-    response = await fetch(url, { method, body, headers: { "X-SilentFiles": "1", ...headers }, keepalive });
+    response = await fetch(url, { method, body, headers: { "X-SilentFiles": "1", ...headers }, keepalive, signal });
   } catch {
     dispatchEvent(new CustomEvent("reached", { detail: false }));
     throw new Problem(0);

@@ -30,7 +30,7 @@ export function popUp(anchor, name, ...content) {
     pop.classList.add("at-point");
     pop.fit = () => {
       pop.style.left = `${Math.max(8, Math.min(x, innerWidth - pop.offsetWidth - 8))}px`;
-      pop.style.top = `${Math.max(8, Math.min(y, innerHeight - pop.offsetHeight - 8))}px`;
+      pop.style.top = `max(var(--clear-top), min(${y}px, 100dvh - ${pop.offsetHeight}px - var(--clear-bottom)))`;
     };
   };
   if (anchor instanceof Element) {
@@ -158,6 +158,7 @@ export function ask({ title, text, before, field, content, action, danger, run, 
     dialog.showModal();
     play("menu");
     if (!input && !danger) confirm.focus();
+    if (!input) dialog.scrollTop = 0; // Its beginning comes first, also when its button is below the edge of a small screen.
     if (input) {
       input.focus();
       if (input.type === "url") return;

@@ -41,6 +41,7 @@ import { askForFiles, share, sharesSheet } from "./shares.js";
 import { fromDrop, fromPicker, isUploading, upload } from "./upload.js";
 import { openReader } from "./microfiche.js";
 import { openPrinter } from "./printer.js";
+import { isHomeApp, saveFile } from "./save.js";
 import { openViewer } from "./viewer.js";
 
 const EDITABLE = 2_000_000; // bytes
@@ -68,12 +69,27 @@ if (shell) {
   addEventListener("resize", follow);
 }
 
+// On a phone the keys for what is selected lie over the machine. Inside the list, an iPhone cuts them off where the list ends.
+const PHONE = matchMedia("(max-width: 45rem)");
+const underList = h("div", { class: "under-list" });
+function seatKeys(sheet = app.querySelector(".sheet")) {
+  const bar = sheet?.querySelector(".chosen") ?? underList.firstChild;
+  if (bar && !PHONE.matches) sheet?.querySelector(".fresh")?.append(bar);
+  underList.replaceChildren(...(bar && PHONE.matches ? [bar] : []));
+}
+/** Every drawing of a list makes new keys. The ones before it would act on what was selected then. */
+function changeKeys(sheet) {
+  underList.replaceChildren();
+  seatKeys(sheet);
+}
+PHONE.addEventListener("change", () => seatKeys());
+
 /** The first sheet needs the furniture around it. */
 function furnish() {
   if (app.querySelector(".desk")) return;
   const desk = terminal(shell ? undefined : gauge);
   desk.append(pc.node);
-  app.replaceChildren(...(shell ? [desk] : [station(), panes.furnish(desk)]));
+  app.replaceChildren(...(shell ? [desk, underList] : [station(), panes.furnish(desk), underList]));
   furnished(true);
 }
 
@@ -288,6 +304,7 @@ async function setSheet(path, children, direction, back) {
     const sheet = h("main", { class: "sheet", "data-of": here.page ? "page" : path }, here.page && here.page !== "git" ? wayBack() : crumbs(path), children);
     const place = () => {
       bay.replaceChildren(tabs.tabStrip({ go: visit, add: addMenu }), sheet);
+      changeKeys(sheet);
       here.list = listings.get(path);
       here.sheet = sheet;
       // The list may be older than the end of the scene that brought its files.
@@ -522,7 +539,13 @@ function crumbs(path) {
     { class: "above", "aria-label": "Folders", hidden: !above.length },
     above.map((folder) => placeLink(folder, {}, h("span", {}, titleOf(folder)))),
   );
-  queueMicrotask(() => nav.scrollTo(nav.scrollWidth, 0));
+  // The nearest folders matter most. The terminal draws this before it is seen, and only what is seen can be scrolled.
+  const seen = new ResizeObserver(() => {
+    if (!nav.clientWidth) return;
+    seen.disconnect();
+    nav.scrollTo(nav.scrollWidth, 0);
+  });
+  seen.observe(nav);
   return nav;
 }
 
@@ -868,6 +891,7 @@ function folderSheet(path, entries, back) {
       ...(found && more ? [h("p", { class: "looking", role: "status" }, more)] : []),
       sorted.length ? table(sorted, back) : h("div", { class: "note" }, [empty()].flat()),
     );
+    if (body.isConnected) changeKeys();
     body.classList.toggle("hits", Boolean(found));
     if (!sorted.length) tell("No records");
     if (!found) finder.show("ready", "Ready");
@@ -958,7 +982,7 @@ function folderSheet(path, entries, back) {
   const view = key([icon("sliders"), "View"], () =>
     popUp(
       view,
-      "panel",
+      "panel view-panel",
       viewControls(),
       h("h3", {}, "Filter this folder"),
       h("div", { class: "pickers" }, Object.entries(FILTERS).map(([name, [title, options]]) => picker(title, filters[name] ?? "", options, (value) => filter(name, value)))),
@@ -1078,7 +1102,8 @@ function table(sorted, back) {
     for (const item of sorted.slice(rows.length, until)) {
       const name = item.group[1];
       if (name && name !== sorted[rows.length - 1]?.group[1]) {
-        tbody.append(h("tr", { class: "group", role: "row" }, h("th", { colspan: 5, scope: "rowgroup", role: "rowheader" }, name)));
+        // The line has the same columns as the rows. One cell over all of them would bring back the column that small lists hide.
+        tbody.append(h("tr", { class: "group", role: "row" }, h("th", { colspan: 2, scope: "rowgroup", role: "rowheader" }, name), h("td", { class: "modified", role: "cell" }), h("td", { colspan: 2, role: "cell" })));
       }
       rows.push(row(item, () => setSelecting(true)));
       tbody.append(rows.at(-1));
@@ -1385,7 +1410,7 @@ function fileSheet(path, entry) {
       h("div", {}, heading(path), about),
       h(
         "div",
-        { class: "actions" },
+        { class: "actions file-keys" },
         actionKeys([item]),
       ),
     ),
@@ -1442,9 +1467,19 @@ function markdownPlaces(path) {
 
 /** Hands a download to the browser, and says so: some browsers show nothing at first. */
 function fetchFile(url, name) {
+  if (isHomeApp) return saveFile(url, name);
   h("a", { href: url, download: name }).click();
   toast(`Downloading ${name}.`);
 }
+
+/** Links that hold their file themselves: recovery codes and QR codes */
+if (isHomeApp)
+  addEventListener("click", (event) => {
+    const link = event.target.closest?.('a[download][href^="data:"]');
+    if (!link) return;
+    event.preventDefault();
+    saveFile(link.href, link.download);
+  });
 
 // What the server can make, most useful first.
 const ARCHIVES = [

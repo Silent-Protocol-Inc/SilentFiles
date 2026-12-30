@@ -2,6 +2,20 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## [1.1.2]
+
+- On phones, the list fills its width again when it is grouped. In the list and compact views it ended after two thirds.
+- **Downloads in the app on an iPhone's home screen** open the share sheet, where **Save to Files** is. They ended on a preview
+  without a way back. The same goes for "Open in its own tab" of a PDF, for recovery codes and for QR codes. A file can have up
+  to 500 MB there; Safari has no such limit.
+- On phones, the keys for a selection no longer lie inside the list, where an iPhone can cut them off.
+- The keys on the page of a file have room for their words on phones, and the same shape as the other keys.
+- The path above a file or folder starts at the nearest folder also in the editor.
+- The View panel, the details and other windows stay clear of the clock and the home bar of a phone.
+- The details open at their beginning on small screens. They opened scrolled down to the permissions.
+- "Done" is on the screen on the smallest phones while you select.
+- A phone on its side shows more of the list: search and keys share one line.
+
 ## [1.1.1]
 
 - On phones, the menu of a folder opens also while the next folder is still being fetched.

@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml"><img src="https://github.com/Silent-Protocol-Inc/SilentFiles/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/Silent-Protocol-Inc/SilentFiles/stargazers"><img src="https://img.shields.io/github/stars/Silent-Protocol-Inc/SilentFiles?style=flat" alt="GitHub stars"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.1.1-d7ff3e?labelColor=101114" alt="Version 1.1.1"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.1.2-d7ff3e?labelColor=101114" alt="Version 1.1.2"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-86c5d8?labelColor=101114" alt="License: Apache 2.0"></a>
   <a href="rust-toolchain.toml"><img src="https://img.shields.io/badge/Rust-1.100-f5743d?labelColor=101114" alt="Rust 1.100"></a>
   <a href="docs/install.md"><img src="https://img.shields.io/badge/runs_on-Linux_|_macOS_|_Windows_|_Termux_|_Docker-f5f2e9?labelColor=101114" alt="Runs on Linux, macOS, Windows, Termux and Docker"></a>
@@ -59,7 +59,7 @@ another device, put it [behind a reverse proxy with HTTPS](docs/install.md#open-
 | **Git** | Changes, differences, commits, branches, pull, push and clone, with a GitHub account if you connect one. |
 | **Split screen** | Up to four panes that you drag, resize and drop files between. |
 | **Pictures, documents, music, video** | A slide viewer that also shows iPhone and camera photos, a microfiche reader for PDF files, a printer for Word, Excel and PowerPoint files, a cassette player that goes on while you browse, and a video player with subtitles. |
-| **On your phone** | Goes on the home screen and opens like an app. |
+| **On your phone** | Goes on the home screen and opens like an app. On an iPhone, downloads go to the share sheet, to save them to Files or send them on. |
 | **Permissions** | For files, folders with everything in them, and archives. One key looks for wrong permissions and owners, and repairs what it can. |
 | **Other servers** | SFTP, FTP and FTPS servers appear as folders. Copy between them and here. |
 | **Security** | Two-step sign-in, passkeys, signed-in devices, a log of every sign-in and every change. |
