@@ -2,6 +2,11 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## [1.0.1]
+
+- When the folder can't be read again after an upload, the page says so. Before, the upload itself looked as if it had failed.
+- iPhones and iPads also find the app icon at its usual address, `/apple-touch-icon.png`.
+
 ## [1.0.0]
 
 The first version.

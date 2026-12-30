@@ -1378,6 +1378,8 @@ async function walk(name, part) {
           "| Day | Miles |", "|---|--:|", "| One | 12 |", "| Two | |", "", "- [x] Boots", "- [ ] Map", "", "3. Three", "4. Four", "",
           "```js", "const a = '<b>';", "", "run(a);", "```", "",
           "<script>window.hacked = 1</script><img src=x onerror='window.hacked = 1'> after", "",
+          // Leaving out the inner tag puts an outer one together. It has to stay text.
+          "<div><scr<script></script>ipt>window.hacked = 1</scr<b>ipt><im<b>g src=x onerror='window.hacked = 1'></div>", "",
           "[bad](javascript:window.hacked=1) <javascript:window.hacked=1> [up](../../../etc/passwd) &copy; &lt;i&gt;", "",
           "word ".repeat(900), "", "## The end", "",
         ].join("\n"),
@@ -1397,6 +1399,7 @@ async function walk(name, part) {
       assert.ok((await text.innerText()).includes("© <i>"));
       const links = await text.locator("a").evaluateAll((all) => all.map((node) => node.getAttribute("href")));
       assert.deepEqual(links, ["#md-the-end", "/browse/docs/other.txt", "https://example.com/map", "https://example.com/far.png", "/browse/etc/passwd"]);
+      assert.equal(await text.locator("script, iframe, [onerror]").count(), 0);
       assert.equal(await page.evaluate(() => window.hacked), undefined);
       await text.getByRole("link", { name: "the end" }).click();
       await page.waitForFunction(() => document.querySelector(".prose").scrollTop > 100);
@@ -1998,7 +2001,7 @@ async function walk(name, part) {
       const at = `${server.folder}/${folder}`;
       await mkdir(at, { recursive: true });
       for (const file of ["trip.webm", "plain.webm"]) await writeFile(`${at}/${file}`, clip);
-      const srt = "1\r\n00:00:00,000 --> 00:00:01,400\r\n<i>Caf\u00e9 at the harbour</i>\r\nTwo lines <b>of words</b>\r\n\r\n2\r\n00:00:01,500 --> 00:00:03,500\r\n{\\an8}<img src=x onerror=alert(1)>\r\n";
+      const srt = "1\r\n00:00:00,000 --> 00:00:01,400\r\n<i>Caf\u00e9 at the harbour</i>\r\nTwo lines <b>of words</b>\r\n\r\n2\r\n00:00:01,500 --> 00:00:03,500\r\n{\\an8}<img src=x onerror=alert(1)>\r\n<<b>iframe src=//example.com>\r\n";
       await writeFile(`${at}/trip.en.srt`, Buffer.from(srt, "latin1"));
       await writeFile(`${at}/trip.id.vtt`, "WEBVTT\n\n00:00.000 --> 00:03.500\nKafe &amp; pelabuhan\n");
       await page.goto(`/browse/${encodeURIComponent(folder)}`);
@@ -2015,7 +2018,9 @@ async function walk(name, part) {
       assert.ok(await rows(), "the knob stands beside the keys");
       await seek(2);
       await words.getByText("<img src=x onerror=alert(1)>").waitFor();
-      assert.ok(await words.evaluate((node) => node.hasAttribute("data-top") && !node.querySelector("img")), "shown at the top, and only as text");
+      // Leaving out <b> puts this one together.
+      await words.getByText("<iframe src=//example.com>").waitFor();
+      assert.ok(await words.evaluate((node) => node.hasAttribute("data-top") && !node.querySelector("img, iframe")), "shown at the top, and only as text");
       await control("Subtitles: English");
       await words.getByText("Kafe & pelabuhan").waitFor();
       await fits("subs-note");
