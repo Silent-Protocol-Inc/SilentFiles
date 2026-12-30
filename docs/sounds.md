@@ -271,6 +271,15 @@ Earlier sounds stay in `web/tests/sounds/original.js`, `first.js` and `third.js`
 | `ficheBack` | The film leaves the tray | coil, friction | fiche | hardware | 0.36 s | 0.16 | 2 |
 | `readerOut` | The reader leaves | cabinet, friction | fiche | hardware | 0.46 s | 0.14 | 2 |
 
+### Printer
+
+| Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |
+|---|---|---|---|---|---|---|---|
+| `printerIn` | The printer comes up | friction, cabinet, hollow plastic shell, steel catch | printer | hardware | 0.62 s | 0.27 | 2 |
+| `printRun` | A document is printed | relay, static, motor, steel catch, friction | printer | hardware | 0.95 s | 0.20 | 3 |
+| `paperTear` | The paper is torn off | friction, hollow plastic shell | printer | hardware | 0.36 s | 0.20 | 3 |
+| `printerOut` | The printer leaves | cabinet, friction | printer | hardware | 0.46 s | 0.14 | 2 |
+
 ### Slide viewer
 
 | Sound | Heard when | Made of | Object | Family | Length | Peak | Takes |

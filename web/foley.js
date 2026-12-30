@@ -503,12 +503,12 @@ const SOUNDS = {
   },
   /** The paper tears along the edge of the machine, from one side to the other. */
   paperTear: {
-    length: 0.34, peak: 0.2, takes: 3,
+    length: 0.36, peak: 0.2, takes: 3,
     make(t) {
-      t.rub(0, 0.05, { from: 900, to: 1400, level: 0.12, grip: 90 });
-      t.rub(0.04, 0.24, { from: 1500, to: 3400, level: 0.42, grip: 420, peak: 0.8, width: 0.7 });
-      for (let at = 0.05; at < 0.27; at += 0.007 + t.random() * 0.007) t.strike(at, "relay", 0.05 + t.random() * 0.07, { size: 1.2 });
-      t.rub(0.28, 0.05, { from: 1700, to: 800, level: 0.16, grip: 60, peak: 0.2 });
+      t.rub(0, 0.06, { from: 500, to: 760, level: 0.16, grip: 80 });
+      t.rub(0.04, 0.26, { from: 620, to: 1250, level: 0.42, grip: 260, peak: 0.8, width: 0.7 });
+      for (let at = 0.05; at < 0.28; at += 0.009 + t.random() * 0.009) t.strike(at, "shell", 0.05 + t.random() * 0.06, { size: 1.5, hard: 0.6 });
+      t.rub(0.3, 0.05, { from: 800, to: 420, level: 0.16, grip: 60, peak: 0.2 });
     },
   },
   printerOut: { length: 0.46, peak: 0.14, takes: 2, make: (t) => (t.strike(0, "case", 0.35, { size: 1.1, hard: 0.6 }), t.rub(0.02, 0.4, { from: 640, to: 280, level: 0.2, grip: 24, peak: 0.3, width: 0.7 })) },
