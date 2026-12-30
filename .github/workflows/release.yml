@@ -28,7 +28,7 @@ jobs:
           - { target: aarch64-unknown-linux-musl, system: ubuntu-24.04 }
           - { target: aarch64-linux-android, system: ubuntu-24.04 }
           - { target: aarch64-apple-darwin, system: macos-15 }
-          - { target: x86_64-apple-darwin, system: macos-15-intel }
+          - { target: x86_64-apple-darwin, system: macos-15-intel } # Slower than an Apple chip, but there is nearly always one free.
           - { target: x86_64-pc-windows-msvc, system: windows-2025 }
     env:
       TARGET: ${{ matrix.target }}
@@ -43,11 +43,11 @@ jobs:
         if: github.ref_type == 'tag'
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
       - run: rustup target add "$TARGET"
-      - name: Tools for Linux
+      - name: Get the tools for Linux
         if: contains(matrix.target, 'linux-musl')
+        timeout-minutes: 5 # A download that hangs should fail soon, not after 45 minutes.
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -qy musl-tools gcc-aarch64-linux-gnu qemu-user-static
+          .github/apt.sh musl-tools gcc-aarch64-linux-gnu qemu-user-static
           {
             echo CC_aarch64_unknown_linux_musl=aarch64-linux-gnu-gcc
             echo CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
@@ -68,9 +68,9 @@ jobs:
       - name: macOS 11 and newer
         if: runner.os == 'macOS'
         run: echo MACOSX_DEPLOYMENT_TARGET=11.0 >> "$GITHUB_ENV"
-      - name: Tests on this system
-        if: runner.os != 'Linux'
-        run: cargo test --locked
+      - name: Tests on this system # In the same job: machines with an Apple chip are few, and each one is waited for.
+        if: matrix.target == 'aarch64-apple-darwin'
+        run: cargo test --locked --target "$TARGET"
       - run: cargo build --release --locked --target "$TARGET"
       - name: Pack
         run: |
@@ -84,11 +84,36 @@ jobs:
             tar -C dist/pack -czf "dist/silentfiles-$TARGET.tar.gz" silentfiles LICENSE README.md CREDITS.md
           fi
           rm -r dist/pack
+      - name: Install it on this Mac # Here and not in a job of its own, which would wait for a Mac once more.
+        if: runner.os == 'macOS'
+        env:
+          SILENTFILES_DOWNLOAD: ${{ runner.temp }}/release
+          SILENTFILES_BIN: ${{ runner.temp }}/bin
+          SILENTFILES_PASSWORD: a password for this test
+        run: |
+          mkdir "$SILENTFILES_DOWNLOAD" && cp install.sh dist/* "$SILENTFILES_DOWNLOAD/"
+          (cd "$SILENTFILES_DOWNLOAD" && shasum -a 256 -- * > "$RUNNER_TEMP/sums" && mv "$RUNNER_TEMP/sums" SHA256SUMS)
+          sh < "$SILENTFILES_DOWNLOAD/install.sh"
+          .github/installed.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-${{ matrix.target }}
           path: dist
           retention-days: 3
+
+  test:
+    name: Test on ${{ matrix.system }}
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [windows-2025, macos-15-intel] # Linux is tested by ci.yml, Apple chips where that version is built.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo test --locked
 
   package:
     name: Checksums
@@ -121,12 +146,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        system: [ubuntu-24.04, macos-15, windows-2025]
+        system: [ubuntu-24.04, windows-2025] # Macs do it where they build: see there.
     env:
       SILENTFILES_DOWNLOAD: ${{ github.workspace }}/release
       SILENTFILES_BIN: ${{ github.workspace }}/bin
       SILENTFILES_PASSWORD: a password for this test
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
@@ -136,31 +164,15 @@ jobs:
       - if: runner.os == 'Windows'
         shell: powershell
         run: Get-Content -Raw release\install.ps1 | Invoke-Expression
-      - name: The Intel build runs too
-        if: runner.os == 'macOS'
-        run: |
-          mkdir intel && tar -xzf release/silentfiles-x86_64-apple-darwin.tar.gz -C intel
-          arch -x86_64 intel/silentfiles --version
       - name: It serves the page and signs in
         shell: bash
-        run: |
-          mkdir files
-          "$SILENTFILES_BIN/silentfiles" files &
-          program=$!
-          for _ in $(seq 50); do curl -fsS http://127.0.0.1:8097/health && break; sleep 0.2; done
-          curl -fsS http://127.0.0.1:8097/ | grep -q '<title>'
-          curl -fsS -o /dev/null -w '%{http_code}\n' -H 'X-SilentFiles: 1' -H 'Content-Type: application/json' \
-            -d "{\"password\":\"$SILENTFILES_PASSWORD\"}" http://127.0.0.1:8097/api/login | grep -qx 204
-          kill "$program"
+        run: .github/installed.sh
 
-  docker:
+  image:
     name: Docker image
     needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    permissions:
-      contents: read
-      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -173,14 +185,6 @@ jobs:
           mkdir -p dist/amd64 dist/arm64
           tar -xzf release/silentfiles-x86_64-unknown-linux-musl.tar.gz -C dist/amd64 silentfiles
           tar -xzf release/silentfiles-aarch64-unknown-linux-musl.tar.gz -C dist/arm64 silentfiles
-      - name: The image starts and stays healthy
-        run: |
-          docker build -q --build-arg BINARY=packed -t silentfiles:test .
-          docker run -d --name test --read-only --cap-drop ALL -v data:/data silentfiles:test
-          for _ in $(seq 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' test)" = healthy ] && break; sleep 1; done
-          docker logs test
-          [ "$(docker inspect -f '{{.State.Health.Status}}' test)" = healthy ]
-          docker exec test git --version
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -191,25 +195,85 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        if: github.ref_type == 'tag'
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           build-args: BINARY=packed
-          push: ${{ github.ref_type == 'tag' }}
-          tags: ${{ steps.names.outputs.tags }}
+          outputs: type=oci,dest=image.tar # Without tags: skopeo takes an archive with one image.
           labels: ${{ steps.names.outputs.labels }}
+      - name: The image starts and stays healthy, on both kinds of processor
+        run: |
+          for processor in amd64 arm64; do
+            rm -f one.tar
+            skopeo copy -q --override-arch "$processor" oci-archive:image.tar "docker-archive:one.tar:silentfiles:$processor"
+            docker load -q < one.tar
+            docker run -d --name "$processor" --platform "linux/$processor" --read-only --cap-drop ALL -v "$processor:/data" "silentfiles:$processor"
+            for _ in $(seq 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' "$processor")" = healthy ] && break; sleep 1; done
+            docker logs "$processor"
+            [ "$(docker inspect -f '{{.State.Health.Status}}' "$processor")" = healthy ]
+            docker exec "$processor" git --version
+          done
+      - run: echo "$TAGS" > tags.txt
+        env:
+          TAGS: ${{ steps.names.outputs.tags }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: |
+            image.tar
+            tags.txt
+          compression-level: 0
+          retention-days: 3
+
+  checks:
+    name: Every check passed for this commit
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+    steps:
+      # ci.yml tests every commit on main. Its verdict counts here, also when it is still at work.
+      - run: |
+          for _ in $(seq 220); do
+            verdict=$(gh run list -R "$GITHUB_REPOSITORY" -w ci.yml -b main -c "$GITHUB_SHA" -e push -L 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+            echo "${verdict:-no run yet}"
+            case $verdict in
+              "completed success") exit 0 ;;
+              completed*) echo "::error::CI did not pass for $GITHUB_SHA. Run its failed jobs again, then those of this release."; exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::CI has no verdict for $GITHUB_SHA. A tag belongs on a commit of main."
+          exit 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  publish-image:
+    name: Publish the Docker image
+    if: github.ref_type == 'tag'
+    needs: [checks, test, install, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - name: The image that was tested, unchanged
+        run: |
+          skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          grep -q . tags.txt
+          while read -r tag; do [ -z "$tag" ] || skopeo copy --all oci-archive:image.tar "docker://$tag"; done < tags.txt
+        env:
+          TOKEN: ${{ github.token }}
 
   publish:
     name: Publish
     if: github.ref_type == 'tag'
-    needs: [install, docker]
+    needs: publish-image # And so everything above
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

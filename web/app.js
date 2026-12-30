@@ -1007,7 +1007,8 @@ function folderSheet(path, entries, back) {
         ),
         key([icon("upload"), "Upload"], (event) => openMenu(event.currentTarget, uploads), { class: "primary" }),
       ];
-  const about = here.folderMenu && iconKey("more", "Actions for this folder", (event) => here.folderMenu(event.currentTarget), { class: "phone-only" });
+  const menu = here.folderMenu; // Its own: while the next folder is fetched, `here` is that one already.
+  const about = menu && iconKey("more", "Actions for this folder", (event) => menu(event.currentTarget), { class: "phone-only" });
   return [h("header", {}, about ? h("div", { class: "titled" }, heading(path), about) : heading(path), h("div", { class: "actions" }, finder.node, h("div", { class: "tools" }, actions))), body];
 }
 

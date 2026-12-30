@@ -2,6 +2,10 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+- On phones, the menu of a folder opens also while the next folder is still being fetched.
+
 ## [1.1.0]
 
 - **Your files as a drive.** Finder, Windows Explorer, phone apps, rclone and other programs open the folder over WebDAV, at `/dav/`.

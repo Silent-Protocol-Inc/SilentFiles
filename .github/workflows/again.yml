@@ -1,0 +1,48 @@
+name: After a run
+
+# Says where the time went. Tries a run again by itself when GitHub had no machine for it or a download failed.
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+# This event has more rights than a pull request. So only scripts of the main branch run here, and of the run only its number is used.
+permissions: {}
+
+jobs:
+  times:
+    name: Where the time went
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, always the main branch here
+        with:
+          persist-credentials: false
+      - run: node .github/times.mjs "$RUN"
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+
+  again:
+    name: Try again what GitHub lost
+    if: ${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 4 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # To run it again
+      checks: read # To read why it stopped
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, always the main branch here
+        with:
+          persist-credentials: false
+      - run: .github/lost.sh "$RUN" # It decides.
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
