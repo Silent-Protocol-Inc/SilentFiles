@@ -732,7 +732,7 @@ body[data-toast] .sheet { padding-bottom: 7rem; }
 #uploads ::-webkit-progress-value { background: #101114; }
 #uploads ::-moz-progress-bar { background: #101114; }
 
-.at-point { inset: auto; margin: 0; position-area: none; }
+.at-point { inset: auto; margin: 0; position-area: none; position-try-fallbacks: none; }
 .menu span { flex: 1; }
 kbd { color: var(--muted); font: 500 .75rem var(--mono); }
 .key:is([aria-pressed="true"], [aria-current]) .face { border-color: #101114; background: var(--control); color: var(--on-control); transform: translateY(3px); }

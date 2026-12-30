@@ -1138,6 +1138,26 @@ async function walk(name, part) {
         await page.unrouteAll({ behavior: "wait" });
         await page.goto(`/browse/${encodeURIComponent(folder)}`);
       }
+      {
+        // The list is drawn again under an open menu, as after an upload. The menu stays where it was.
+        await press("Actions for backup.sh");
+        const open = page.locator(".menu:popover-open");
+        await open.waitFor();
+        await page.waitForTimeout(400);
+        const place = await open.boundingBox();
+        await page.evaluate(() => {
+          const row = document.querySelector('tr[data-path$="/backup.sh"]');
+          const key = row.querySelector('[aria-label^="Actions for"]');
+          const again = key.cloneNode(true);
+          key.replaceWith(again);
+          again.replaceWith(key); // The same key for the steps that follow, but it was gone for a moment
+        });
+        await page.waitForTimeout(100);
+        const now = await open.boundingBox();
+        assert.ok(Math.abs(now.x - place.x) < 4 && Math.abs(now.y - place.y) < 4, `the menu moved when the list was drawn again: ${JSON.stringify([place, now])}`);
+        await page.keyboard.press("Escape");
+        await open.waitFor({ state: "detached" });
+      }
       // Select by pressing rows, copy, pack, unpack, delete from the keyboard
       await press("Select");
       await link("backup.sh").click();

@@ -26,16 +26,35 @@ export function popUp(anchor, name, ...content) {
   document.body.append(pop);
   play("menu");
   const focus = () => (pop.querySelector("[autofocus]") ?? pop.querySelector("input:checked, button, select"))?.focus();
+  const pin = ({ x, y }) => {
+    pop.classList.add("at-point");
+    pop.fit = () => {
+      pop.style.left = `${Math.max(8, Math.min(x, innerWidth - pop.offsetWidth - 8))}px`;
+      pop.style.top = `${Math.max(8, Math.min(y, innerHeight - pop.offsetHeight - 8))}px`;
+    };
+  };
   if (anchor instanceof Element) {
     pop.showPopover({ source: anchor });
     focus();
+    // The list can be drawn again meanwhile, when an upload ends for example. Then its key is gone, and this stays where it was last.
+    let place;
+    const follow = () => {
+      if (!pop.isConnected || !anchor.isConnected) return;
+      place = pop.getBoundingClientRect();
+      requestAnimationFrame(follow);
+    };
+    follow();
+    const watch = new MutationObserver(() => {
+      if (pop.isConnected && anchor.isConnected) return;
+      watch.disconnect();
+      if (!pop.isConnected) return;
+      pin(place);
+      pop.fit();
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
     return pop;
   }
-  pop.classList.add("at-point");
-  pop.fit = () => {
-    pop.style.left = `${Math.max(8, Math.min(anchor.x, innerWidth - pop.offsetWidth - 8))}px`;
-    pop.style.top = `${Math.max(8, Math.min(anchor.y, innerHeight - pop.offsetHeight - 8))}px`;
-  };
+  pin(anchor);
   whenReleased(() => {
     pop.showPopover();
     pop.fit();

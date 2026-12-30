@@ -5,6 +5,7 @@ This project follows [semantic versioning](https://semver.org).
 ## [Unreleased]
 
 - On phones, the menu of a folder opens also while the next folder is still being fetched.
+- An open menu stays where it is when the list is drawn again, for example at the end of an upload. It jumped to the corner.
 
 ## [1.1.0]
 
