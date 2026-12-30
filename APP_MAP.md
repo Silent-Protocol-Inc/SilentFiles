@@ -4,7 +4,7 @@ Where every feature of SilentFiles lives. Read this first, then the named file. 
 same change that makes it wrong. Rules and reasons are in [docs/architecture.md](docs/architecture.md) and
 [docs/decisions](docs/decisions/README.md).
 
-Scope: the whole repository, read from the source on 25 December 2026 (version 1.0.0). "Tested by" names a part of
+Scope: the whole repository, read from the source on 25 December 2026 (version 1.0.1). "Tested by" names a part of
 `web/tests/e2e.mjs` unless it names another file.
 
 ## Entry points
