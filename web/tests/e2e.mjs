@@ -3078,7 +3078,8 @@ async function walk(name, part) {
   async function steps() {
     await page.goto("/");
     await page.getByLabel("Password").fill(password);
-    await press("Sign in");
+    // The first press of a run meets a browser that is still starting. How fast keys answer is measured by press.mjs.
+    await page.getByRole("button", { name: "Sign in", exact: true }).click({ timeout: 30_000 });
     await page.getByRole("heading", { name: "Files", exact: true }).waitFor();
     if (["look", "act", "labels", "deck", "music", "video", "slides", "keys", "photos", "print"].includes(part)) {
       await fillFolder();

@@ -42,6 +42,13 @@ jobs:
       - name: The tag and Cargo.toml name the same version
         if: github.ref_type == 'tag'
         run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - name: The Intel compiler, on an Apple chip
+        if: matrix.target == 'x86_64-apple-darwin'
+        # libzstd-rs-sys chooses its assembler by the computer that builds, not by the one it builds for.
+        run: |
+          toolchain=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)-x86_64-apple-darwin
+          rustup toolchain install "$toolchain" --profile minimal --force-non-host
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
       - run: rustup target add "$TARGET"
       - name: Tools for Linux
         if: contains(matrix.target, 'linux-musl')
@@ -70,6 +77,9 @@ jobs:
       - name: macOS 11 and newer
         if: runner.os == 'macOS'
         run: echo MACOSX_DEPLOYMENT_TARGET=11.0 >> "$GITHUB_ENV"
+      - name: Tests on this system # In the same job: machines from Apple are few, and each one is waited for.
+        if: runner.os == 'macOS'
+        run: cargo test --locked --target "$TARGET"
       - run: cargo build --release --locked --target "$TARGET"
       - name: Pack
         run: |
@@ -90,27 +100,14 @@ jobs:
           retention-days: 3
 
   test:
-    name: Test ${{ matrix.target }}
-    runs-on: ${{ matrix.system }}
+    name: Test on Windows
+    runs-on: windows-2025 # Linux is tested by ci.yml, macOS where it is built.
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include: # Linux is tested by ci.yml. The Intel tests run in Rosetta.
-          - { target: aarch64-apple-darwin, system: macos-15 }
-          - { target: x86_64-apple-darwin, system: macos-15 }
-          - { target: x86_64-pc-windows-msvc, system: windows-2025 }
-    env:
-      TARGET: ${{ matrix.target }}
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup target add "$TARGET"
-      - run: cargo test --locked --target "$TARGET"
+      - run: cargo test --locked
 
   package:
     name: Checksums
