@@ -99,7 +99,9 @@ export function createSetup({ glass, cabinet, tube, enter, signIn }) {
   function focus() {
     if (!node.isConnected) return;
     const field = !FINGER.matches && shown.querySelector("input:not([type=radio], [value]:not([value='']))");
-    (field || shown.querySelector("h2")).focus({ preventScroll: Boolean(field) });
+    const heading = shown.querySelector("h2");
+    (field || heading).focus({ preventScroll: Boolean(field) });
+    heading.scrollIntoView({ block: "nearest" }); // On a low window the last step left the page further down.
     if (!field) shown.querySelector(".inside").scrollTop = 0;
   }
 
