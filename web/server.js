@@ -78,7 +78,7 @@ export async function call(method, url, { body, headers, keepalive } = {}) {
     if (method !== "GET" && CHANGES.test(url)) announce();
     return response;
   }
-  if (response.status === 401 && !url.startsWith("/api/login")) signedOut();
+  if (response.status === 401 && !/^\/api\/(login|setup)/.test(url)) signedOut();
   throw new Problem(response.status, await response.text().catch(() => ""));
 }
 

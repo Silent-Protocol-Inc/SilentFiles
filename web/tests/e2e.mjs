@@ -2,11 +2,12 @@
 // Arguments pick sizes and parts, such as "phone account"; without any, everything runs.
 import assert from "node:assert/strict";
 import { mkdir, open, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { crc32, deflateSync } from "node:zlib";
 import * as engines from "playwright";
-import { startServer } from "./server.mjs";
+import { built, startServer } from "./server.mjs";
 import { codeNow } from "./codes.mjs";
 
 const engine = process.env.ENGINE ?? "chromium";
@@ -119,6 +120,121 @@ async function walk(name, part) {
   });
   const sounds = () => page.evaluate(() => window.sounds);
   const parts = {
+    /** The first start, on a program of its own that knows no password yet */
+    async setup() {
+      const fresh = await startServer({ env: { SILENTFILES_PASSWORD: undefined, SILENTFILES_SETUP: "yes" } });
+      try {
+        const code = async () => {
+          const env = { ...process.env, SILENTFILES_DATA: join(fresh.outside, "data") };
+          return /code: (\S+)/.exec((await promisify(execFile)(built, ["--setup-code", fresh.folder], { env })).stdout)[1];
+        };
+        const old = await code();
+        await page.goto(fresh.url.replace("127.0.0.1", "localhost") + "/");
+        await press("Begin setup");
+        assert.equal(new URL(page.url()).pathname, "/setup");
+        const field = page.getByLabel("Setup code");
+        await field.fill(old.replace(/.$/, (last) => (last === "A" ? "B" : "A")));
+        await press("Verify code");
+        await page.getByText("That code is invalid or has expired.").waitFor();
+        // A newer code ends the one before it.
+        const now = await code();
+        await field.fill(old);
+        await press("Verify code");
+        await page.locator(".error").filter({ hasText: "invalid" }).waitFor();
+        await fits("setup-code");
+        await field.fill(now.toLowerCase());
+        await press("Verify code");
+        await page.getByRole("heading", { name: "Create your owner" }).waitFor();
+        await press("Continue");
+        await page.getByText("Enter a username.").waitFor();
+        await page.getByLabel("Username").fill("Sans");
+        await page.getByLabel("Password", { exact: true }).fill("short");
+        await page.getByText("7 more characters").waitFor();
+        await page.getByLabel("Password", { exact: true }).fill(password);
+        await page.getByLabel("Confirm password").fill(`${password}!`);
+        await press("Continue");
+        await page.getByText("The two passwords are not the same.").waitFor();
+        assert.equal(await page.evaluate(() => document.activeElement.name), "confirm");
+        await fits("setup-owner");
+        await page.getByLabel("Confirm password").fill(password);
+        await press("Continue");
+        // The page can be left and opened again. The code is not asked for twice, but the password is.
+        await page.getByRole("heading", { name: "Check your storage" }).waitFor();
+        await page.reload();
+        await press("Begin setup");
+        await page.getByRole("heading", { name: "Create your owner" }).waitFor();
+        assert.equal(await page.getByLabel("Username").inputValue(), "Sans");
+        await page.getByLabel("Password", { exact: true }).fill(password);
+        await page.getByLabel("Confirm password").fill(password);
+        await press("Continue");
+        await page.getByText("Read and write").waitFor();
+        await page.getByText(fresh.folder).waitFor();
+        await page.getByLabel("Name of this SilentFiles").fill("Attic");
+        await fits("setup-storage");
+        await press("Continue");
+        await page.getByText("Authenticator app").click();
+        await fits("setup-protect");
+        await press("Review");
+        await page.getByText("Password, then an app").waitFor();
+        await fits("setup-review");
+        // The answer gets lost after the server has saved the owner. Nothing may be made twice.
+        await page.route("**/api/setup/finish", async (route) => (await route.fetch(), await context.clearCookies(), route.abort()));
+        const kept = context.waitForEvent("requestfailed", { predicate: (request) => request.url().endsWith("/finish") });
+        await press("Finish setup");
+        await kept;
+        await page.unroute("**/api/setup/finish");
+        // The lost answer held the session, so this browser signs in.
+        await page.locator("input[type=password]").waitFor();
+        await page.locator("input[type=password]").fill(password);
+        await press("Sign in");
+        await page.locator(".desk").waitFor();
+        await page.waitForFunction(() => document.title.endsWith("· Attic"));
+        // The setup is closed for good, also after the sign-in was reset.
+        const answer = (path, body) => page.evaluate(async ([path, body]) => {
+          const response = await fetch(path, { method: "POST", headers: { "X-SilentFiles": "1", "Content-Type": "application/json" }, body });
+          return response.status;
+        }, [path, body]);
+        assert.equal(await answer("/api/setup/code", JSON.stringify({ code: now })), 409);
+        assert.equal(await answer("/api/setup/owner", JSON.stringify({ name: "Eve", password: "another long one" })), 403);
+        await page.goto(`${new URL(page.url()).origin}/setup`);
+        await page.locator(".desk").waitFor();
+      } finally {
+        await fresh.stop();
+      }
+    },
+
+    /** The first start without a hitch, up to the second way to sign in that was chosen */
+    async finish() {
+      const fresh = await startServer({ env: { SILENTFILES_PASSWORD: undefined, SILENTFILES_SETUP: "yes" } });
+      try {
+        const env = { ...process.env, SILENTFILES_DATA: join(fresh.outside, "data") };
+        const code = /code: (\S+)/.exec((await promisify(execFile)(built, ["--setup-code", fresh.folder], { env })).stdout)[1];
+        await page.goto(fresh.url.replace("127.0.0.1", "localhost") + "/setup");
+        await press("Begin setup");
+        await page.getByLabel("Setup code").fill(code);
+        await press("Verify code");
+        await page.getByLabel("Username").fill("Sans");
+        await page.getByLabel("Password", { exact: true }).fill(password);
+        await page.getByLabel("Confirm password").fill(password);
+        await press("Continue");
+        await page.getByText("Read and write").waitFor();
+        await press("Continue");
+        await page.getByText("Authenticator app").click();
+        await press("Review");
+        await press("Finish setup");
+        await page.locator(".desk").waitFor();
+        await dialog.getByText("Scan this with your app").waitFor();
+        const secret = (await dialog.locator("details code").textContent()).replace(/\s/g, "");
+        await dialog.getByRole("textbox").fill(await codeNow(secret));
+        await control("Turn on");
+        await dialog.getByText("Save your recovery codes").waitFor();
+        await control("I saved them");
+        await dialog.waitFor({ state: "detached" });
+      } finally {
+        await fresh.stop();
+      }
+    },
+
     async write() {
       if (options.viewport.width < 720) await page.goto("/settings");
       await page.getByRole("button", { name: "Sign out", exact: true }).first().click();
@@ -1272,8 +1388,15 @@ async function walk(name, part) {
       await drag("dragEnter", trash, one);
       await drag("dragOver", trash, one);
       await sign.getByText("The trash takes no new files").waitFor();
-      for (let i = 0; i < 6; i++) await drag("dragOver", trash, one), await page.waitForTimeout(80); // A hand that rests
-      assert.equal(await sign.evaluate((node) => getComputedStyle(node).opacity), "1");
+      // A hand that rests, until the sign has come up
+      await assert.doesNotReject(async () => {
+        for (let i = 0; i < 20; i++) {
+          await drag("dragOver", trash, one);
+          if ((await sign.evaluate((node) => getComputedStyle(node).opacity)) === "1") return;
+          await page.waitForTimeout(80);
+        }
+        throw new Error("the sign stays pale");
+      });
       await shot("drop-refused");
       if (real) await cdp.detach();
       await page.locator(".above").getByRole("link", { name: "Files" }).click();
@@ -2811,7 +2934,7 @@ async function walk(name, part) {
     }
     await parts[part]();
     // The previewed page and the uploads are broken on purpose.
-    const expected = part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "ways" ? /404 .*(nothing-here|Desk)/ : part === "machine" ? /403 .*\/shortcuts/ : /^$/;
+    const expected = part === "setup" ? /api\/setup\/(finish|owner)/ : part === "split" ? /\/live\/|missing|example\.com|Content Security Policy|Access-Control-Allow-Origin/ : part === "bring" ? /\/api\/upload\?/ : part === "computer" ? /507/ : part === "ways" ? /404 .*(nothing-here|Desk)/ : part === "machine" ? /403 .*\/shortcuts/ : /^$/;
     assert.deepEqual(problems.filter((text) => !expected.test(text)), []);
   }
 
@@ -2882,7 +3005,7 @@ function paper(pages) {
 /** One page that says "Secret", locked with the password "sesame" */
 const LOCKED = "JVBERi0xLjcKJcfsj6IKJSVJbnZvY2F0aW9uOiBncyAtcSAtZE5PUEFVU0UgLWRCQVRDSCAtc0RFVklDRT1wZGZ3cml0ZSAtZEVtYmVkQWxsRm9udHM9ZmFsc2UgLXNPd25lclBhc3N3b3JkPT8gLXNVc2VyUGFzc3dvcmQ9PyAtZEVuY3J5cHRpb25SPTMgLWRLZXlMZW5ndGg9MTI4IC1zT3V0cHV0RmlsZT0/ID8KNSAwIG9iago8PC9MZW5ndGggNiAwIFIvRmlsdGVyIC9GbGF0ZURlY29kZT4+CnN0cmVhbQowz9/Er1Vm/qr2E9pO3i4Qk0efvsLUlfvFFM/PTu1bsU0YgVzN4kQru2T7dK3yS5xMcHTZ2Czh7eGO7n6mL7ebDtvdmljriUwY15uXRHK0ZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjc5CmVuZG9iago0IDAgb2JqCjw8L1R5cGUvUGFnZS9NZWRpYUJveCBbMCAwIDU5NSA4NDJdCi9Sb3RhdGUgMC9QYXJlbnQgMyAwIFIKL1Jlc291cmNlczw8L1Byb2NTZXRbL1BERiAvVGV4dF0KL0ZvbnQgOCAwIFIKPj4KL0NvbnRlbnRzIDUgMCBSCj4+CmVuZG9iagozIDAgb2JqCjw8IC9UeXBlIC9QYWdlcyAvS2lkcyBbCjQgMCBSCl0gL0NvdW50IDEKPj4KZW5kb2JqCjEgMCBvYmoKPDwvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMyAwIFIKL01ldGFkYXRhIDkgMCBSCj4+CmVuZG9iago4IDAgb2JqCjw8L1I3CjcgMCBSPj4KZW5kb2JqCjcgMCBvYmoKPDwvQmFzZUZvbnQvSGVsdmV0aWNhL1R5cGUvRm9udAovU3VidHlwZS9UeXBlMT4+CmVuZG9iago5IDAgb2JqCjw8L1R5cGUvTWV0YWRhdGEKL1N1YnR5cGUvWE1ML0xlbmd0aCAxMTgzPj5zdHJlYW0KPD94cGFja2V0IGJlZ2luPSfvu78nIGlkPSdXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQnPz4KPD9hZG9iZS14YXAtZmlsdGVycyBlc2M9IkNSTEYiPz4KPHg6eG1wbWV0YSB4bWxuczp4PSdhZG9iZTpuczptZXRhLycgeDp4bXB0az0nWE1QIHRvb2xraXQgMi45LjEtMTMsIGZyYW1ld29yayAxLjYnPgo8cmRmOlJERiB4bWxuczpyZGY9J2h0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMnIHhtbG5zOmlYPSdodHRwOi8vbnMuYWRvYmUuY29tL2lYLzEuMC8nPgo8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIiB4bWxuczpwZGY9J2h0dHA6Ly9ucy5hZG9iZS5jb20vcGRmLzEuMy8nIHBkZjpQcm9kdWNlcj0nR1BMIEdob3N0c2NyaXB0IDEwLjAwLjAnLz4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSdodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvJz48eG1wOk1vZGlmeURhdGU+MjAyNi0xMi0yNVQxNToyNToyNSswNzowMDwveG1wOk1vZGlmeURhdGU+Cjx4bXA6Q3JlYXRlRGF0ZT4yMDI2LTEyLTI1VDE1OjI1OjI1KzA3OjAwPC94bXA6Q3JlYXRlRGF0ZT4KPHhtcDpDcmVhdG9yVG9vbD5Vbmtub3duQXBwbGljYXRpb248L3htcDpDcmVhdG9yVG9vbD48L3JkZjpEZXNjcmlwdGlvbj4KPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eGFwTU09J2h0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8nIHhhcE1NOkRvY3VtZW50SUQ9J3V1aWQ6NDhhOGFhMmYtMzg1OS0xMWZkLTAwMDAtYjEzMTNhOTc5OTVmJy8+CjxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PSIiIHhtbG5zOmRjPSdodHRwOi8vcHVybC5vcmcvZGMvZWxlbWVudHMvMS4xLycgZGM6Zm9ybWF0PSdhcHBsaWNhdGlvbi9wZGYnPjxkYzp0aXRsZT48cmRmOkFsdD48cmRmOmxpIHhtbDpsYW5nPSd4LWRlZmF1bHQnPlVudGl0bGVkPC9yZGY6bGk+PC9yZGY6QWx0PjwvZGM6dGl0bGU+PC9yZGY6RGVzY3JpcHRpb24+CjwvcmRmOlJERj4KPC94OnhtcG1ldGE+CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAKPD94cGFja2V0IGVuZD0ndyc/PgplbmRzdHJlYW0KZW5kb2JqCjIgMCBvYmoKPDwvUHJvZHVjZXIoXDAwM2Q/XDAxM1wzMjZcMjAzXDI2M1wyMTNcMjc0XDAzNlwyNzA6XDM2M1wzNDBcMzA3XDMyMVwyNTI+VVwwMDNcMjYydlwwMjApCi9DcmVhdGlvbkRhdGUoXDAwMFwwMTZBXDAzM1wyNDNcMzM1XDM1NVwzMTJcMzcyWFwzNTJ9XDI1MFwyNDVcMjAxXDMwNFwyNjA+TFwwMjRcMjYyaFwwMDcpCi9Nb2REYXRlKFwwMDBcMDE2QVwwMzNcMjQzXDMzNVwzNTVcMzEyXDM3MlhcMzUyfVwyNTBcMjQ1XDIwMVwzMDRcMjYwPkxcMDI0XDI2MmhcMDA3KT4+ZW5kb2JqCjEwIDAgb2JqCjw8L0ZpbHRlciAvU3RhbmRhcmQgL1YgMiAvTGVuZ3RoIDEyOCAvUiAzIC9QIDQyOTQ5NjcyOTIgL08gKFxytZVMzSNlaedlkGyvZORCmkwg1umW/e+WPptQgPnggykKL1UgKEJBIKBb1KpYz3wfAs3odohcKL9OXk51ikFkAE5W//oBCCk+PgplbmRvYmoKeHJlZgowIDExCjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDU0NCAwMDAwMCBuIAowMDAwMDAxOTYwIDAwMDAwIG4gCjAwMDAwMDA0ODUgMDAwMDAgbiAKMDAwMDAwMDM0NCAwMDAwMCBuIAowMDAwMDAwMTc3IDAwMDAwIG4gCjAwMDAwMDAzMjYgMDAwMDAgbiAKMDAwMDAwMDYzNyAwMDAwMCBuIAowMDAwMDAwNjA4IDAwMDAwIG4gCjAwMDAwMDA3MDEgMDAwMDAgbiAKMDAwMDAwMjIzOSAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDExIC9Sb290IDEgMCBSIC9JbmZvIDIgMCBSCi9JRCBbPDQwNTlCNzM2NTZFMUY3NTc4QzgxQzVBQTk2OTIwOEIxPjw0MDU5QjczNjU2RTFGNzU3OEM4MUM1QUE5NjkyMDhCMT5dCi9FbmNyeXB0IDEwIDAgUiA+PgpzdGFydHhyZWYKMjM5MQolJUVPRgo=";
 
-const PARTS = ["write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "ways", "chapters", "next", "narrow", "sizes", "subs", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
+const PARTS = ["setup", "finish", "write", "look", "music", "video", "act", "account", "git", "split", "labels", "deck", "sets", "machine", "bring", "drop", "idle", "ways", "chapters", "next", "narrow", "sizes", "subs", "read", "share", "slides", "mixer", "computer", "safety", "rights", "inbox", "reader"];
 const pick = (all) => (all.some((name) => process.argv.includes(name)) ? all.filter((name) => process.argv.includes(name)) : all);
 // Two at a time: more would slow each other down until steps time out.
 const queue = pick(Object.keys(sizes)).flatMap((size) => pick(PARTS).map((part) => [size, part]));

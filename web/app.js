@@ -5,7 +5,7 @@ import { h, icon, iconButton, iconKey, face, isCalm, canTransition, transition, 
 import { GROUPS, endingsOf, fileIcon, kindOf, typeOf } from "./files.js";
 import { aboutSheet } from "./about.js";
 import { roadmapSheet } from "./roadmap.js";
-import { accessSheet, signInWays } from "./account.js";
+import { accessSheet, protect, signInWays } from "./account.js";
 import { activitySheet, move, problemCard, run, showMoved } from "./activity.js";
 import { openDetails } from "./details.js";
 import { cloneInto, create as createRepository, gitKey, gitSheet, gitUrl } from "./git.js";
@@ -32,6 +32,7 @@ import { connect, serversSheet } from "./servers.js";
 import { createTube } from "./tube.js";
 import { turnable } from "./knob.js";
 import { createSlot } from "./vcr.js";
+import { createSetup } from "./setup.js";
 import { createDoor, dive, switchOff } from "./door.js";
 import { createIdle, watchActions } from "./idle.js";
 import { createLanding } from "./landing.js";
@@ -80,8 +81,13 @@ function furnished(on) {
   for (const node of [app, document.body]) node.toggleAttribute("data-desk", on);
 }
 
+/** The name that the owner gave this SilentFiles, for the tab of the browser */
+let instance = "";
+let headline;
+const titled = () => headline && (document.title = `${headline} · ${instance || "SilentFiles"}`);
 function named(title) {
-  document.title = `${title} · SilentFiles`;
+  headline = title;
+  titled();
   (shell || window.silentfiles).place(here.page && here.page !== "git" ? here.page : inTrash(here.path) ? TRASH : "");
   tabs.here(title);
   if (shell) shell.named(window, title);
@@ -1889,25 +1895,31 @@ async function signedOut() {
   showSignIn(await signInWays());
 }
 
-function showSignIn(known) {
+function showSignIn(known, why) {
   // Unsaved text must survive an expired session, so the sign-in page does not replace it.
   if (app.querySelector(".door") || pc.isDirty() || panes.isDirty()) return;
   pc.reset();
   here = { path: here.path }; // Answers still on their way belong to the page that is gone.
   stopAudio();
-  document.title = "Sign in · SilentFiles";
+  headline = undefined;
+  const first = known.now.setup;
+  document.title = `${first ? "Set up" : "Sign in"} · SilentFiles`;
+  if (first || location.pathname === "/setup") history.replaceState(null, "", first ? "/setup" : "/");
   tuned = undefined;
   onScreen = {};
   glass.removeAttribute("href");
   glass.removeAttribute("aria-label");
   idle.stir();
   program = undefined;
-  const door = createDoor({
+  const again = (ways, text) => (door.node.remove(), showSignIn({ now: ways, later: Promise.resolve(ways) }, text));
+  const door = (first ? createSetup : createDoor)({
     glass,
     cabinet,
     tube,
     known,
-    async enter(taped) {
+    signIn: (text) => signInWays().then(({ now }) => again({ ...now, setup: false }, text)),
+    async enter(taped, protection) {
+      if (first) history.replaceState(null, "", "/");
       listings.clear();
       const path = pathOfPage();
       const listing = pageOfAddress() ? undefined : await load(path).catch(() => {});
@@ -1918,6 +1930,7 @@ function showSignIn(known) {
       if (!isCalm()) await new Promise((done) => setTimeout(done, 260)); // The set finds the channel first.
       await dive(glass, () => (app.replaceChildren(), furnished(false), open()));
       warmUp();
+      if (protection) protect(protection);
     },
   });
   app.removeAttribute("data-split");
@@ -1925,6 +1938,10 @@ function showSignIn(known) {
   furnished(false);
   app.removeAttribute("data-file");
   door.focus();
+  if (why) toast(why);
+  if (first) call("GET", "/api/setup").then(async (response) => door.power(await response.json())).catch((problem) => toast(problem.message, undefined, "error"));
+  // The answer may have come too late for the first picture.
+  else if (!known.now.setup) known.later.then((late) => late.setup && door.node.isConnected && again(late));
 }
 
 async function signOut() {
@@ -1968,11 +1985,16 @@ let warm = false;
 function warmUp() {
   if (warm) return;
   warm = true;
+  if (!shell) call("GET", "/api/account").then(async (response) => ((instance = (await response.json()).instance), titled())).catch(() => {});
   (window.requestIdleCallback ?? setTimeout)(async () => {
     const editor = await import("./editor.js").catch(() => {}); // Leaving the page now stops it. Whoever needs it asks again.
     if (editor) (window.requestIdleCallback ?? setTimeout)(() => editor.openEditor({ parent: h("div"), text: "one\ntwo\n", name: "warm.txt", settings: editorSettings() }));
   });
 }
+addEventListener("named", (event) => ((instance = event.detail), titled()));
 // The server knows whether somebody is signed in, so nothing is asked for in vain.
 if (app.hasAttribute("data-signed-out")) signedOut();
-else open(), warmUp();
+else {
+  if (location.pathname === "/setup") history.replaceState(null, "", "/"); // The setup is over.
+  open(), warmUp();
+}
