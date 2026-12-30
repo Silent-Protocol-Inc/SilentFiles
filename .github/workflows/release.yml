@@ -45,7 +45,9 @@ jobs:
       - run: rustup target add "$TARGET"
       - name: Tools for Linux
         if: contains(matrix.target, 'linux-musl')
+        timeout-minutes: 5 # A download that hangs should fail soon, not after 45 minutes.
         run: |
+          echo 'Acquire { Retries "3"; http::Timeout "20"; https::Timeout "20"; }' | sudo tee /etc/apt/apt.conf.d/80patience
           sudo apt-get update -q
           sudo apt-get install -qy musl-tools gcc-aarch64-linux-gnu qemu-user-static
           {
