@@ -114,7 +114,7 @@ Every button also has to answer within 500 ms, on a phone and on a desktop scree
 - [Settings and files on disk](docs/configuration.md)
 - [Guide to every feature](docs/guide.md)
 - [How it is built](docs/architecture.md) and [why it is built that way](docs/decisions/README.md)
-- [Security](SECURITY.md), [contributing](CONTRIBUTING.md), [changelog](CHANGELOG.md), [roadmap](ROADMAP.md), [credits](CREDITS.md)
+- [Security](SECURITY.md), [contributing](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md), [changelog](CHANGELOG.md), [roadmap](ROADMAP.md), [credits](CREDITS.md)
 
 ## Not included
 
