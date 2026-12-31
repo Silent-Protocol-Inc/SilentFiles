@@ -30,4 +30,5 @@ body:
     id: log
     attributes:
       label: Log
+      description: Take out names, paths, addresses and keys first. The same goes for pictures.
       render: text
