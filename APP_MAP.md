@@ -147,6 +147,7 @@ Path of a change, for example a move: `web/app.js#place` → `web/activity.js#ru
 | Rust tests | `#[cfg(test)]` at the end of the module they test |
 | Browser tests | `web/tests/`; `server.mjs` starts a program with a folder of its own |
 | README pictures | `web/tests/pictures.mjs` |
+| How changes are offered | `CONTRIBUTING.md`, `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/` |
 | CI | `.github/workflows/ci.yml`; `web/tests/server.mjs#shareOf` deals the tests out by `web/tests/durations.json` (renew: `web/tests/durations.mjs`). A test that fails gets one more try alone, and says so |
 | Time of every run | `.github/times.mjs`, started by `.github/workflows/again.yml` |
 | What a release waits for | `checks` in `.github/workflows/release.yml`: a green `ci.yml` for the same commit on main. The image that was tested is the one that is published |
