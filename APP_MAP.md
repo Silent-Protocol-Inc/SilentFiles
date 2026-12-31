@@ -1,10 +1,10 @@
 # App map
 
-Where every feature of SilentFiles lives. Read this first, then the named file. The source is the truth; correct the map in the
-same change that makes it wrong. Rules and reasons are in [docs/architecture.md](docs/architecture.md) and
+Where to find each feature in the source, and its test. When a change moves something, its line here moves too. How the parts work
+together is in [docs/architecture.md](docs/architecture.md), and why they are built this way in
 [docs/decisions](docs/decisions/README.md).
 
-Scope: the whole repository, read from the source on 31 December 2026 (version 1.1.2). "Tested by" names a part of
+This map is for version 1.1.2. "Tested by" names a part of
 `web/tests/e2e.mjs` unless it names another file.
 
 ## Entry points
