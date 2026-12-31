@@ -12,6 +12,8 @@ Changes come as pull requests against `main`. Keep each one to a single topic, a
   of pictures and logs before you send them.
 - Report a security problem in private, as [SECURITY.md](SECURITY.md) says. Never in an issue.
 
+The [code of conduct](CODE_OF_CONDUCT.md) applies here, and it says where to report a person who breaks it.
+
 [APP_MAP.md](APP_MAP.md) names the file and the test of every feature. [Architecture](docs/architecture.md) and
 [decisions](docs/decisions/README.md) say why things are the way they are.
 
