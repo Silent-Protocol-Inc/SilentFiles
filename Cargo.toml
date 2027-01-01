@@ -21,7 +21,7 @@ heifer = { version = "1.12.1", default-features = false, features = ["heic"] }
 http-body-util = "0.1.5"
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
 lz4_flex = { version = "0.14.2", default-features = false, features = ["frame", "safe-decode", "std"] }
-maxminddb = "0.34.1"
+maxminddb = "0.35.0"
 qrcode = { version = "0.15.0", default-features = false, features = ["std", "svg"] }
 ring = "0.17.14"
 lzma-rust2 = { version = "0.27.0", default-features = false, features = ["encoder", "std", "xz"] }
